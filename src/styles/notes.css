@@ -675,6 +675,12 @@ textarea.note-title::placeholder { color: var(--text-3); }
 }
 .link-box-field { cursor: text; }
 .link-box-field .icon-button { margin-right: -6px; }
+.link-box-sections { display: grid; gap: 2px; min-width: 0; padding-top: 2px; }
+.link-box-caption { padding: 0 6px; font-size: var(--t-11); font-weight: 600; color: var(--text-2); }
+/* Six and a half headings: the half says there are more. */
+.link-box-list { max-height: 156px; overflow-y: auto; }
+.link-box-list .row-menu-item { padding-inline-start: calc(8px + var(--depth, 0) * 14px); }
+.note-rich .nf-p[data-section] { scroll-margin-top: 12px; }
 .link-box-wrong { margin: 0 4px; color: var(--danger); font-size: var(--t-12); line-height: 1.35; }
 
 /* Sections that fold (NoteEditor, sectionFold): the arrow sits in the margin left of a Title,

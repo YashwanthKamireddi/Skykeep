@@ -29,6 +29,10 @@ export const STYLE = {
   checklist: 103,
 } as const;
 
+/** The styles that start a section: what folds, and what a link can go to. */
+export const SECTION_STYLES: readonly number[] = [STYLE.title, STYLE.heading, STYLE.subheading];
+const isSection = (style: number | null) => style !== null && SECTION_STYLES.includes(style);
+
 export const LIST_STYLES: readonly number[] = [STYLE.bulleted, STYLE.dashed, STYLE.numbered, STYLE.checklist];
 const ATTACHMENT = "￼";
 
@@ -50,6 +54,7 @@ function paragraphAttrs(p: HTMLElement) {
     checked: style === STYLE.checklist ? p.getAttribute("data-checked") === "true" : null,
     start: style === STYLE.numbered && start > 1 ? start : null,
     quote: p.getAttribute("data-quote") === "true",
+    section: p.getAttribute("data-section"),
   };
 }
 
@@ -66,6 +71,8 @@ export const schema = new Schema({
         start: { default: null as number | null },
         /** A block quote line. */
         quote: { default: false },
+        /** A title's or heading's own id (Apple's paragraph id), which a link to it names. */
+        section: { default: null as string | null },
       },
       // Read back exactly what toDOM writes, so a copy pasted within Skykeep keeps each
       // line's style, tick, indent and numbering. A `<p>` from anywhere else has none of these
@@ -80,6 +87,7 @@ export const schema = new Schema({
           "data-style": node.attrs.style === null ? "none" : String(node.attrs.style),
           ...(node.attrs.checked ? { "data-checked": "true" } : {}),
           ...(node.attrs.quote ? { "data-quote": "true" } : {}),
+          ...(node.attrs.section ? { "data-section": node.attrs.section } : {}),
           style: [
             node.attrs.indent ? `--indent: ${node.attrs.indent}` : "",
             // CSS sets a counter after counting the line, so this line shows the start.
@@ -178,6 +186,8 @@ export function toDoc(text: string, runs: Run[] | null): PMNode {
   const fits = runsFit(text, runs);
   const units = fits ? perUnit(text, runs) : [];
   const paragraphs: PMNode[] = [];
+  // An id two lines carry — a heading split in two — is the first one's.
+  const sections = new Set<string>();
   let start = 0;
   for (;;) {
     const nl = text.indexOf("\n", start);
@@ -207,6 +217,10 @@ export function toDoc(text: string, runs: Run[] | null): PMNode {
       inline.push(schema.text(text.slice(i, j), fits ? marksOf(units[i]) : []));
       i = j;
     }
+    // Which section a line is, its first character says, as Notes has it.
+    const id = own && isSection(own.style) ? (units[start]?.section ?? null) : null;
+    const section = id && !sections.has(id) ? id : null;
+    if (section) sections.add(section);
     paragraphs.push(
       schema.nodes.paragraph.create(
         {
@@ -215,6 +229,7 @@ export function toDoc(text: string, runs: Run[] | null): PMNode {
           checked: own?.style === STYLE.checklist ? Boolean(own.checked) : null,
           start: own?.style === STYLE.numbered ? (own.start ?? null) : null,
           quote: Boolean(own?.quote),
+          section,
         },
         inline,
       ),
@@ -229,12 +244,13 @@ const same = (a: Run, b: Run) =>
   a.style === b.style && a.indent === b.indent && a.checked === b.checked && a.bold === b.bold &&
   a.italic === b.italic && a.underline === b.underline && a.strike === b.strike && a.link === b.link &&
   (a.attachment ?? null) === (b.attachment ?? null) && (a.emphasis ?? null) === (b.emphasis ?? null) &&
-  (a.start ?? null) === (b.start ?? null) && Boolean(a.quote) === Boolean(b.quote);
+  (a.start ?? null) === (b.start ?? null) && (a.section ?? null) === (b.section ?? null) && Boolean(a.quote) === Boolean(b.quote);
 
 /** A document as Apple's text and runs. */
 export function fromDoc(doc: PMNode): { text: string; runs: Run[] } {
   let text = "";
   const runs: Run[] = [];
+  const sections = new Set<string>();
   const push = (piece: string, run: Run) => {
     if (!piece) return;
     text += piece;
@@ -243,12 +259,16 @@ export function fromDoc(doc: PMNode): { text: string; runs: Run[] } {
     else runs.push({ ...run, length: piece.length });
   };
   doc.forEach((para, _offset, index) => {
+    const id = isSection(para.attrs.style) ? (para.attrs.section as string | null) : null;
+    const section = id && !sections.has(id) ? id : null;
+    if (section) sections.add(section);
     const p = {
       style: para.attrs.style as number | null,
       indent: para.attrs.indent as number,
       checked: para.attrs.style === STYLE.checklist ? Boolean(para.attrs.checked) : null,
       ...(para.attrs.style === STYLE.numbered && para.attrs.start ? { start: para.attrs.start as number } : {}),
       ...(para.attrs.quote ? { quote: true } : {}),
+      ...(section ? { section } : {}),
     };
     const base: Run = { ...plain(0), ...p };
     para.forEach((child) => {

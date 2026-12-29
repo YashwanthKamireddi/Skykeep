@@ -788,6 +788,8 @@ pub enum ParagraphChange {
     Style(u64),
     /// Tick or untick a checklist item.
     Checked(bool),
+    /// The paragraph's own id, which a link to a section names.
+    Section(uuid::Uuid),
 }
 
 /// Fields of a message, copied through, with every occurrence of `tag` taken out.
@@ -937,6 +939,11 @@ fn restyle(run: &[u8], change: ParagraphChange) -> Option<Vec<u8>> {
             let item = set_varint_field(&item, 2, u64::from(done))?;
             // In its place: every other field of the paragraph as it was, where it was.
             rewrite(&paragraph, &[5], &item)?
+        }
+        ParagraphChange::Section(id) => {
+            let mut p = without_field(&paragraph, 9)?;
+            p.extend(length_delimited(9, id.as_bytes()));
+            p
         }
     };
     // In its place too, so whatever else the run holds — fields this app does not know, a
@@ -2177,6 +2184,95 @@ pub struct Run {
     /// on a phone: 1 on every quoted line).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub quote: bool,
+    /// On a title, heading or subheading: the paragraph's own id (paragraph field 9), which a
+    /// link to that section names (`applenotes://showNote?identifier=…&paragraphID=…`). Never
+    /// part of how the text is set: [`without_sections`] takes it off before formatting is
+    /// compared, and [`put_sections`] alone writes one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub section: Option<String>,
+}
+
+/// Whether a paragraph style is one a link can go to: title, heading, subheading.
+fn is_section(style: Option<u64>) -> bool {
+    matches!(style, Some(0..=2))
+}
+
+/// `runs` as formatting alone, with no section's id on them.
+#[must_use]
+pub fn without_sections(runs: &[Run]) -> Vec<Run> {
+    let mut runs = runs.to_vec();
+    for r in &mut runs {
+        r.section = None;
+    }
+    runs
+}
+
+/// Where each section of `text` starts, in UTF-16 units, and the id it carries. A line is the
+/// section its first character says it is, as Notes has it; an id two lines carry (a heading
+/// split in two) is the first one's.
+#[must_use]
+pub fn sections_of(text: &str, runs: &[Run]) -> Vec<(u64, uuid::Uuid)> {
+    let mut starts = vec![0u64];
+    starts.extend(
+        text.encode_utf16()
+            .zip(1u64..)
+            .filter(|&(u, _)| u == u16::from(b'\n'))
+            .map(|(_, next)| next),
+    );
+    let mut out: Vec<(u64, uuid::Uuid)> = Vec::new();
+    let mut runs = runs.iter();
+    let (mut run, mut end) = (None, 0u64);
+    for start in starts {
+        while end <= start {
+            let Some(next) = runs.next() else { return out };
+            end += next.length;
+            run = Some(next);
+        }
+        let id = run
+            .filter(|r| is_section(r.style))
+            .and_then(|r| uuid::Uuid::parse_str(r.section.as_deref()?).ok());
+        if let Some(id) = id.filter(|id| out.iter().all(|(_, had)| had != id)) {
+            out.push((start, id));
+        }
+    }
+    out
+}
+
+/// The document with each of `sections` ([`sections_of`]) carrying its id: only a line that is
+/// a section there and has another id, or none, is touched, and nothing of it but the id.
+#[must_use]
+pub fn put_sections(document: &str, sections: &[(u64, uuid::Uuid)]) -> Option<String> {
+    let text = stored_text_from_base64(document)?;
+    let units: Vec<u16> = text.encode_utf16().collect();
+    let runs = runs_from_base64(document);
+    let has = sections_of(&text, &runs);
+    let mut raw = B64.decode(document.trim()).ok()?;
+    let mut changed = false;
+    for &(start, id) in sections {
+        let at = usize::try_from(start).ok()?;
+        let line_starts = at == 0 || units.get(at - 1) == Some(&u16::from(b'\n'));
+        let mut end = 0;
+        let style = runs.iter().find(|r| {
+            end += r.length;
+            start < end
+        });
+        if !line_starts || has.contains(&(start, id)) || !style.is_some_and(|r| is_section(r.style))
+        {
+            continue;
+        }
+        raw = gzip(&set_paragraph(
+            &raw,
+            start,
+            ParagraphChange::Section(id),
+            None,
+        )?);
+        changed = true;
+    }
+    Some(if changed {
+        B64.encode(raw)
+    } else {
+        document.to_string()
+    })
 }
 
 /// Every run of a note document, in order. Empty for anything that is not one.
@@ -2306,6 +2402,9 @@ fn parse_run(bytes: &[u8]) -> Option<Run> {
             _ => reader.skip(wire)?,
         }
     }
+    if !is_section(run.style) {
+        run.section = None;
+    }
     Some(run)
 }
 
@@ -2319,6 +2418,12 @@ fn parse_paragraph(bytes: &[u8], run: &mut Run) -> Option<()> {
             (4, WIRE_VARINT) => run.indent = reader.varint()?,
             (7, WIRE_VARINT) => run.start = Some(reader.varint()?).filter(|&n| n != 1),
             (8, WIRE_VARINT) => run.quote = reader.varint()? != 0,
+            (9, WIRE_LEN) => {
+                let n = usize::try_from(reader.varint()?).ok()?;
+                run.section = uuid::Uuid::from_slice(reader.take(n)?)
+                    .ok()
+                    .map(|id| id.to_string().to_uppercase());
+            }
             (5, WIRE_LEN) => {
                 let n = usize::try_from(reader.varint()?).ok()?;
                 let mut item = Reader::new(reader.take(n)?);
