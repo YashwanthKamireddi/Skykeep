@@ -25,6 +25,8 @@ export default function App() {
   // Why the stored session could not be taken up, said once on the sign-in screen.
   const [why, setWhy] = useState<string | null>(null);
   /** Apple signed the session out while the library was open (see NEEDS_SIGNIN below). */
+  /** The password isn't remembered here, by choice: a lapse is expected, not Apple's doing. */
+  const [asksPassword, setAsksPassword] = useState(false);
   const [lapsed, setLapsed] = useState(false);
   // The library is still here behind a lapsed session: the sign-in and code screens offer the
   // way back to it. Changes made there stay queued until the session is renewed, as before.
@@ -132,6 +134,9 @@ export default function App() {
       void stop.then((unlisten) => unlisten()).catch(() => {});
     };
   }, []);
+  useEffect(() => {
+    if (lapsed) api.status().then((s) => setAsksPassword(s.rememberPassword === false), () => {});
+  }, [lapsed]);
   // Signed in again, here or in another window: nothing is lapsed any more.
   useEffect(() => {
     const stop = listen(SIGNED_IN, () => {
@@ -155,6 +160,7 @@ export default function App() {
           setPhase("code");
         },
       };
+    if (lapsed && asksPassword && !why) return { message: t("account.signInAgain"), run: () => setPhase("signin") };
     if (lapsed)
       return {
         message: `${why ? sentence(why) : t("account.appleSignedOut")} ${t("account.localCopyKept")}`,
@@ -162,7 +168,7 @@ export default function App() {
         run: () => setPhase("signin"),
       };
     return null;
-  }, [codeLapse, lapsed, why, t]);
+  }, [codeLapse, lapsed, asksPassword, why, t]);
 
   // Once, after the first sign-in on this computer: without Open at Login nothing runs after a
   // restart, so reminders don't ring and changes wait until Skykeep is opened. Asked only where

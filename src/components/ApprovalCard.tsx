@@ -228,7 +228,7 @@ function ApprovalCard({
           </div>
           {w.forAWhile && !ended && (
             <label className="connect-card-while">
-              <input type="checkbox" className="connect-check-box" checked={forAWhile} onChange={(e) => setForAWhile(e.target.checked)} />
+              <input type="checkbox" className="check-box" checked={forAWhile} onChange={(e) => setForAWhile(e.target.checked)} />
               <span>{w.forAWhile}</span>
             </label>
           )}

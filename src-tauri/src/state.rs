@@ -42,6 +42,11 @@ pub(crate) struct SessionFacts {
     pub(crate) repair_needed: bool,
     /// Signed in, but no keyring would keep the session: it lasts as long as Skykeep runs.
     pub(crate) unsaved: bool,
+    /// The person's choice that the password is remembered, and whether it is.
+    pub(crate) remember_password: bool,
+    pub(crate) password_kept: bool,
+    /// What they signed in with, so signing in again asks for the password alone.
+    pub(crate) apple_id: Option<String>,
 }
 
 impl SessionFacts {
@@ -66,6 +71,9 @@ impl SessionFacts {
             terms_update_needed: s.gate.terms_update_needed(),
             repair_needed: s.gate.repair_needed(),
             unsaved: client.unsaved().is_some(),
+            remember_password: client.remembers_password(),
+            password_kept: s.password_kept || s.password.is_some(),
+            apple_id: s.apple_id.clone(),
         }
     }
 }

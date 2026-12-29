@@ -1074,6 +1074,63 @@ async fn a_password_is_kept_only_once_it_has_worked_and_forgotten_on_sign_out() 
     assert!(store.kept_password().unwrap().is_none(), "gone on sign-out");
 }
 
+/// Someone who chose that the password isn't remembered (issue #854): it is written nowhere,
+/// the session still opens the next launch, and one that lapses asks for the password rather
+/// than signing in by itself. Choosing it later erases the one kept.
+#[tokio::test]
+async fn a_password_not_to_be_remembered_is_never_written() {
+    async fn apple() -> MockServer {
+        let server = MockServer::start().await;
+        mount_init(&server, 200).await;
+        mount_complete(&server, 409).await;
+        Mock::given(method("POST"))
+            .and(path("/appleauth/auth/verify/trusteddevice/securitycode"))
+            .respond_with(ResponseTemplate::new(204))
+            .mount(&server)
+            .await;
+        mount_trust_and_login(&server).await;
+        server
+    }
+    let on_disk = |dir: &std::path::Path| {
+        std::fs::read_dir(dir)
+            .unwrap()
+            .filter_map(|f| std::fs::read(f.unwrap().path()).ok())
+            .any(|bytes| bytes.windows(7).any(|w| w == b"hunter2"))
+    };
+
+    let server = apple().await;
+    let dir = tempfile::tempdir().unwrap();
+    let mut client = client_for(&server, dir.path());
+    client
+        .sign_in_remembering("someone@example.invalid", "hunter2", false)
+        .await
+        .unwrap();
+    client.submit_two_factor("123456").await.unwrap();
+    assert!(!on_disk(dir.path()) && kept(&client, dir.path()).is_none());
+
+    let server = MockServer::start().await;
+    lapsed(&server).await;
+    let mut next = client_for(&server, dir.path());
+    assert!(next.has_stored_session() && !next.remembers_password());
+    assert!(!next.resume().await.unwrap(), "the person signs in");
+    let reqs = server.received_requests().await.unwrap();
+    assert!(requests_to(&reqs, "/signin/init").is_empty());
+
+    // Remembered, then not: the one kept is erased, and the session goes on.
+    let server = apple().await;
+    let dir = tempfile::tempdir().unwrap();
+    let mut client = client_for(&server, dir.path());
+    client
+        .sign_in("someone@example.invalid", "hunter2")
+        .await
+        .unwrap();
+    client.submit_two_factor("123456").await.unwrap();
+    assert!(on_disk(dir.path()) && client.remembers_password());
+    client.remember_password_choice(false).unwrap();
+    assert!(!on_disk(dir.path()));
+    assert!(client_for(&server, dir.path()).has_stored_session());
+}
+
 /// Someone signed in with a version before 0.1.60, whose session carries its password inside
 /// it, updates: the password moves to its own entry, the session is written again without it,
 /// and when the session lapses it still signs itself back in with no screen and no code.

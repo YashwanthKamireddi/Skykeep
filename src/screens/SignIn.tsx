@@ -48,6 +48,7 @@ export function SignIn({
   const { t } = useI18n();
   const [appleId, setAppleId] = useState("");
   const [password, setPassword] = useState("");
+  const [remember, setRemember] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(notice ? sentence(notice) : null);
   /** The try failed in a way the person can't put right here: it can be reported from here, as
@@ -55,6 +56,24 @@ export function SignIn({
   const [odd, setOdd] = useState(false);
   const [reporting, setReporting] = useState(false);
   const passwordRef = useRef<HTMLInputElement>(null);
+  // Signing in again: the account is known and so is the choice made last time, so the
+  // password is all there is to type.
+  useEffect(() => {
+    let live = true;
+    api.status().then(
+      (s) => {
+        if (!live) return;
+        setRemember(s.rememberPassword !== false);
+        if (!s.appleId) return;
+        setAppleId((typed) => typed || s.appleId || "");
+        passwordRef.current?.focus();
+      },
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
   // A wait Apple's limits ask for, counted down where it is said, and the button held until
   // it is over — not a number frozen at the moment it was said.
   const [wait, setWait] = useState(0);
@@ -79,7 +98,7 @@ export function SignIn({
     setError(null);
     setOdd(false);
     // The fields come back however the try ended, as it is told.
-    await api.signIn(appleId.trim(), password).then(onResult).catch((err: unknown) => {
+    await api.signIn(appleId.trim(), password, remember).then(onResult).catch((err: unknown) => {
       // A wait is counted down on the button from the moment it begins. One Apple itself has
       // just asked for is said too: with the button left open, the next press was how a person
       // found out they were held.
@@ -145,6 +164,10 @@ export function SignIn({
           disabled={busy}
         />
       </div>
+      <label className="signin-remember">
+        <input type="checkbox" className="check-box" checked={remember} disabled={busy} onChange={(e) => setRemember(e.target.checked)} />
+        <span>{t("signin.rememberPassword")}</span>
+      </label>
 
       <button className="primary" type="submit" disabled={!ready} aria-disabled={!ready}>
         {busy && <Spinner small />}

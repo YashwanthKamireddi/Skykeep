@@ -38,6 +38,11 @@ pub(crate) struct Status {
     library_ready: bool,
     /// Signed in for as long as Skykeep runs only: no keyring would keep the session.
     not_kept: bool,
+    /// The password is to be remembered on this computer, and whether one is.
+    remember_password: bool,
+    password_kept: bool,
+    /// The Apple Account last signed in with here.
+    apple_id: Option<String>,
 }
 
 #[tauri::command]
@@ -62,6 +67,9 @@ pub(crate) async fn auth_status(auth: State<'_, Auth>, data: State<'_, Data>) ->
             && facts.account.is_some()
             && owner == facts.account,
         not_kept: facts.signed_in && facts.unsaved,
+        remember_password: facts.remember_password,
+        password_kept: facts.password_kept,
+        apple_id: facts.apple_id,
     })
 }
 
@@ -434,6 +442,7 @@ static LIVE: AtomicBool = AtomicBool::new(false);
 pub(crate) async fn auth_sign_in(
     apple_id: String,
     password: String,
+    remember: bool,
     app: tauri::AppHandle,
     auth: State<'_, Auth>,
 ) -> SignInResult<&'static str> {
@@ -445,7 +454,10 @@ pub(crate) async fn auth_sign_in(
     let _guard = InFlight(&auth.signing_in);
 
     let mut client = changing_session(&auth.client).await;
-    match client.sign_in(&apple_id, &password).await {
+    match client
+        .sign_in_remembering(&apple_id, &password, remember)
+        .await
+    {
         Ok(SignInOutcome::Complete) => {
             signed_in_as(&app, &mut client, data_access::Ask::Person).await?;
             drop(client);
@@ -455,6 +467,16 @@ pub(crate) async fn auth_sign_in(
         Ok(SignInOutcome::NeedsTwoFactor) => Ok("needs_two_factor"),
         Err(e) => Err(said(e)),
     }
+}
+
+/// Settings › Privacy's Remember Password: off erases the one kept, at once.
+#[tauri::command]
+pub(crate) async fn auth_remember_password(
+    remember: bool,
+    auth: State<'_, Auth>,
+) -> SignInResult<()> {
+    let mut client = changing_session(&auth.client).await;
+    client.remember_password_choice(remember).map_err(said)
 }
 
 #[tauri::command]
