@@ -174,7 +174,7 @@ impl Runner {
             AtomicBool::new(false),
         );
         // Bytes on their way: room they will take that the disk does not know of yet.
-        let coming = Mutex::new(0u64);
+        let (coming, landed) = (Mutex::new(0u64), Condvar::new());
         std::thread::scope(|s| {
             for _ in 0..AT_ONCE.min(missing.len()) {
                 s.spawn(|| loop {
@@ -188,22 +188,30 @@ impl Runner {
                         continue;
                     }
                     {
-                        let mut coming = coming.lock().unwrap_or_else(PoisonError::into_inner);
-                        if let Some((free, total)) = holds.space() {
+                        let mut on_its_way = coming.lock().unwrap_or_else(PoisonError::into_inner);
+                        while let Some((free, total)) = holds.space() {
                             let room = free.saturating_sub(floor(total));
-                            if room < coming.saturating_add(f.size) {
-                                halt.store(true, Ordering::SeqCst);
-                                self.say(|p| {
-                                    let left = p.bytes.saturating_sub(p.done_bytes);
-                                    p.short = Some(left.saturating_sub(room).max(1));
-                                });
-                                return;
+                            if room >= on_its_way.saturating_add(f.size) {
+                                break;
                             }
+                            // What is on its way is in part on the disk already, and counted
+                            // twice: only with nothing coming is there truly no room.
+                            if *on_its_way > 0 {
+                                on_its_way = landed
+                                    .wait(on_its_way)
+                                    .unwrap_or_else(PoisonError::into_inner);
+                                continue;
+                            }
+                            halt.store(true, Ordering::SeqCst);
+                            self.say(|p| {
+                                let left = p.bytes.saturating_sub(p.done_bytes);
+                                p.short = Some(left.saturating_sub(room).max(1));
+                            });
+                            return;
                         }
-                        *coming += f.size;
+                        *on_its_way += f.size;
                     }
                     let got = holds.fetch(&f.file);
-                    *coming.lock().unwrap_or_else(PoisonError::into_inner) -= f.size;
                     match got {
                         Ok(()) => {
                             in_a_row.store(0, Ordering::SeqCst);
@@ -220,6 +228,8 @@ impl Runner {
                             }
                         }
                     }
+                    *coming.lock().unwrap_or_else(PoisonError::into_inner) -= f.size;
+                    landed.notify_all();
                 });
             }
         });
@@ -270,6 +280,8 @@ mod tests {
                 return Err("Apple did not answer".into());
             }
             *self.free.lock().unwrap() -= self.files[*i];
+            // On the disk, and still on its way to the others.
+            std::thread::sleep(Duration::from_millis(20));
             self.here.lock().unwrap().push(*i);
             Ok(())
         }
@@ -287,7 +299,7 @@ mod tests {
         assert_eq!(*disk.free.lock().unwrap(), 14 * GIB);
         let p = runner.progress();
         assert_eq!((p.done_files, p.files), (2, 4));
-        assert!(p.short.is_some_and(|s| s >= 12 * GIB));
+        assert_eq!(p.short, Some(12 * GIB));
 
         *disk.free.lock().unwrap() += 20 * GIB;
         assert!(runner.pass(&disk));
