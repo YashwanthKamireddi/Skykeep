@@ -10,7 +10,7 @@ The longer answers people usually want:
 
 **How does sign-in work?** The same way icloud.com does: your Apple Account password, then a code you approve on your iPhone. I rebuilt Apple's SRP sign-in in Rust, so the password itself is never sent over the network. Skykeep proves it to Apple instead.
 
-**Does it keep my password?** Yes, in your system keyring (Windows Credential Manager, GNOME Keyring or KWallet, the Android Keystore) and nowhere else. Apple ends web sessions every few days, and this is how Skykeep signs back in without asking you again. Signing out deletes it.
+**Does it keep my password?** Yes, in your system keyring (Windows Credential Manager, GNOME Keyring or KWallet, the Android Keystore) and nowhere else. Apple ends web sessions every few days, and this is how Skykeep signs back in without asking you again. Signing out deletes it. Prefer it isn't kept? Untick Remember password as you sign in, or turn it off in Settings › Privacy; Skykeep then asks for it when Apple ends the session.
 
 **Can it send my data anywhere else?** No. The engine's DNS resolver won't look up any host that isn't Apple's. A calendar server you add gets its own connection, locked to that server. The one exception is yours to make: an AI app you add in Connections can read what you let it, and may send that to the company behind it.
 
