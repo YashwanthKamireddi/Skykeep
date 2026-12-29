@@ -353,6 +353,51 @@ impl Library {
         rows.next().transpose().map_err(Into::into)
     }
 
+    /// Whether each of these events has guests, as Apple last said; one the library doesn't
+    /// hold is passed over.
+    pub fn set_event_guests(&mut self, said: &[(String, bool)]) -> Result<()> {
+        let tx = self.conn.savepoint()?;
+        {
+            let mut stmt = tx.prepare(
+                "INSERT INTO event_guests (guid, has)
+                 SELECT guid, ?2 FROM events WHERE guid = ?1
+                 ON CONFLICT(guid) DO UPDATE SET has = excluded.has
+                 WHERE event_guests.has IS NOT excluded.has",
+            )?;
+            for (guid, has) in said {
+                stmt.execute(params![guid, i64::from(*has)])?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Whether an event has guests; `None` when the library was never told.
+    pub fn event_guests(&self, guid: &str) -> Result<Option<bool>> {
+        use rusqlite::OptionalExtension;
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT has FROM event_guests WHERE guid = ?1",
+                params![guid],
+                |r| r.get::<_, i64>(0),
+            )
+            .optional()?
+            .map(|n| n != 0))
+    }
+
+    /// Whether any stored day of the series `series` has guests: one day of it can have some
+    /// that the rest don't.
+    pub fn series_has_guests(&self, series: &str) -> Result<bool> {
+        // Its days are `<series>__<start>`: from "__" to the character after "_".
+        Ok(self.conn.query_row(
+            "SELECT EXISTS (SELECT 1 FROM event_guests WHERE has = 1
+               AND (guid = ?1 OR (guid >= ?1 || '__' AND guid < ?1 || '_`')))",
+            params![series],
+            |r| r.get(0),
+        )?)
+    }
+
     /// Every stored event starting in `[from, to)`, as (guid, calendar), whatever its
     /// calendar's switch — what a pass over that window has to account for.
     pub fn events_starting_between(&self, from: i64, to: i64) -> Result<Vec<(String, String)>> {

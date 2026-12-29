@@ -202,6 +202,41 @@ pub enum View {
     Animated,
 }
 
+/// The kinds a search can keep to ([`PhotoSearch`]), each as its own view has it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Media {
+    /// Anything but a video: Live Photos and screenshots too.
+    Still,
+    Video,
+    Screenshot,
+    Live,
+}
+
+/// What to look for in Photos ([`Library::find_photos`]); each left out asks for nothing. There
+/// is no asking for Hidden or Recently Deleted: neither is ever looked in.
+#[derive(Debug, Clone, Default)]
+pub struct PhotoSearch {
+    /// As [`Library::search_photos`] finds them.
+    pub query: Option<String>,
+    /// Taken at or after `from`, and before `until`, unix seconds.
+    pub from: Option<i64>,
+    pub until: Option<i64>,
+    pub favorites: bool,
+    pub media: Option<Media>,
+    /// In any of these albums, by id.
+    pub albums: Option<Vec<String>>,
+}
+
+/// A photo found, with what is kept beside it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PhotoFound {
+    pub photo: Photo,
+    /// The names of the albums it is in, in the sidebar's order.
+    pub albums: Vec<String>,
+    /// In the iCloud Shared Library, where others add and change photos too.
+    pub shared_library: bool,
+}
+
 pub(crate) const COLUMNS: &str = "id, master, taken_at, added_at, kind, width, height, duration, filename, \
                        size, uti, favorite, hidden, deleted, deleted_at, subtype, change_tag, expunge_at, title, caption, rating, \
                        keywords, latitude, longitude, rendered, burst, burst_pick, live_size";
@@ -549,6 +584,88 @@ impl Library {
         let mut stmt = self.conn.prepare(&sql)?;
         let rows = stmt.query_map(rusqlite::params_from_iter(patterns.iter()), row_to_photo)?;
         self.with_bursts(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
+    /// The photos `what` asks for, newest first, at most `limit`, and whether there were more.
+    /// Hidden photos and Recently Deleted are left out before anything is counted, so neither
+    /// the photos nor "more" says a word of them. A burst is its chosen photo, as in every view;
+    /// its size is not said, since it would count a hidden one.
+    ///
+    /// Read off the views' own date indexes a page at a time; from the words or the album to
+    /// their photos when there are any (`+`, as in [`Library::search_photos`]).
+    pub fn find_photos(&self, what: &PhotoSearch, limit: usize) -> Result<(Vec<PhotoFound>, bool)> {
+        let words = match what.query.as_deref() {
+            Some(q) => match found_by(q) {
+                Some((condition, mut words)) => Some((condition, words.pop())),
+                None => return Ok((Vec::new(), false)),
+            },
+            None => None,
+        };
+        let by = if words.is_some() || what.albums.is_some() {
+            "+"
+        } else {
+            ""
+        };
+        let mut sql = format!(
+            "SELECT {COLUMNS}, zone IS NOT NULL FROM photos
+             WHERE {by}deleted = 0 AND {by}hidden = 0 AND {ONE_PER_BURST}
+               AND {by}taken_at >= ?3 AND {by}taken_at < ?4"
+        );
+        if let Some((condition, _)) = &words {
+            sql.push_str(" AND ");
+            sql.push_str(condition);
+        }
+        if what.albums.is_some() {
+            sql.push_str(
+                " AND id IN (SELECT asset FROM photo_album_items
+                             WHERE album IN (SELECT value FROM json_each(?2)))",
+            );
+        }
+        if what.favorites {
+            sql.push_str(" AND favorite = 1");
+        }
+        sql.push_str(match what.media {
+            Some(Media::Still) => " AND kind != 'video'",
+            Some(Media::Video) => " AND kind = 'video'",
+            Some(Media::Screenshot) => " AND subtype = 3",
+            Some(Media::Live) => " AND kind = 'live'",
+            None => "",
+        });
+        sql.push_str(" ORDER BY taken_at DESC, id LIMIT ?5");
+        let mut stmt = self.conn.prepare(&sql)?;
+        let rows = stmt.query_map(
+            params![
+                words.and_then(|(_, w)| w),
+                what.albums
+                    .as_ref()
+                    .map(|a| { crate::id_list(&a.iter().map(String::as_str).collect::<Vec<_>>()) }),
+                what.from.unwrap_or(i64::MIN),
+                what.until.unwrap_or(i64::MAX),
+                i64::try_from(limit + 1).unwrap_or(i64::MAX),
+            ],
+            |r| Ok((row_to_photo(r)?, r.get::<_, bool>(28)?)),
+        )?;
+        let mut rows = rows.collect::<rusqlite::Result<Vec<_>>>()?;
+        let more = rows.len() > limit;
+        rows.truncate(limit);
+        let mut named = self.conn.prepare_cached(
+            "SELECT a.name FROM photo_album_items i JOIN photo_albums a ON a.id = i.album
+             WHERE i.asset = ?1 ORDER BY a.position, a.name",
+        )?;
+        let found = rows
+            .into_iter()
+            .map(|(photo, shared_library)| {
+                let albums = named
+                    .query_map(params![photo.id], |r| r.get(0))?
+                    .collect::<rusqlite::Result<_>>()?;
+                Ok(PhotoFound {
+                    photo,
+                    albums,
+                    shared_library,
+                })
+            })
+            .collect::<Result<_>>()?;
+        Ok((found, more))
     }
 
     /// The library the views show, as last chosen.

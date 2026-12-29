@@ -169,7 +169,7 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
   // service)` (a request arrives) and `__connExpire(id)` (a wait runs out). Answers and
   // refusals are the backend's own words, so the screen is tested against what it will be told.
   const now = () => Math.floor(Date.now() / 1000);
-  const SERVICES_SHOWN = ["notes", "reminders", "calendar", "contacts"];
+  const SERVICES_SHOWN = ["notes", "reminders", "calendar", "contacts", "drive", "photos"];
   const RANK = { off: 0, read: 1, add: 2, full: 3 };
   // quince-connect policy.rs `decide`, for the `can` each connection is shown with.
   const decideVerb = (level, verb, ask) => {

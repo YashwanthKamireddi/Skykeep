@@ -107,6 +107,41 @@ pub fn drive_remote(app: &AppHandle) -> Arc<dyn Remote> {
     })
 }
 
+/// The iCloud Drive folder's keeper, while the folder is up.
+#[cfg(target_os = "linux")]
+fn keeper() -> Option<quince_vfs::fuse::Keeper> {
+    KEEPER
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone()
+}
+
+/// Whether a Drive file's contents are all on this computer. `None` where that can't be told
+/// from here: on Windows the files are Explorer's own.
+pub fn file_here(item: &DriveItem) -> Option<bool> {
+    #[cfg(target_os = "linux")]
+    {
+        Some(keeper().is_some_and(|k| k.here(item)))
+    }
+    #[cfg(not(target_os = "linux"))]
+    None
+}
+
+/// The first `most` bytes of a Drive file, for a connection (connections.rs): through the
+/// folder and what it keeps while it is up, else the same bytes of it asked of Apple by the
+/// session the app is signed in with, kept nowhere.
+pub async fn file_bytes(app: AppHandle, item: DriveItem, most: u64) -> Result<Vec<u8>, String> {
+    // Empty: nothing to fetch, and Apple answers asking for it with a 400.
+    if item.size == Some(0) {
+        return Ok(Vec::new());
+    }
+    #[cfg(target_os = "linux")]
+    if let Some(keeper) = keeper() {
+        return keeper.read(&item, most).await;
+    }
+    drive_remote(&app).read(&item, 0, most).await
+}
+
 impl Remote for AppRemote {
     fn list(&self, folder: &str) -> Fut<Vec<DriveItem>> {
         let (app, folder) = (self.app.clone(), folder.to_string());

@@ -1151,6 +1151,8 @@ mod tests {
                 due_at: Some(100),
                 all_day: Some(true),
                 flagged: None,
+                notes: None,
+                priority: None,
             },
         )
         .unwrap();
@@ -1544,6 +1546,8 @@ mod tests {
                         due_at: None,
                         all_day: None,
                         flagged: None,
+                        notes: None,
+                        priority: None,
                     },
                 )
                 .unwrap();
@@ -1964,6 +1968,7 @@ mod tests {
                     repeat: None,
                     scope: None,
                     free: None,
+                    alone: false,
                 },
             )
             .unwrap();

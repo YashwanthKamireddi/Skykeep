@@ -11,12 +11,31 @@ import { listen } from "@tauri-apps/api/event";
 import { ASKED } from "./inUse.ts";
 
 /** The services a connection can be given, in the order Settings lists them (core SERVICES). */
-export const SERVICES = ["notes", "reminders", "calendar", "contacts"] as const;
+export const SERVICES = ["notes", "reminders", "calendar", "contacts", "drive", "photos"] as const;
 export type Service = (typeof SERVICES)[number];
 
 /** What an app may do with one service, named after what happens, as Apple names Calendar's access. */
 export const LEVELS = ["off", "read", "add", "full"] as const;
 export type Level = (typeof LEVELS)[number];
+
+/** The services an app can only read (core READ_ONLY). */
+const READ_ONLY: ReadonlySet<Service> = new Set<Service>(["contacts", "drive", "photos"]);
+
+/** The levels `service` can be given: Off or Read Only for one an app can only read. */
+export const levelsFor = (service: Service): readonly Level[] => (READ_ONLY.has(service) ? ["off", "read"] : LEVELS);
+
+/** What a level lets an app do with a service, said under it, where it isn't what the level
+ *  says of every other: the tools of each are not the same. */
+const OWN_MEANING = {
+  "drive.read": "connections.meaning.readDrive",
+  "photos.read": "connections.meaning.readPhotos",
+  "notes.full": "connections.meaning.fullNotes",
+  "calendar.full": "connections.meaning.fullCalendar",
+} as const;
+export const meaningOf = (service: Service, level: Level) => {
+  const own: `${Service}.${Level}` = `${service}.${level}`;
+  return own in OWN_MEANING ? OWN_MEANING[own as keyof typeof OWN_MEANING] : (`connections.meaning.${level}` as const);
+};
 
 /** One connected app, as `connections_list` gives it. */
 export type Connection = {
@@ -64,13 +83,27 @@ export type Setup = {
  * typed facts, said in the reader's language by connectionWords.ts. The English sentences
  * beside them are the AI app's.
  */
-export type Act = "reminderAdd" | "reminderComplete" | "reminderUncomplete" | "noteAdd" | "noteAppend" | "eventAdd";
+export type Act =
+  | "reminderAdd"
+  | "reminderComplete"
+  | "reminderUncomplete"
+  | "reminderUpdate"
+  | "reminderDelete"
+  | "noteAdd"
+  | "noteAppend"
+  | "eventAdd"
+  | "eventUpdate"
+  | "eventUpdateFuture"
+  | "eventUpdateAll"
+  | "eventDelete"
+  | "eventDeleteFuture"
+  | "eventDeleteAll";
 /** One change: what it does, to how many items, the one item's title, and where it goes. */
 export type Action = { act: Act; service: string; verb: string; count: number; title?: string; place?: string };
 /** A line of Activity in parts. */
 export type Words =
   | ({ key: "did" | "wanted" } & Action)
-  | { key: "read"; noun?: "note" | "reminder" | "event" | "contact"; count: number; title?: string }
+  | { key: "read"; noun?: "note" | "reminder" | "event" | "contact" | "file" | "photo"; count: number; title?: string }
   | { key: "triedRead" | "triedChange" | "couldntChange"; service: string };
 /** One line under an item on the card. Times are unix seconds; a day's reminder is that day's
  *  midnight UTC; an all-day event runs local midnight to the midnight after its last day. */
@@ -78,13 +111,27 @@ export type About =
   | { key: "due"; at: number; allDay: boolean }
   | { key: "inList"; place: string }
   | { key: "adds"; characters: number }
-  | { key: "when"; start: number; end: number; allDay: boolean };
+  | { key: "when"; start: number; end: number; allDay: boolean }
+  | { key: "changes"; changes: { field: "title" | "notes" | "due" | "flag" | "priority" | "list" | "when" | "location" | "calendar"; from: Fact; to: Fact }[] }
+  | { key: "goes"; place: string; subtasks: number };
+/** What a field holds, before a change or after it. */
+export type Fact =
+  | { key: "none" }
+  | { key: "text"; text: string }
+  | { key: "day"; at: number; allDay: boolean }
+  | { key: "span"; start: number; end: number; allDay: boolean }
+  | { key: "flag"; on: boolean }
+  | { key: "priority"; level: "none" | "low" | "medium" | "high" };
 /** What a connection read lately that others may have written. */
 /** Whom one place reaches besides the person (quince-core sharing.rs): people, how many
  *  where Apple said, or anyone with its link. */
 type Reach = { key: "people"; count?: number | null } | { key: "public" };
 
-export type Others = { from: "note" | "noteShared" | "reminder" | "eventTheirs" | "eventInvite"; title: string; owner?: string };
+export type Others = {
+  from: "note" | "noteShared" | "reminder" | "eventTheirs" | "eventInvite" | "file" | "fileShared" | "photo";
+  title: string;
+  owner?: string;
+};
 
 /** One item a waiting change touches, as the card lists it. */
 type ApprovalItem = { title: string; detail: string | null; about?: About | null; full: string | null };
@@ -109,9 +156,9 @@ export type Approval = {
    *  place the library knows of, whom it reaches (`reach`). */
   shared: string | null;
   sharedIn?: { places: string[]; note?: boolean; reach?: Reach | null } | null;
-  /** What can't be undone, in English; `consequenceKey` names it for the screen. */
+  /** Whether it can be undone, in English; `consequenceKey` names it for the screen. */
   consequence: string | null;
-  consequenceKey?: "noRecentlyDeleted" | null;
+  consequenceKey?: "undoInActivity" | "cantUndo" | null;
   destructive: boolean;
   defaultButton: "allow" | "deny";
   /** "Allow adding to Groceries for the next 30 minutes", where that may be offered, in

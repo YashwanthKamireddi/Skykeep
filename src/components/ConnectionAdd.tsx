@@ -18,7 +18,7 @@ import { copyText } from "../lib/clipboard";
 import { onWindows } from "../lib/platform";
 import { useI18n, type Key } from "../lib/i18n";
 import { useInUse } from "../lib/inUse";
-import { LEVELS, SERVICES, connectionsApi, type Connection, type Level, type Service, type Setup } from "../lib/connections";
+import { SERVICES, connectionsApi, levelsFor, meaningOf, type Connection, type Level, type Service, type Setup } from "../lib/connections";
 import { said } from "../lib/connectionWords";
 
 type AppId = "claudeCode" | "claudeDesktop" | "codex" | "cursor" | "gemini" | "lmStudio" | "vscode" | "other";
@@ -148,7 +148,7 @@ export function AddSheet({
   const [name, setName] = useState(initialName ?? "");
   // A name the person typed is theirs: choosing another app no longer replaces it.
   const named = useRef(Boolean(initialName));
-  const [levels, setLevels] = useState<Record<Service, Level>>({ notes: "off", reminders: "off", calendar: "off", contacts: "off" });
+  const [levels, setLevels] = useState<Record<Service, Level>>({ notes: "off", reminders: "off", calendar: "off", contacts: "off", drive: "off", photos: "off" });
   const [made, setMade] = useState<{ connection: Connection; setup: Setup; failed: string | null } | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -337,13 +337,13 @@ export function AddSheet({
                         <img className="prefs-app-icon" src={SERVICE_ICONS[s]} alt="" draggable={false} />
                         <span className="settings-label settings-stack">
                           {service}
-                          <span className="settings-hint">{t(`connections.meaning.${levels[s]}`, { things: t(`connections.things.${s}`) })}</span>
+                          <span className="settings-hint">{t(meaningOf(s, levels[s]), { things: t(`connections.things.${s}`) })}</span>
                         </span>
                         <Picker
                           className="connect-level"
                           label={t("connections.accessFor", { service })}
                           value={levels[s]}
-                          options={LEVELS.map((l) => ({ value: l, label: t(`connections.level.${l}`) }))}
+                          options={levelsFor(s).map((l) => ({ value: l, label: t(`connections.level.${l}`) }))}
                           onChange={(v) => setLevels((was) => ({ ...was, [s]: v as Level }))}
                         />
                       </div>

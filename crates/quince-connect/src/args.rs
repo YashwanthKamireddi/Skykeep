@@ -3,6 +3,8 @@
 //! send anything: every value is checked here again.
 
 use crate::protocol::ToolError;
+use crate::times;
+use jiff::tz::TimeZone;
 use serde_json::Value;
 
 /// The arguments of one call.
@@ -64,6 +66,45 @@ impl Args<'_> {
         }
     }
 
+    /// One of `choices`, if given.
+    pub fn one_of(
+        &self,
+        name: &str,
+        choices: &[&'static str],
+    ) -> Result<Option<&'static str>, ToolError> {
+        let Some(given) = self.opt_text(name)? else {
+            return Ok(None);
+        };
+        choices
+            .iter()
+            .find(|c| **c == given)
+            .map(|c| Some(*c))
+            .ok_or_else(|| wrong(name, &format!("one of {}", choices.join(", "))))
+    }
+
+    /// A moment, if given: a time with its offset, or a plain date, which is that day's start
+    /// in `zone` or, for the end of a range (`end`), the start of the day after it.
+    pub fn moment(&self, name: &str, zone: &TimeZone, end: bool) -> Result<Option<i64>, ToolError> {
+        let Some(given) = self.opt_text(name)? else {
+            return Ok(None);
+        };
+        let at = match times::parse_day(&given) {
+            Some(day) if end => day
+                .tomorrow()
+                .map_err(|e| e.to_string())
+                .and_then(|d| times::midnight(d, zone)),
+            Some(day) => times::midnight(day, zone),
+            None => times::parse_instant(&given, name),
+        };
+        at.map(Some).map_err(|message| {
+            ToolError::new(
+                "bad_argument",
+                message,
+                format!("Call the tool again with {name} as a date like 2026-12-15."),
+            )
+        })
+    }
+
     /// A list of from `min` to `max` items, each checked by `each`.
     pub fn list<T>(
         &self,
@@ -78,6 +119,23 @@ impl Args<'_> {
             .filter(|a| (min..=max).contains(&a.len()))
             .ok_or_else(|| wrong(name, &format!("a list of {min} to {max} items")))?;
         items.iter().map(each).collect()
+    }
+
+    /// Only these arguments: a change asked for under a name the tool doesn't have is said,
+    /// never dropped while the rest is made.
+    pub fn only(&self, names: &[&str]) -> Result<(), ToolError> {
+        let unknown = self
+            .0
+            .as_object()
+            .and_then(|map| map.keys().find(|k| !names.contains(&k.as_str())));
+        match unknown {
+            None => Ok(()),
+            Some(name) => Err(ToolError::new(
+                "bad_argument",
+                format!("There is no argument called {name} here."),
+                format!("Call the tool again with only: {}.", names.join(", ")),
+            )),
+        }
     }
 
     /// The client's own id for this request, used to make a retry do nothing twice.

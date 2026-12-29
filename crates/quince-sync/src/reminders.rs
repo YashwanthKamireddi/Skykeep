@@ -65,6 +65,11 @@ pub struct Create {
     pub due_at: Option<i64>,
     pub all_day: Option<bool>,
     pub flagged: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notes: Option<String>,
+    /// Apple's scale, as an edit's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub priority: Option<i64>,
 }
 
 /// `Option<Option<T>>` kept whole through JSON: absent is "leave it", null is "clear it".
@@ -201,7 +206,7 @@ impl Edit {
 }
 
 /// A reminder deleted here, with the subtasks that go with it, as they were.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Delete {
     pub reminder: Reminder,
     pub children: Vec<Reminder>,
@@ -353,6 +358,8 @@ fn lay_create(l: &mut Library, guid: &str, c: &Create) -> quince_core::Result<()
         due_at: c.due_at,
         all_day: c.all_day.unwrap_or(false) && c.due_at.is_some(),
         flagged: c.flagged.unwrap_or(false),
+        notes: c.notes.clone(),
+        priority: c.priority.unwrap_or(0),
         ..Default::default()
     })
 }
@@ -800,7 +807,11 @@ pub async fn send(
                 &c.title,
             )
             .await?;
-            if c.due_at.is_some() || c.flagged.is_some() {
+            if c.due_at.is_some()
+                || c.flagged.is_some()
+                || c.notes.is_some()
+                || c.priority.is_some()
+            {
                 let made = Reminder {
                     guid: p.record.clone(),
                     list_guid: c.list_guid.clone(),
@@ -811,10 +822,12 @@ pub async fn send(
                     due_at: c.due_at.map(Some),
                     all_day: c.all_day,
                     flagged: c.flagged,
+                    notes: c.notes.clone().map(Some),
+                    priority: c.priority,
                     ..Default::default()
                 };
-                // Its date or flag not taken keeps the change queued: sent again, the create
-                // finds the reminder already made and only the date or flag goes.
+                // Its date, flag, notes or priority not taken keeps the change queued: sent
+                // again, the create finds the reminder already made and only those go.
                 r::edit_cloudkit(http, root, params.clone(), &made, &edit).await?;
             }
             // A time carries its alert, as an edit's does: without one the reminder showed its

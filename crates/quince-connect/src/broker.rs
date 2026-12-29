@@ -21,11 +21,12 @@ use crate::args::Args;
 use crate::channel::{Listener, Stream};
 use crate::policy::{decide, level_for, level_name, Decision, Verb};
 use crate::protocol::{self, Answer, Call, Request, Response, ToolError};
-use crate::words::{service_name, AllowFor, Line, Others, Shared};
+use crate::words::{service_name, About, AllowFor, Consequence, Line, Others, Shared};
 use crate::writes::{self, Item, Plan};
-use crate::{guard, reads, times, tools};
+use crate::{files, guard, reads, times, tools};
 use jiff::tz::TimeZone;
 use quince_core::connections::{Client, Level, NewActivity, NewApproval, NewChange, Paused};
+use quince_core::drive::{DriveFound, DriveItem};
 use quince_core::Library;
 use quince_sync::library_lock::LibraryLock;
 use serde::Serialize;
@@ -62,8 +63,26 @@ pub const WAITING: usize = 20;
 pub const WAITING_PER_CLIENT: usize = 3;
 /// Requests one connection may have in flight at once, on one channel.
 const IN_FLIGHT: usize = 8;
+/// How long a Drive file's contents may take to come before the read gives up.
+const FILE_WITHIN: Duration = Duration::from_secs(60);
+/// Texts fetched from iCloud and kept in memory for the pages after the first, and how long
+/// (seconds): a file not kept on this computer is fetched once, not once a page.
+const TEXTS_KEPT: usize = 4;
+const TEXT_FOR: i64 = 5 * 60;
 /// "Last used" is written at most this often (seconds): a read must not write each time.
 const USED_EVERY: i64 = 60;
+
+/// A file's bytes on their way, or why they can't be had, in words.
+pub type FileBytes =
+    std::pin::Pin<Box<dyn std::future::Future<Output = Result<Vec<u8>, String>> + Send>>;
+
+/// A file's text kept for its next page: which file, which version, and when it was fetched.
+struct TextKept {
+    id: String,
+    etag: String,
+    at: i64,
+    text: Arc<str>,
+}
 
 /// What the broker needs of the app, and tells it.
 pub trait Host: Send + Sync + 'static {
@@ -76,6 +95,17 @@ pub trait Host: Send + Sync + 'static {
     fn new_event_id(&self, calendar: &str) -> String {
         let _ = calendar;
         uuid::Uuid::new_v4().to_string().to_uppercase()
+    }
+    /// Whether a Drive file's contents are all on this computer; `None`: can't tell.
+    fn file_here(&self, item: &DriveItem) -> Option<bool> {
+        let _ = item;
+        None
+    }
+    /// The first `most` bytes of a Drive file: from this computer when they are here, else
+    /// fetched as the app fetches any file.
+    fn file(&self, item: &DriveItem, most: u64) -> FileBytes {
+        let _ = (item, most);
+        Box::pin(async { Err("Files can't be read here.".to_string()) })
     }
     /// A change is waiting for the person: show the card, and a notification.
     fn asked(&self, approval: &ApprovalView);
@@ -115,10 +145,10 @@ pub struct ApprovalView {
     /// The same in parts: that place's name and whom it reaches, for the window to say it in
     /// its reader's language.
     pub shared_in: Option<Shared>,
-    /// What can't be undone, said on the card (a delete).
+    /// Whether it can be taken back, said on the card (a delete, a change to a whole series).
     pub consequence: Option<String>,
-    /// The same, as a key the window has words for: `noRecentlyDeleted`.
-    pub consequence_key: Option<&'static str>,
+    /// The same, as a key the window has words for.
+    pub consequence_key: Option<Consequence>,
     pub destructive: bool,
     /// The button Enter presses: Deny for anything destructive.
     pub default_button: &'static str,
@@ -186,6 +216,7 @@ pub struct Broker<H: Host> {
     /// What is recorded of reads (last used, Activity lines), kept until the library is free.
     deferred: Mutex<Vec<Deferred>>,
     flushing: std::sync::atomic::AtomicBool,
+    texts: Mutex<Vec<TextKept>>,
 }
 
 /// Something to write down once the library is free.
@@ -354,6 +385,7 @@ impl<H: Host> Broker<H> {
             sockets: AtomicUsize::new(0),
             deferred: Mutex::new(Vec::new()),
             flushing: std::sync::atomic::AtomicBool::new(false),
+            texts: Mutex::new(Vec::new()),
         })
     }
 
@@ -751,7 +783,33 @@ impl<H: Host> Broker<H> {
         arguments: &Value,
         at: i64,
     ) -> Result<Value, ToolError> {
-        if decide(client.level(spec.service), Verb::Read, client.ask_changes) != Decision::Allow {
+        // A read across services looks only in those this connection may read, and is turned
+        // down only where there are none.
+        let may = |service: &str| {
+            decide(client.level(service), Verb::Read, client.ask_changes) == Decision::Allow
+        };
+        let services: Vec<&'static str> = quince_core::connections::SERVICES
+            .into_iter()
+            .filter(|s| may(s))
+            .collect();
+        let across = spec.name == "search";
+        if across && services.is_empty() {
+            let error = ToolError::new(
+                "not_allowed",
+                format!("{} can't read anything yet: every service is Off for it in Skykeep.", client.name),
+                format!(
+                    "Ask the person to choose what it can read in Skykeep › Settings › Connections › {}.",
+                    client.name
+                ),
+            );
+            let line = Line::TriedRead {
+                service: spec.service.to_string(),
+            };
+            self.turned_down(client, spec, "denied", &line, &error.message, None, at)
+                .await;
+            return Err(error);
+        }
+        if !across && !may(spec.service) {
             let error = Self::not_allowed(client, spec.service, Verb::Read);
             let line = Line::TriedRead {
                 service: spec.service.to_string(),
@@ -775,9 +833,24 @@ impl<H: Host> Broker<H> {
         let zone = TimeZone::system();
         let tool = spec.name;
         let args = arguments.clone();
-        let read = self
-            .reading(move |l| Ok(reads::answer(l, tool, &Args(&args), at, &zone)))
-            .await??;
+        let read = if tool == "drive_read" {
+            self.drive_read(client, &Args(arguments), at).await?
+        } else {
+            let me = Arc::clone(self);
+            self.reading(move |l| {
+                let here = |item: &DriveItem| me.host.file_here(item);
+                Ok(reads::answer(
+                    l,
+                    tool,
+                    &Args(&args),
+                    &services,
+                    at,
+                    &zone,
+                    &here,
+                ))
+            })
+            .await??
+        };
         if let Some(others) = &read.others {
             let mut state = lock(&self.state);
             let s = state.entry(client.id.clone()).or_default();
@@ -790,24 +863,113 @@ impl<H: Host> Broker<H> {
                 *when = at;
             }
         }
-        let (client_id, service) = (client.id.clone(), spec.service);
-        let (items, noun) = (read.items.clone(), read.noun);
+        // One line for the service read, or one for each a search found something in.
+        let lines = if across {
+            read.across
+        } else {
+            vec![reads::Part {
+                service: spec.service,
+                noun: read.noun,
+                items: read.items,
+            }]
+        };
+        let client_id = client.id.clone();
         self.record(move |l| {
-            let _ = l.activity_read(&client_id, at, service, tool, &items, |n| {
-                // Counted by kind, or one thing read by name.
-                let line = Line::Read {
-                    noun,
-                    count: n,
-                    title: noun
-                        .is_none()
-                        .then(|| items.first().map(|(_, t)| t.clone()))
-                        .flatten(),
-                };
-                (line.english(), line.json())
-            });
+            for reads::Part {
+                service,
+                noun,
+                items,
+            } in lines
+            {
+                let _ = l.activity_read(&client_id, at, service, tool, &items, |n| {
+                    // Counted by kind, or one thing read by name.
+                    let line = Line::Read {
+                        noun,
+                        count: n,
+                        title: noun
+                            .is_none()
+                            .then(|| items.first().map(|(_, t)| t.clone()))
+                            .flatten(),
+                    };
+                    (line.english(), line.json())
+                });
+            }
         });
         self.host.activity();
         Ok(read.value)
+    }
+
+    /// One page of a Drive file's text (files.rs): the file checked in the library first, so
+    /// nothing is fetched for one that is refused; and the connection checked again after, as
+    /// the person may have taken the access back while it came.
+    async fn drive_read(
+        self: &Arc<Self>,
+        client: &Client,
+        args: &Args<'_>,
+        at: i64,
+    ) -> Result<reads::Read, ToolError> {
+        let id = args.text("id")?;
+        let offset = args.int_in("offset", 0, i64::MAX)?.unwrap_or(0);
+        let found = self.reading(move |l| Ok(files::to_read(l, &id))).await??;
+        let text = self.text_of(&found, at).await?;
+        let id = client.id.clone();
+        let now = self
+            .reading(move |l| l.connection(&id))
+            .await?
+            .filter(|c| c.removed_at.is_none())
+            .ok_or_else(removed_error)?;
+        if now.paused_at.is_some() {
+            return Err(paused_error(&now));
+        }
+        if now.level("drive") < Level::Read {
+            return Err(Self::not_allowed(&now, "drive", Verb::Read));
+        }
+        files::page(&found, &text, usize::try_from(offset).unwrap_or(usize::MAX))
+    }
+
+    /// A file's whole text: the one kept from its last page, else its bytes from the app.
+    async fn text_of(&self, found: &DriveFound, at: i64) -> Result<Arc<str>, ToolError> {
+        let item = &found.item;
+        // Here already, it is read again each time: quick, and always as it is now.
+        let etag = item
+            .etag
+            .clone()
+            .filter(|_| self.host.file_here(item) != Some(true));
+        if let Some(etag) = &etag {
+            let mut texts = lock(&self.texts);
+            texts.retain(|t| at - t.at < TEXT_FOR);
+            if let Some(t) = texts
+                .iter()
+                .find(|t| t.id == item.drivewsid && t.etag == *etag)
+            {
+                return Ok(Arc::clone(&t.text));
+            }
+        }
+        // One byte past the most: enough to know a file is larger than its listing said.
+        let bytes = tokio::time::timeout(FILE_WITHIN, self.host.file(item, files::MOST + 1))
+            .await
+            .unwrap_or_else(|_| Err("it took too long to come".to_string()))
+            .map_err(|why| {
+                ToolError::new(
+                    "not_fetched",
+                    format!("Skykeep couldn't get that file from iCloud: {why}"),
+                    "Try again in a moment. If it keeps failing, ask the person to check Skykeep is online and signed in.",
+                )
+            })?;
+        let text: Arc<str> = files::text_of(&bytes)?.into();
+        if let Some(etag) = etag {
+            let mut texts = lock(&self.texts);
+            if texts.len() >= TEXTS_KEPT {
+                texts.remove(0);
+            }
+            texts.push(TextKept {
+                id: item.drivewsid.clone(),
+                etag,
+                at,
+                text: Arc::clone(&text),
+            });
+        }
+        Ok(text)
     }
 
     /// A request turned down, recorded (with its request id, so a retry gets the same answer)
@@ -1025,7 +1187,9 @@ impl<H: Host> Broker<H> {
         let allowed_for_a_while = spec.verb == Verb::Create
             && !tainted
             && allowed_until.is_some_and(|(u, reach)| u > at && plan.reach_rank() <= reach);
-        let must_ask = decision == Decision::Ask || plan.shared.is_some() || tainted;
+        // Everything already as asked: nothing will be written, so there is nothing to ask.
+        let must_ask =
+            !plan.nothing() && (decision == Decision::Ask || plan.shared.is_some() || tainted);
         if must_ask && !allowed_for_a_while {
             let decided = self
                 .ask(session, client, spec, &plan, why, progress)
@@ -1217,7 +1381,7 @@ impl<H: Host> Broker<H> {
         // often it is read back.
         let stored = json!({
             "items": plan.items, "into": plan.into, "shared": shared, "sharedIn": plan.shared,
-            "action": plan.action, "others": others,
+            "action": plan.action, "others": others, "consequence": plan.consequence,
         });
         let reason = if why.is_some() {
             "others"
@@ -1273,6 +1437,7 @@ impl<H: Host> Broker<H> {
                 shared,
                 shared_in: plan.shared.clone(),
                 items: plan.items.clone(),
+                consequence: plan.consequence,
                 into: plan.into.as_ref().map(|(_, name)| name.as_str()),
             },
             at,
@@ -1344,6 +1509,8 @@ impl<H: Host> Broker<H> {
     /// Every change waiting for the person, denied now: the account was signed out, or its
     /// library set aside for another's.
     pub async fn deny_all_waiting(self: &Arc<Self>) {
+        // The account's files aren't kept past it either.
+        lock(&self.texts).clear();
         let ids: Vec<i64> = lock(&self.waiting).keys().copied().collect();
         self.deny(ids).await;
     }
@@ -1421,6 +1588,7 @@ impl<H: Host> Broker<H> {
                         shared: stored["shared"].as_str().map(str::to_string),
                         shared_in: serde_json::from_value(stored["sharedIn"].clone()).ok(),
                         items,
+                        consequence: serde_json::from_value(stored["consequence"].clone()).ok(),
                         into: stored["into"][1].as_str(),
                     },
                     a.created_at,
@@ -1455,6 +1623,14 @@ impl<H: Host> Broker<H> {
                     match writes::undo(l, change, at) {
                         Ok(writes::Undone::Dropped) => dropped += 1,
                         Ok(writes::Undone::Reversed) => reversed += 1,
+                        Ok(writes::Undone::InPart) => {
+                            reversed += 1;
+                            last_error = Some(ToolError::new(
+                                "changed_since",
+                                writes::CHANGED_AGAIN,
+                                "Nothing to do.",
+                            ));
+                        }
                         Err(e) => last_error = Some(e),
                     }
                     services
@@ -1617,6 +1793,7 @@ struct Said<'a> {
     shared: Option<String>,
     shared_in: Option<Shared>,
     items: Vec<Item>,
+    consequence: Option<Consequence>,
     /// The place it adds to, by name: what "for a while" is offered for.
     into: Option<&'a str>,
 }
@@ -1632,12 +1809,16 @@ fn view_of(
 ) -> ApprovalView {
     let destructive = verb == Verb::Delete;
     let bulk = said.items.len() > 1;
-    // What only the card can say: that the place is shared, why it asks, or the whole text past
-    // the title a notification shows. Allowed from the notification, it went ahead unseen.
+    // What only the card can say: that the place is shared, why it asks, what each field becomes,
+    // that it can't be taken back, or the whole text past the title a notification shows. Allowed from the notification, it went ahead unseen.
     let card_only = said.shared.is_some()
         || said.shared_in.is_some()
         || said.why.is_some()
-        || said.items.iter().any(|i| i.full.is_some());
+        || said.consequence.is_some()
+        || said
+            .items
+            .iter()
+            .any(|i| i.full.is_some() || matches!(i.about, Some(About::Changes { .. })));
     let allow_for = (verb == Verb::Create && said.why.is_none())
         .then(|| {
             said.into.map(|name| AllowFor {
@@ -1646,7 +1827,6 @@ fn view_of(
             })
         })
         .flatten();
-    let no_bin = destructive && service == "reminders";
     ApprovalView {
         id,
         client_id: client.id.clone(),
@@ -1662,11 +1842,8 @@ fn view_of(
         others: said.others,
         shared: said.shared,
         shared_in: said.shared_in,
-        consequence: no_bin.then(|| {
-            "Reminders has no Recently Deleted. Once this syncs, it can't be brought back."
-                .to_string()
-        }),
-        consequence_key: no_bin.then_some("noRecentlyDeleted"),
+        consequence: said.consequence.map(|c| c.english().to_string()),
+        consequence_key: said.consequence,
         destructive,
         default_button: if destructive { "deny" } else { "allow" },
         notification_actions: if destructive || bulk || card_only {
@@ -1713,7 +1890,11 @@ fn message(plan: &Plan, made: &[writes::Made]) -> String {
     if let Some(first) = did.get_mut(0..1) {
         first.make_ascii_uppercase();
     }
+    let after = plan
+        .consequence
+        .map(|c| format!(" {}", c.english()))
+        .unwrap_or_default();
     format!(
-        "{did}. It shows in Skykeep now and is queued to reach iCloud; call skykeep_status to see when it is sent."
+        "{did}. It shows in Skykeep now and is queued to reach iCloud; call skykeep_status to see when it is sent.{after}"
     )
 }
