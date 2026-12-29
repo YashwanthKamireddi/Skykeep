@@ -26,6 +26,11 @@ pub const PAGE: usize = 8_000;
 /// otherwise be mostly the same dial-in text over and over.
 const EVENT_NOTES: usize = 1_000;
 
+/// The most text one answer's reminders carry, in bytes of JSON: well under what the channel
+/// takes at once. The rest is said to be there (`truncated`); no reminder's notes are cut, as an
+/// app writing them back would lose what was cut.
+const REMINDERS_BYTES: usize = 512 * 1024;
+
 /// The most days one list of events may span: a year, and a day for a leap one.
 const MOST_DAYS: i64 = 366;
 
@@ -376,10 +381,16 @@ fn reminders_list(
                 && quince_core::fold::holds_all(&quince_core::fold::fold(&text), &words)
         });
     }
-    let truncated = reminders.len() > limit;
+    let mut truncated = reminders.len() > limit;
     let mut read = Read::default();
     let mut items: Vec<Value> = Vec::new();
+    let mut bytes = 0;
     for r in reminders.into_iter().take(limit) {
+        bytes += r.title.len() + r.notes.as_ref().map_or(0, String::len) + 512;
+        if bytes > REMINDERS_BYTES && !items.is_empty() {
+            truncated = true;
+            break;
+        }
         let (alone, others) = reminder_reach(&lists, &r.list_guid, &r.title);
         if read.others.is_none() {
             read.others = others;

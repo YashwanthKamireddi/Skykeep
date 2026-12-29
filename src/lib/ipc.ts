@@ -1371,6 +1371,8 @@ export type KeepAll = {
   failed: number;
   /** Stopped with room left on the disk: how many bytes more it needs. */
   short: number | null;
+  /** Held back until the connection is not a metered one. */
+  metered: boolean;
 };
 
 /** How much room the local copy takes on this computer, in bytes on disk (src-tauri/src/settings.rs). */

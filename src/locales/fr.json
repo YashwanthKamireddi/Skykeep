@@ -165,6 +165,7 @@
     "keepAll": "Conserver tous les fichiers sur cet ordinateur",
     "keepAllChecking": "Vérification des fichiers à télécharger…",
     "keepAllDownloading": "{done} sur {total} téléchargés",
+    "keepAllMetered": "En pause sur une connexion limitée",
     "keepAllShort": "{size} d’espace libre supplémentaire nécessaires",
     "keepAllFailedOne": "{count} fichier n’a pas encore pu être téléchargé",
     "keepAllFailedMany": "{count} fichiers n’ont pas encore pu être téléchargés",

@@ -165,6 +165,7 @@
     "keepAll": "Keep All Files on This Computer",
     "keepAllChecking": "Checking what to download…",
     "keepAllDownloading": "{done} of {total} downloaded",
+    "keepAllMetered": "Paused on a metered connection",
     "keepAllShort": "{size} more free space needed",
     "keepAllFailedOne": "{count} file couldn’t be downloaded yet",
     "keepAllFailedMany": "{count} files couldn’t be downloaded yet",

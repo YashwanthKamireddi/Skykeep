@@ -205,7 +205,9 @@ impl CloudFolder {
     /// ones here stay until the disk needs the room).
     pub fn keep_all(&self, on: bool) {
         self.keep_all.store(on, std::sync::atomic::Ordering::SeqCst);
-        self.settle();
+        if let Some(all) = self.all_here() {
+            self.keeping.ask(move |runner| runner.pass(&all));
+        }
     }
 
     #[must_use]
@@ -221,17 +223,23 @@ impl CloudFolder {
 
     /// What is kept looked over again: something changed at Apple.
     pub fn settle(&self) {
+        if let Some(all) = self.all_here() {
+            self.keeping.look_again(move |runner| runner.pass(&all));
+        }
+    }
+
+    /// All of the folder, for a pass of keeping; `None` while it is not kept.
+    fn all_here(&self) -> Option<crate::cloud_keep::AllHere> {
         if !self.keeps_all() {
-            return;
+            return None;
         }
         // SAFETY: the provider lives as long as this folder; what is taken from it is its own.
         let filler = Filler::of(unsafe { &*self.provider });
-        let all = crate::cloud_keep::AllHere {
+        Some(crate::cloud_keep::AllHere {
             filler,
             root: self.root.clone(),
             on: Arc::clone(&self.keep_all),
-        };
-        self.keeping.ask(move |runner| runner.pass(&all));
+        })
     }
 
     /// Every folder Explorer has listed brought up to date: for a tree made of views (Photos'
@@ -407,6 +415,18 @@ impl Filler {
             vacated: Arc::clone(&provider.vacated),
             ops: Arc::clone(&provider.ops),
         }
+    }
+
+    /// Whether `dir` is Apple's folder and has not been filled, by this or by a program opening
+    /// it, since Skykeep started.
+    pub(crate) fn unfilled(&self, dir: &Path) -> bool {
+        identity_of(dir).is_some_and(|item| {
+            !self
+                .listed
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .contains_key(&item.drivewsid)
+        })
     }
 
     /// The items of the folder at `dir` that are not in it yet put there, and the folder then

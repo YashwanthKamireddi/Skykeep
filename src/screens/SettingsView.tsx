@@ -101,7 +101,9 @@ function keepState(words: Words, k: KeepAll): string {
   const { t, plural } = words;
   if (k.listing && k.files === 0) return t("settings.keepAllChecking");
   if (k.short !== null) return t("settings.keepAllShort", { size: size(words, k.short) });
+  if (k.metered) return t("settings.keepAllMetered");
   if (k.doneFiles + k.failed < k.files) return t("settings.keepAllDownloading", { done: size(words, k.doneBytes), total: size(words, k.bytes) });
+  if (k.listing) return t("settings.keepAllChecking");
   if (k.failed > 0) return t(`settings.keepAllFailed${plural(k.failed)}`, { count: k.failed });
   return t("settings.keepAllDone", { size: size(words, k.bytes) });
 }

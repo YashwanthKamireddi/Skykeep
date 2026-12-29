@@ -1764,6 +1764,42 @@ async fn undo_is_honest_about_what_it_does() {
     assert_eq!(pending(&l, "notes"), 0, "the save taken back, not sent");
 }
 
+/// A tick of the person's own, still waiting for iCloud, that an app took back: Undo puts it back
+/// and iCloud is told of it, rather than neither change ever being sent.
+#[tokio::test]
+async fn undo_of_a_tick_still_sends_the_persons_own() {
+    let (broker, key) = broker_with(&[("reminders", Level::Full)], ANSWERED).await;
+    let _yes = allow_everything(&broker);
+    let s = session(&broker, &key).await;
+    let made = call(
+        &broker,
+        &s,
+        "reminders_create",
+        json!({ "reminders": [{ "title": "Call" }] }),
+    )
+    .await
+    .unwrap();
+    let id = made["items"][0]["id"].as_str().unwrap().to_string();
+    {
+        let mut l = broker.host().library().lock().await;
+        let p = l.outbox_take("reminders").unwrap().unwrap();
+        l.outbox_done(p.id).unwrap();
+        let r = l.reminder(&id).unwrap().unwrap();
+        quince_sync::reminders::record_reminder_tick(&mut l, &r, true, 1_800_000_000).unwrap();
+    }
+    let undone = json!({ "ids": [id], "done": false });
+    let made = call(&broker, &s, "reminders_complete", undone)
+        .await
+        .unwrap();
+    broker
+        .undo(made["activity"].as_i64().unwrap())
+        .await
+        .unwrap();
+    let l = broker.host().library().lock().await;
+    assert!(l.reminder(&id).unwrap().unwrap().is_done());
+    assert_eq!(pending(&l, "reminders"), 1, "iCloud is told");
+}
+
 /// Finding 7: something made through a connection and changed since — before it was sent, or
 /// after — is never deleted by Undo, which would take the later changes with it.
 #[tokio::test]

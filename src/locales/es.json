@@ -165,6 +165,7 @@
     "keepAll": "Conservar todos los archivos en este ordenador",
     "keepAllChecking": "Comprobando qué descargar…",
     "keepAllDownloading": "{done} de {total} descargados",
+    "keepAllMetered": "En pausa por conexión de uso medido",
     "keepAllShort": "Se necesitan {size} más de espacio libre",
     "keepAllFailedOne": "{count} archivo aún no se ha podido descargar",
     "keepAllFailedMany": "{count} archivos aún no se han podido descargar",

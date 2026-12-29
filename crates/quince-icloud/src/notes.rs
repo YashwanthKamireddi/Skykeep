@@ -1098,13 +1098,11 @@ fn rewrite_for_save(
     };
     // A section's id is no part of how the text is set: kept apart here, and laid on last.
     let sections = runs.map_or_else(Vec::new, |runs| {
+        let here = crate::ckdocument::sections_of(body, runs);
         if target == body {
-            crate::ckdocument::sections_of(&target, runs)
+            here
         } else {
-            crate::ckdocument::sections_of(
-                &target,
-                &crate::ckdocument::carry_runs(body, runs, &target),
-            )
+            crate::ckdocument::sections_carried(body, &here, &target)
         }
     });
     let with_sections = |doc: String| crate::ckdocument::put_sections(&doc, &sections);
@@ -2170,6 +2168,26 @@ mod tests {
                 || (0..before.len()).filter(|&i| before[i] != old[i]).count() > 1,
             "the old path rewrote only the edited run; this test would not catch the bug"
         );
+    }
+
+    /// A heading added elsewhere just above one that is linked to keeps an id of its own: neither
+    /// link goes to the other's heading, though the two begin with the same letter.
+    #[test]
+    fn a_heading_added_above_never_takes_the_ones_id() {
+        use crate::ckdocument::{sections_carried, sections_of};
+        let budget = uuid::Uuid::from_u128(0x1111);
+        let (from, to) = ("Budget\nrent\n", "Bills\nnew\nBudget\nrent\nmore\n");
+        assert_eq!(sections_carried(from, &[(0, budget)], to), [(10, budget)]);
+        // Taken out there: its id goes to no other line.
+        assert!(sections_carried(from, &[(0, budget)], "rent\n").is_empty());
+        // Return before the heading: its words keep the id, not the blank line above.
+        let heading = Run {
+            length: 8,
+            style: Some(1),
+            section: Some(budget.to_string()),
+            ..Run::default()
+        };
+        assert_eq!(sections_of("\nBudget\n", &[heading]), [(1, budget)]);
     }
 
     /// A link to a section holds only while the heading keeps its id: read from Apple's

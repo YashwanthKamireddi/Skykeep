@@ -165,6 +165,7 @@
     "keepAll": "将所有文件保留在此电脑上",
     "keepAllChecking": "正在检查要下载的内容…",
     "keepAllDownloading": "已下载 {done}，共 {total}",
+    "keepAllMetered": "使用按流量计费的连接时已暂停",
     "keepAllShort": "还需要 {size} 可用空间",
     "keepAllFailedOne": "{count} 个文件暂时无法下载",
     "keepAllFailedMany": "{count} 个文件暂时无法下载",

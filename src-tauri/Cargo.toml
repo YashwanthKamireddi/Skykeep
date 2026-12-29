@@ -119,6 +119,8 @@ windows = { version = "0.62", features = [
     "Win32_Globalization",
     # The network back, told by Windows (outbox.rs, watch_network): an address gained or lost.
     "Win32_NetworkManagement_IpHelper",
+    # Whether the connection is a metered one (updates.rs, unmetered).
+    "Networking_Connectivity",
     "Win32_System_IO",
     # Reminders' toasts with buttons (alerts.rs, notify-rust sends none on Windows), tagged so
     # one is taken back once its reminder is done elsewhere.
