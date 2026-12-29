@@ -3,7 +3,8 @@ import { PasswordField } from "../components/PasswordField";
 import { Mark } from "../components/Mark";
 import { Spinner } from "../components/Spinner";
 import { StatusLine } from "../components/StatusLine";
-import { api, messageOf, type SignInResult } from "../lib/ipc";
+import { api, messageOf, reportApi, type SignInResult } from "../lib/ipc";
+import { later } from "../lib/later";
 import { isProblem } from "../lib/problem";
 import { onWindows } from "../lib/platform";
 import { t as translate, useI18n } from "../lib/i18n";
@@ -19,6 +20,8 @@ const breakable = (path: string) =>
   ));
 
 const STORE = onWindows ? "%APPDATA%\\io.github.yashwanthkamireddi.Skykeep" : "~/.local/share/io.github.yashwanthkamireddi.Skykeep";
+
+const ReportSheet = later(() => import("../components/ReportProblem").then((m) => m.ReportSheet));
 
 /**
  * An error as a sentence: some of the engine's messages start in lower case and end without
@@ -47,6 +50,10 @@ export function SignIn({
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(notice ? sentence(notice) : null);
+  /** The try failed in a way the person can't put right here: it can be reported from here, as
+   *  Settings can't be reached without signing in. */
+  const [odd, setOdd] = useState(false);
+  const [reporting, setReporting] = useState(false);
   const passwordRef = useRef<HTMLInputElement>(null);
   // A wait Apple's limits ask for, counted down where it is said, and the button held until
   // it is over — not a number frozen at the moment it was said.
@@ -70,6 +77,7 @@ export function SignIn({
     if (!ready) return;
     setBusy(true);
     setError(null);
+    setOdd(false);
     // The fields come back however the try ended, as it is told.
     await api.signIn(appleId.trim(), password).then(onResult).catch((err: unknown) => {
       // A wait is counted down on the button from the moment it begins. One Apple itself has
@@ -77,6 +85,7 @@ export function SignIn({
       // found out they were held.
       const seconds = isProblem(err) ? Number(err.params?.seconds) : NaN;
       if (Number.isFinite(seconds)) setWait(seconds);
+      setOdd(!isProblem(err) || err.kind === "unknown");
       if (isProblem(err) && err.kind === "cooling-down") setError(null);
       else {
         // Said by its kind in the reader's language (messageOf): a wrong password as "Apple
@@ -96,6 +105,7 @@ export function SignIn({
   }
 
   return (
+    <>
     <form className="sheet enter-sheet" onSubmit={submit} aria-busy={busy} noValidate>
       <Mark className="mark" />
       <h1>{t("signin.title")}</h1>
@@ -150,7 +160,10 @@ export function SignIn({
           rather than pushing the screen about. */}
       <div className="sheet-status">
         {error ? (
-          <StatusLine tone="error" id="signin-error">{error}</StatusLine>
+          <>
+            <StatusLine tone="error" id="signin-error">{error}</StatusLine>
+            {odd && <button type="button" className="link" onClick={() => setReporting(true)}>{t("report.row")}…</button>}
+          </>
         ) : (
           <p className="assurance">{t("signin.passwordAssurance")}</p>
         )}
@@ -192,5 +205,17 @@ export function SignIn({
         </div>
       </details>
     </form>
+      {reporting && (
+        <ReportSheet
+          recording={null}
+          onRecord={() => {
+            setReporting(false);
+            void reportApi.recordStart().catch((e: unknown) => setError(sentence(messageOf(e))));
+          }}
+          onSaved={() => undefined}
+          onClose={() => setReporting(false)}
+        />
+      )}
+    </>
   );
 }
