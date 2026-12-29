@@ -1367,6 +1367,12 @@ pub const MIGRATIONS: &[&str] = &[
     r#"
     CREATE INDEX photo_album_items_by_asset ON photo_album_items (asset);
     "#,
+    // 76 — notes read once more from the start, so every heading stored knows its own id
+    // (paragraph field 9), which a link to that section names: linked to without it, the heading
+    // would be given a new one, and links to it made on an iPhone would go nowhere.
+    r#"
+    UPDATE sync_state SET token = NULL, last_full_at = NULL WHERE service = 'notes';
+    "#,
 ];
 
 /// Migrations that need more than SQL, run in the same transaction as the one numbered.

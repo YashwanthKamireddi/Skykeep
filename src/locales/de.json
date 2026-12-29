@@ -545,6 +545,7 @@
     "linkPlaceholder": "Link eingeben oder einsetzen",
     "linkText": "Text",
     "linkTextPlaceholder": "Angezeigter Text (optional)",
+    "linkToSection": "Link zum Abschnitt",
     "linkWrong": "Das ist kein Link, den Notizen öffnen kann. Versuch es mit einer Web- oder E-Mail-Adresse.",
     "opening": "Wird geöffnet",
     "openInDefaultApp": "In Standard-App öffnen",

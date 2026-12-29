@@ -545,6 +545,7 @@
     "linkPlaceholder": "键入或粘贴链接",
     "linkText": "文本",
     "linkTextPlaceholder": "要显示的文本（可选）",
+    "linkToSection": "链接到章节",
     "linkWrong": "备忘录无法打开此链接。请尝试网址或电子邮件地址。",
     "opening": "正在打开",
     "openInDefaultApp": "在默认应用中打开",

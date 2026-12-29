@@ -545,6 +545,7 @@
     "linkPlaceholder": "輸入或貼上連結",
     "linkText": "文字",
     "linkTextPlaceholder": "要顯示的文字（選填）",
+    "linkToSection": "連結至章節",
     "linkWrong": "這不是「備忘錄」可以打開的連結。請試試網址或電子郵件地址。",
     "opening": "正在打開",
     "openInDefaultApp": "在預設 App 中打開",
