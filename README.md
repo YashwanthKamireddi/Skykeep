@@ -85,7 +85,7 @@ The whole library, every photo at full size.
 - **One search.** Find anything across every app at once.
 - **Alerts without a window open.** Reminder and event alerts ring from the tray, as your phone's would (on GNOME, with a tray extension).
 - **Send to iPhone.** Right-click a file: a photo lands in Photos on your phone, anything else in Files.
-- **Scriptable.** A [`skykeep` command](docs/cli.md) for launchers, status bars and scripts.
+- **Scriptable.** A [`skykeep` command](docs/cli.md) for launchers, status bars and scripts, and your iCloud Reminders in Thunderbird and other CalDAV apps on the same computer.
 
 ## Works with your AI app, if you want it to
 

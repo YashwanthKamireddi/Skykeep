@@ -8,7 +8,7 @@ Short answer: it runs only on your machine, it's open source, and it only talks 
 
 The longer answers people usually want:
 
-**How does sign-in work?** The same way icloud.com does: your Apple Account password, then a code you approve on your iPhone. I rebuilt Apple's SRP sign-in in Rust, so the password itself is never sent over the network. Skykeep proves it to Apple instead.
+**How does sign-in work?** The same way icloud.com does: your Apple Account password, then a code from your iPhone or a text message. I rebuilt Apple's SRP sign-in in Rust, so the password itself is never sent over the network. Skykeep proves it to Apple instead.
 
 **Does it keep my password?** Yes, in your system keyring (Windows Credential Manager, GNOME Keyring or KWallet, the Android Keystore) and nowhere else. Apple ends web sessions every few days, and this is how Skykeep signs back in without asking you again. Signing out deletes it. Prefer it isn't kept? Untick Remember password as you sign in, or turn it off in Settings › Privacy; Skykeep then asks for it when Apple ends the session.
 
