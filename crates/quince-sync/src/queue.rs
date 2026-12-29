@@ -173,7 +173,15 @@ where
             }
         };
         let (id, faults, record) = (p.id, p.faults, p.record.clone());
-        let makes = p.kind == "create";
+        // What waits with it if it is refused: everything for an item iCloud never took; for a
+        // note's text, the text typed after it, which was typed over it. Sent without it, the
+        // words only it added read as taken out on another device, and were taken out here.
+        let holds = match p.kind.as_str() {
+            "create" => Some(None),
+            "save" if service == crate::notes::NOTES => Some(Some("save")),
+            _ => None,
+        };
+        let shown_undone = undone_by_reading(service, &p.kind);
         // A panic while sending one change is that change refused, said with the rest — never
         // the whole queue stopped behind it, retried for ever, its edit laid back over the
         // screen each time (an empty note's formatting once did this).
@@ -231,22 +239,49 @@ where
                 // An item iCloud didn't take: what is queued for it after waits with it, never
                 // sent to a record that isn't there. Other refused changes stay on their own
                 // (a photo's Favorite and Hidden are separate asks).
-                if makes {
-                    if let Err(e) = library
-                        .lock()
-                        .await
-                        .outbox_hold_after(id, Problem::new(Kind::Held, HELD_WITH_EARLIER))
-                    {
+                if let Some(kind) = holds {
+                    if let Err(e) = library.lock().await.outbox_hold_after(
+                        id,
+                        kind,
+                        Problem::new(Kind::Held, HELD_WITH_EARLIER),
+                    ) {
                         crate::quiet!(
                             "outbox: changes after a refused {service} item were not held ({e})"
                         );
                     }
+                }
+                if shown_undone {
+                    let _ = library.lock().await.read_whole_next(service);
                 }
                 report.refused.push((record, why.detail));
             }
         }
     }
     report
+}
+
+/// Whether a refused change is taken back off the screen by reading all of the service again.
+/// Apple's side never changed, so a read of only what changed leaves a reminder ticked, or a
+/// note deleted, that is neither there. Not what the person wrote: a refused note's words, and an
+/// item made here, stay where they were typed.
+#[must_use]
+pub fn undone_by_reading(service: &str, kind: &str) -> bool {
+    match service {
+        crate::reminders::REMINDERS => kind != "create",
+        crate::notes::NOTES => !matches!(kind, "create" | "save"),
+        _ => false,
+    }
+}
+
+/// A refused change of `service` was let go of: Apple's version stands, and the next pass reads
+/// all of it, or what was let go of would stay on the screen.
+pub fn let_go(library: &Library, service: Option<&str>) -> quince_core::Result<()> {
+    match service {
+        Some(s) if s == crate::reminders::REMINDERS || s == crate::notes::NOTES => {
+            library.read_whole_next(s)
+        }
+        _ => Ok(()),
+    }
 }
 
 /// Why a change waits with an earlier one to the same item that iCloud turned down.

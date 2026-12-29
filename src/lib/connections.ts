@@ -17,6 +17,8 @@ export type Service = (typeof SERVICES)[number];
 /** What an app may do with one service, named after what happens, as Apple names Calendar's access. */
 export const LEVELS = ["off", "read", "add", "full"] as const;
 export type Level = (typeof LEVELS)[number];
+/** Levels offered for local CalDAV connections while the server is read-only. */
+export const DAV_LEVELS = ["off", "read"] as const;
 
 /** The services an app can only read (core READ_ONLY). */
 const READ_ONLY: ReadonlySet<Service> = new Set<Service>(["contacts", "drive", "photos"]);
@@ -76,6 +78,23 @@ export type Setup = {
   gemini: string;
   /** VS Code's own shape (`servers`), for its profile's mcp.json. */
   vscode: string;
+};
+
+/** What a CalDAV app is given to connect on this computer, shown once: the password is in it. */
+export type DavSetup = {
+  url: string;
+  username: string;
+  password: string;
+  port: number;
+  error: string | null;
+};
+
+/** Status of the loopback-only CalDAV server. */
+export type DavStatus = {
+  port: number;
+  running: boolean;
+  url: string;
+  error: string | null;
 };
 
 /**
@@ -213,8 +232,11 @@ const listed = <T>(x: unknown): T[] => (Array.isArray(x) ? (x as T[]) : []);
 export const connectionsApi = {
   /** Every connection, removed ones too, oldest first. */
   list: () => invoke<Connection[]>("connections_list").then((x) => listed<Connection>(x)),
-  /** A new AI app, every service Off, with its setup shown once. */
-  add: (name: string) => invoke<{ connection: Connection; setup: Setup }>("connections_add", { name, kind: "mcp" }),
+  /** A new AI or CalDAV app, every service Off, with its one-time setup. */
+  add: (name: string, kind: "mcp" | "dav" = "mcp") =>
+    invoke<{ connection: Connection; setup: Setup | null; dav: DavSetup | null }>("connections_add", { name, kind }),
+  davStatus: () => invoke<DavStatus>("connections_dav_status"),
+  setDavPort: (port: number) => invoke<DavStatus>("connections_dav_set_port", { port }),
   rename: (id: string, name: string) => invoke<Connection>("connections_rename", { id, name }),
   setLevel: (id: string, service: Service, level: Level) => invoke<Connection>("connections_set_level", { id, service, level }),
   setOptions: (id: string, options: Partial<Pick<Connection, "askChanges" | "askAfterOthers" | "changeLimit" | "pauseUnused">>) =>

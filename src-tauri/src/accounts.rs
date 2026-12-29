@@ -73,9 +73,15 @@ pub(crate) async fn claim_library(app: &tauri::AppHandle, client: &Client) -> Re
     if known.as_deref().is_some_and(|k| k != tag) {
         connections::account_changing().await;
     }
-    let mut library = data.0.lock().await;
-    let dir = state_dir(app);
-    claim_as(&mut library, &dir, &tag, &AppHandover(&data.0)).await
+    let result = {
+        let mut library = data.0.lock().await;
+        let dir = state_dir(app);
+        claim_as(&mut library, &dir, &tag, &AppHandover(&data.0)).await
+    };
+    if result.is_ok() {
+        connections::account_changed(app).await;
+    }
+    result
 }
 
 /// The waits between tries of a claim: a little over four seconds in all.
@@ -139,9 +145,14 @@ async fn claim_as(
     tag: &str,
     around: &impl Handover,
 ) -> Result<(), String> {
+    // A switch before this one could not open the library again (a full disk) and left its
+    // stand-in, which is in memory only: claimed, everything done after was gone at quit.
+    if library.is_stand_in() {
+        *library = Library::open(dir).map_err(|e| e.to_string())?;
+    }
     let known = library.state(ACCOUNT_KEY).map_err(|e| e.to_string())?;
     if known.as_deref() == Some(tag) {
-        return Ok(());
+        return library.set_signed_out(false).map_err(|e| e.to_string());
     }
     let home = dir.join(SET_ASIDE).join(tag);
     if must_set_aside(library, known.as_deref(), home.exists())? {
@@ -157,6 +168,7 @@ async fn claim_as(
     }
     library
         .set_state(ACCOUNT_KEY, tag)
+        .and_then(|()| library.set_signed_out(false))
         .map_err(|e| e.to_string())
 }
 

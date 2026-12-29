@@ -162,6 +162,14 @@
     "exportCancelled": "Exportación cancelada. No ha quedado nada a medias.",
     "exportedTo": "Exportado a {folder}",
     "thisComputer": "Este ordenador",
+    "keepAll": "Conservar todos los archivos en este ordenador",
+    "keepAllChecking": "Comprobando qué descargar…",
+    "keepAllDownloading": "{done} de {total} descargados",
+    "keepAllMetered": "En pausa por conexión de uso medido",
+    "keepAllShort": "Se necesitan {size} más de espacio libre",
+    "keepAllFailedOne": "{count} archivo aún no se ha podido descargar",
+    "keepAllFailedMany": "{count} archivos aún no se han podido descargar",
+    "keepAllDone": "{size} en este ordenador",
     "driveFolder": "Carpeta de Drive",
     "driveUpToDate": "Actualizado · {path}",
     "driveFilesWaitingOne": "1 archivo en espera — {failure}",
@@ -222,6 +230,7 @@
       "calendar": "Calendarios"
     },
     "noNotificationService": "Los avisos no pueden aparecer: este escritorio no tiene ningún servicio de notificaciones en ejecución.",
+    "noTray": "Los avisos se detienen al cerrar Skykeep: este escritorio no tiene bandeja.",
     "softwareUpdate": "Actualización de software",
     "checkUpdatesAuto": "Buscar actualizaciones automáticamente",
     "checkForUpdates": "Buscar actualizaciones",
@@ -319,7 +328,8 @@
     "passwordAssurance": "Tu contraseña nunca sale de este ordenador.",
     "independence": "Skykeep es independiente y no está hecho por Apple.",
     "privacySummary": "Cómo protege Skykeep tu privacidad",
-    "accountOrPasswordIncorrect": "La cuenta de Apple o la contraseña no son correctas. Revisa ambas y vuelve a intentarlo.",
+    "accountOrPasswordIncorrect": "La cuenta de Apple o la contraseña no son correctas. Las contraseñas específicas de apps no funcionan aquí.",
+    "forgotPassword": "¿Has olvidado la contraseña?",
     "privacyDetail1Title": "Privado por diseño.",
     "privacyDetail1Text": "Tu contraseña nunca sale de este ordenador. Skykeep demuestra que la conoces sin enviarla y guarda tu contraseña y tu sesión en el llavero del sistema. Sin cuenta de Skykeep y sin analíticas: tu iCloud solo viaja entre este ordenador y Apple.",
     "privacyDetail2Title": "La contraseña completa de tu cuenta de Apple.",
@@ -2188,7 +2198,8 @@
     "title": "Conexiones",
     "empty": "No hay apps conectadas",
     "add": "Añadir app…",
-    "footer": "Skykeep se abre en segundo plano cuando una app conectada lo necesita.",
+    "addDav": "Añadir app CalDAV…",
+    "footer": "Skykeep se abre en segundo plano cuando una app de IA conectada lo necesita.",
     "waitingHeading": "Esperan tu respuesta",
     "review": "Revisar",
     "appsHeading": "Apps",
@@ -2480,6 +2491,27 @@
       },
       "why": "{name} leyó {what}. Un texto escrito por otra persona podría dirigir a {name}. ¿Permitir este cambio?"
     },
+    "dav": {
+      "addTitle": "Conectar una app CalDAV",
+      "thunderbird": "Thunderbird",
+      "other": "Otra app CalDAV",
+      "serverHeading": "Servidor CalDAV local",
+      "url": "URL del servidor",
+      "username": "Usuario",
+      "password": "Contraseña",
+      "port": "Puerto",
+      "savePort": "Guardar",
+      "status": "Estado",
+      "running": "En ejecución en este ordenador",
+      "stopped": "Detenido",
+      "invalidPort": "Elige un puerto entre 1024 y 65535.",
+      "tb1": "En Thunderbird, abre Calendario, haz clic en «Nuevo calendario…» y elige «En la red».",
+      "tb2": "Introduce el usuario y la URL del servidor de arriba, elige autenticación básica y pega la contraseña cuando se te pida.",
+      "tb3": "Selecciona las listas de recordatorios que quieras mostrar en Thunderbird.",
+      "other1": "Abre los ajustes de cuenta CalDAV de tu app.",
+      "other2": "Introduce la URL del servidor, el usuario y la contraseña de un solo uso de arriba.",
+      "other3": "Actualiza la cuenta para cargar tus listas de recordatorios."
+    },
     "said": {
       "undoneBeforeSent": "Deshecho antes de enviarse: iCloud nunca lo tuvo.",
       "undoneOnItsWay": "Deshecho: el cambio contrario va de camino a iCloud.",
@@ -2501,7 +2533,13 @@
       "notWaiting": "Esta solicitud ya no está esperando: se respondió, caducó o la app la detuvo.",
       "nameLength": "Una conexión necesita un nombre de 1 a 60 caracteres.",
       "removed": "Esa conexión se eliminó.",
-      "partly": "Deshecho en parte. {reason}"
+      "partly": "Deshecho en parte. {reason}",
+      "davOnly": "Por ahora solo se pueden conectar apps de IA y apps CalDAV.",
+      "davRemindersOnly": "Las conexiones CalDAV solo acceden a Recordatorios.",
+      "davReadOnly": "Por ahora, las conexiones CalDAV son de solo lectura.",
+      "davPortRange": "Elige un puerto entre 1024 y 65535.",
+      "davPortInUse": "El puerto {port} ya está en uso por otro programa. Elige otro puerto.",
+      "davListenFailed": "No se pudo escuchar en el puerto {port}: {reason}"
     }
   },
   "empty": {
@@ -2536,6 +2574,11 @@
     "accountLocked": "Apple ha bloqueado esta cuenta de Apple por seguridad. Desbloquéala en iforgot.apple.com y vuelve a iniciar sesión aquí.",
     "badCode": "Ese código no coincide. Revisa tu iPhone y vuelve a intentarlo.",
     "coolingDownOne": "Demasiados intentos. Vuelve a intentarlo dentro de {count} segundo.",
-    "coolingDownMany": "Demasiados intentos. Vuelve a intentarlo dentro de {count} segundos."
+    "coolingDownMany": "Demasiados intentos. Vuelve a intentarlo dentro de {count} segundos.",
+    "signInDown": "El servicio de inicio de sesión de Apple no responde. Inténtalo más tarde. Si continúa, instala la última versión de Skykeep (503, {stage}).",
+    "signInWait": "Apple pide esperar antes de volver a iniciar sesión. Inténtalo en 10 minutos: si lo haces antes, Apple puede bloquear la cuenta.",
+    "keyring": "No se pudo abrir el llavero del sistema. Desbloquéalo o inícialo y vuelve a intentarlo.",
+    "accountStep": "Apple necesita un paso más en tu cuenta de Apple. Inicia sesión en account.apple.com, completa lo que pide y vuelve a iniciar sesión aquí.",
+    "unexpected": "iCloud ha respondido de forma inesperada. Inténtalo de nuevo en un momento. Si continúa, usa Informar de un problema en Ajustes."
   }
 }

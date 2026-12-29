@@ -133,6 +133,7 @@ fn kept_on_this_computer_stays_whole() {
     )
     .with_writes(writes.path())
     .unwrap();
+    let keeper = fs.keeper();
     let session = fuse::mount(fs, at.path()).expect("mounted");
     let (film_at, trips_at, map_at) = (
         at.path().join("Film.bin"),
@@ -191,5 +192,32 @@ fn kept_on_this_computer_stays_whole() {
 
     assert_eq!(remove(&film_at), 0, "let go of");
     assert_eq!(get(&film_at), None);
+
+    // Let go of too, the folder leaves nothing kept behind it: a trim may take it all.
+    assert_eq!(remove(&trips_at), 0);
+    assert_eq!(keeper.kept(), Vec::<String>::new());
+
+    // All of iCloud Drive kept: every file in every folder, said as it comes, and let go of
+    // together. A file's bytes from a version before are not kept beside it.
+    let old = cache_dir.path().join("FILE__z__map~e0");
+    std::fs::write(&old, b"before").unwrap();
+    let long_ago = std::time::SystemTime::now() - Duration::from_secs(3600);
+    std::fs::File::options()
+        .write(true)
+        .open(&old)
+        .unwrap()
+        .set_modified(long_ago)
+        .unwrap();
+    keeper.keep_all(true);
+    assert!(until(|| {
+        let p = keeper.progress();
+        !p.listing && (p.files, p.done_files, p.done_bytes) == (2, 2, p.bytes)
+    }));
+    assert!(keeper.keeps_all());
+    assert_eq!(keeper.progress().bytes, (big.len() + small.len()) as u64);
+    assert_eq!(get(&map_at).as_deref(), Some(&b"1"[..]));
+    assert!(!old.exists(), "the version before is gone");
+    keeper.keep_all(false);
+    assert_eq!(keeper.kept(), Vec::<String>::new());
     drop(session);
 }

@@ -29,6 +29,10 @@ const SAYS: Record<string, Key> = {
   "bad-credentials": "signin.accountOrPasswordIncorrect",
   "account-locked": "problem.accountLocked",
   "bad-code": "problem.badCode",
+  "sign-in-down": "problem.signInDown",
+  "sign-in-wait": "problem.signInWait",
+  keyring: "problem.keyring",
+  "account-step": "problem.accountStep",
 };
 
 /**

@@ -183,6 +183,14 @@ pub enum NFormat {
     Indent { by: i32 },
 }
 
+/// Formatting set over UTF-16 units `start..end` of a note's text.
+#[derive(uniffi::Record)]
+pub struct NSet {
+    pub start: u32,
+    pub end: u32,
+    pub formats: Vec<NFormat>,
+}
+
 impl From<&NFormat> for Format {
     fn from(f: &NFormat) -> Self {
         match *f {
@@ -222,8 +230,8 @@ fn save_note(
     shared::record_note_save(l, guid, &whole, Some(before), runs, base_runs)
 }
 
-/// `text`, as typed over the note the library holds, saved with `formats` set over UTF-16
-/// units `start..end`: one change, recorded and sent behind as a save is, in the same runs
+/// `text`, as typed over the note the library holds, saved with each of `parts` set, in order:
+/// one change, recorded and sent behind as a save is, in the same runs
 /// the desktop writes. Its formatting before is carried to `text` first, as a save carries it,
 /// so nothing set before (links, colours, attachments) is lost. Answers the runs as saved.
 fn format_note(
@@ -231,9 +239,7 @@ fn format_note(
     guid: &str,
     base: Option<&str>,
     text: &str,
-    start: u32,
-    end: u32,
-    formats: &[NFormat],
+    parts: &[NSet],
 ) -> quince_core::Result<Vec<Run>> {
     let n = l.note(guid)?.ok_or_else(gone)?;
     if n.locked || !n.editable {
@@ -243,14 +249,16 @@ fn format_note(
     }
     let before = l.note_body(guid)?.ok_or_else(gone)?;
     let base_runs = stored_runs(l, guid)?;
-    let carried = carry_runs(&before, base_runs.as_deref().unwrap_or_default(), text);
-    let formats: Vec<Format> = formats.iter().map(Format::from).collect();
+    let mut runs = carry_runs(&before, base_runs.as_deref().unwrap_or_default(), text);
     let at = |n: u32| usize::try_from(n).unwrap_or(usize::MAX);
-    let runs = restyle(text, &carried, at(start), at(end), &formats).ok_or_else(|| {
-        quince_core::Error::Io(std::io::Error::other(
-            "This note's formatting couldn't be changed here.",
-        ))
-    })?;
+    for part in parts {
+        let formats: Vec<Format> = part.formats.iter().map(Format::from).collect();
+        runs = restyle(text, &runs, at(part.start), at(part.end), &formats).ok_or_else(|| {
+            quince_core::Error::Io(std::io::Error::other(
+                "This note's formatting couldn't be changed here.",
+            ))
+        })?;
+    }
     let (whole, laid) = with_theirs(base, text, &before, runs.clone());
     shared::record_note_save(l, guid, &whole, Some(before), Some(laid), base_runs)?;
     Ok(runs)
@@ -462,20 +470,18 @@ impl Account {
         self.with_notes(|l| save_note(l, &guid, base.as_deref(), &text))
     }
 
-    /// The note's text as typed, saved with formatting set over UTF-16 units `start..end`
-    /// (Notes' Aa panel and checklist button): shown at once, sent behind. Answers how the
+    /// The note's text as typed, saved with formatting set over parts of it (Notes' Aa panel, the
+    /// checklist button, what was pasted), as one change: shown at once, sent behind. Answers how the
     /// text is now set. `base` as for [`Account::note_save`].
     pub fn note_format(
         &self,
         guid: String,
         base: Option<String>,
         text: String,
-        start: u32,
-        end: u32,
-        formats: Vec<NFormat>,
+        parts: Vec<NSet>,
     ) -> Result<Vec<NSpan>, EngineError> {
         self.with_notes(|l| {
-            format_note(l, &guid, base.as_deref(), &text, start, end, &formats).map(|r| spans(&r))
+            format_note(l, &guid, base.as_deref(), &text, &parts).map(|r| spans(&r))
         })
     }
 
@@ -980,6 +986,14 @@ mod tests {
         assert_eq!(l.note_body("Note/A").unwrap(), Some(less));
     }
 
+    fn part(start: u32, end: u32, format: NFormat) -> NSet {
+        NSet {
+            start,
+            end,
+            formats: vec![format],
+        }
+    }
+
     /// Formatting set on the phone is saved into the library and queued for Apple as one save
     /// of the same text, and read back as set; the picture keeps its character and its run.
     #[test]
@@ -989,7 +1003,7 @@ mod tests {
         let passport = 7;
         let end = u32::try_from(text.encode_utf16().count()).unwrap();
         let check = NFormat::Style { style: Some(103) };
-        format_note(&mut l, "Note/A", None, &text, passport, end, &[check]).unwrap();
+        format_note(&mut l, "Note/A", None, &text, &[part(passport, end, check)]).unwrap();
         let bold = NFormat::Mark {
             mark: NMark::Bold,
             on: true,
@@ -999,9 +1013,7 @@ mod tests {
             "Note/A",
             None,
             &text,
-            passport,
-            passport + 8,
-            &[bold],
+            &[part(passport, passport + 8, bold)],
         )
         .unwrap();
 
@@ -1049,12 +1061,14 @@ mod tests {
             "Note/A",
             None,
             &typed,
-            5,
-            12,
-            &[NFormat::Mark {
-                mark: NMark::Italic,
-                on: true,
-            }],
+            &[part(
+                5,
+                12,
+                NFormat::Mark {
+                    mark: NMark::Italic,
+                    on: true,
+                },
+            )],
         )
         .unwrap();
         assert_eq!(
@@ -1085,7 +1099,7 @@ mod tests {
         n.body = Some(text.clone());
         l.put_notes(&[n]).unwrap();
         let f = NFormat::Style { style: Some(1) };
-        assert!(format_note(&mut l, "Note/A", None, &text, 0, 0, &[f]).is_err());
+        assert!(format_note(&mut l, "Note/A", None, &text, &[part(0, 0, f)]).is_err());
         assert!(l
             .outbox_waiting("notes", "Note/A", "save")
             .unwrap()

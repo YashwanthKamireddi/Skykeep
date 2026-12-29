@@ -2529,6 +2529,7 @@ export function NotesView() {
               found={composing ? undefined : foundWords}
               noteGuid={composing ? null : open?.guid}
               section={!composing && section?.note === open?.guid ? section : null}
+              onSectionShown={() => setSection(null)}
             />
           </div>
           {attaching && (

@@ -9,6 +9,8 @@
 #[cfg(windows)]
 pub mod cloud;
 #[cfg(windows)]
+mod cloud_keep;
+#[cfg(windows)]
 mod cloud_local;
 #[cfg(windows)]
 pub use cloud_local::{held_by_programs, unsent};
@@ -22,6 +24,8 @@ mod downloads;
 mod failing;
 #[cfg(target_os = "linux")]
 pub mod fuse;
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
+pub mod keeping;
 pub mod ops;
 pub mod transfer;
 // Used by the Windows folder; tested everywhere.
@@ -809,7 +813,43 @@ impl Cache {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         change(&mut k);
-        if let Ok(json) = serde_json::to_vec(&*k) {
+        self.write_kept(&k);
+    }
+
+    /// The files a walk found inside what is chosen: in place of those noted before, or, when
+    /// not every folder could be listed, added to them. Written only when that changes any (a
+    /// large Drive's ids are megabytes), and not at all once `still` says the walk is out of date.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    pub(crate) fn note_within(
+        &self,
+        found: std::collections::BTreeSet<String>,
+        all: bool,
+        still: impl FnOnce() -> bool,
+    ) {
+        let mut k = self
+            .kept
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if !still() || k.chosen.is_empty() {
+            return;
+        }
+        if all {
+            if k.within == found {
+                return;
+            }
+            k.within = found;
+        } else {
+            let before = k.within.len();
+            k.within.extend(found);
+            if k.within.len() == before {
+                return;
+            }
+        }
+        self.write_kept(&k);
+    }
+
+    fn write_kept(&self, k: &Kept) {
+        if let Ok(json) = serde_json::to_vec(k) {
             let part = self.dir.join(".kept.json.part");
             // Flushed, then put in place durably: "Always keep on this device" is the person's
             // choice, never quietly back to what it was after a power cut.
@@ -826,6 +866,26 @@ impl Cache {
         }
     }
 
+    /// The files and folders chosen, without the files inside them.
+    #[must_use]
+    pub fn chosen(&self) -> std::collections::BTreeSet<String> {
+        self.kept
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .chosen
+            .clone()
+    }
+
+    /// Whether a file or folder is one of those chosen.
+    #[must_use]
+    pub fn is_chosen(&self, id: &str) -> bool {
+        self.kept
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .chosen
+            .contains(id)
+    }
+
     /// Whether a file's bytes are kept: chosen, or inside a chosen folder.
     #[must_use]
     pub fn is_kept(&self, id: &str) -> bool {
@@ -837,14 +897,22 @@ impl Cache {
     }
 
     /// Every byte of a file fetched now, a chunk at a time, what is there already skipped:
-    /// for a file kept on this computer.
+    /// for a file kept on this computer. Left where it is as soon as `wanted` says no.
     ///
     /// # Errors
-    /// When Apple cannot be reached, or the disk refuses.
-    pub async fn fetch_whole(&self, remote: &dyn Remote, item: &DriveItem) -> Result<(), String> {
+    /// When Apple cannot be reached, the disk refuses, or it is no longer wanted.
+    pub async fn fetch_whole(
+        &self,
+        remote: &dyn Remote,
+        item: &DriveItem,
+        wanted: impl Fn() -> bool,
+    ) -> Result<(), String> {
         let mut at = 0;
         // Its length as served, which a read may still learn: asked each time round.
         while at < self.sized(remote, item).await? {
+            if !wanted() {
+                return Err("no longer kept".into());
+            }
             let len = CHUNK.min(self.size(item) - at);
             self.read(remote, item, at, len).await?;
             at += len;
@@ -877,9 +945,12 @@ impl Cache {
 
     /// Down to four fifths of the budget, the files read longest ago first; never one read in
     /// the last few minutes. Answers how many bytes were let go of.
+    ///
+    /// The budget is for what is not kept by choice: counted in it, a folder kept larger than
+    /// the budget had every other file let go of the moment it was read.
     pub fn evict(&self) -> u64 {
-        let mut used = self.used();
-        if used <= self.budget {
+        // No more than everything: what is kept need not be told apart.
+        if self.used() <= self.budget {
             return 0;
         }
         let target = self.budget / 5 * 4;
@@ -917,6 +988,10 @@ impl Cache {
                     .collect()
             })
             .unwrap_or_default();
+        let mut used: u64 = files.iter().map(|(_, _, bytes)| bytes).sum();
+        if used <= self.budget {
+            return 0;
+        }
         files.sort_by_key(|(t, ..)| *t);
         let mut freed = 0;
         for (when, path, bytes) in files {
@@ -936,6 +1011,50 @@ impl Cache {
             freed += bytes;
         }
         freed
+    }
+
+    /// The versions before these files' own let go of: a kept file changed at Apple is fetched
+    /// again beside the bytes it had, and a trim, which spares what is kept, spared those too.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    pub(crate) fn let_go_of_older<'a>(&self, files: impl Iterator<Item = &'a DriveItem>) {
+        let now: HashMap<String, String> = files
+            .filter_map(|f| {
+                let name = self.path(f).file_name()?.to_string_lossy().into_owned();
+                Some((name.split('~').next()?.to_string(), name))
+            })
+            .collect();
+        for entry in std::fs::read_dir(&self.dir).into_iter().flatten().flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let version = name.split('.').next().unwrap_or_default();
+            let Some(current) = name.split('~').next().and_then(|id| now.get(id)) else {
+                continue;
+            };
+            // Read a moment ago: a program may have it open yet.
+            let lately = entry
+                .metadata()
+                .and_then(|m| m.modified())
+                .is_ok_and(|t| t.elapsed().map_or(true, |e| e < IN_USE));
+            if version != current && !lately {
+                let _ = std::fs::remove_file(entry.path());
+                self.have
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .remove(&self.dir.join(version));
+            }
+        }
+    }
+
+    /// The free and total bytes of the disk the cache is on.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn space(&self) -> Option<(u64, u64)> {
+        use std::os::unix::ffi::OsStrExt;
+        let path = std::ffi::CString::new(self.dir.as_os_str().as_bytes()).ok()?;
+        // SAFETY: statvfs fills the struct it is given and reads only the path.
+        let mut s: libc::statvfs = unsafe { std::mem::zeroed() };
+        if unsafe { libc::statvfs(path.as_ptr(), &mut s) } != 0 {
+            return None;
+        }
+        Some((s.f_bavail * s.f_frsize, s.f_blocks * s.f_frsize))
     }
 
     fn path(&self, item: &DriveItem) -> PathBuf {

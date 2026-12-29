@@ -162,6 +162,14 @@
     "exportCancelled": "Ekspor dibatalkan. Tidak ada yang tertinggal.",
     "exportedTo": "Diekspor ke {folder}",
     "thisComputer": "Komputer Ini",
+    "keepAll": "Simpan Semua File di Komputer Ini",
+    "keepAllChecking": "Memeriksa apa yang perlu diunduh…",
+    "keepAllDownloading": "{done} dari {total} diunduh",
+    "keepAllMetered": "Dijeda pada koneksi berbayar per data",
+    "keepAllShort": "Perlu {size} ruang kosong lagi",
+    "keepAllFailedOne": "{count} file belum dapat diunduh",
+    "keepAllFailedMany": "{count} file belum dapat diunduh",
+    "keepAllDone": "{size} di komputer ini",
     "driveFolder": "Folder Drive",
     "driveUpToDate": "Terbaru · {path}",
     "driveFilesWaitingOne": "1 file menunggu — {failure}",
@@ -222,6 +230,7 @@
       "calendar": "Kalender"
     },
     "noNotificationService": "Notifikasi tidak dapat ditampilkan karena lingkungan desktop ini tidak menjalankan layanan notifikasi.",
+    "noTray": "Pemberitahuan berhenti saat Skykeep ditutup: desktop ini tidak memiliki baki.",
     "softwareUpdate": "Pembaruan Aplikasi",
     "checkUpdatesAuto": "Periksa Pembaruan Secara Otomatis",
     "checkForUpdates": "Periksa Pembaruan",
@@ -319,7 +328,8 @@
     "passwordAssurance": "Kata sandi Anda tidak pernah keluar dari komputer ini.",
     "independence": "Skykeep bersifat independen, bukan buatan Apple.",
     "privacySummary": "Cara Skykeep melindungi privasi Anda",
-    "accountOrPasswordIncorrect": "Akun Apple atau kata sandi salah. Periksa keduanya, lalu coba lagi.",
+    "accountOrPasswordIncorrect": "Akun Apple atau kata sandi salah. Kata sandi khusus app tidak berfungsi di sini.",
+    "forgotPassword": "Lupa kata sandi?",
     "privacyDetail1Title": "Dirancang untuk menjaga privasi.",
     "privacyDetail1Text": "Kata sandi Anda tidak pernah keluar dari komputer ini. Skykeep membuktikan bahwa Anda mengetahui kata sandi tersebut tanpa mengirimkannya, lalu menyimpan kata sandi dan sesi Anda di keyring sistem. Skykeep tidak memerlukan akun atau analitik: data iCloud Anda hanya berpindah antara komputer ini dan Apple.",
     "privacyDetail2Title": "Kata sandi lengkap Akun Apple Anda.",
@@ -2188,7 +2198,8 @@
     "title": "Koneksi",
     "empty": "Tidak ada app yang terhubung",
     "add": "Tambah App…",
-    "footer": "Skykeep terbuka di latar belakang saat app yang terhubung membutuhkannya.",
+    "addDav": "Tambah App CalDAV…",
+    "footer": "Skykeep terbuka di latar belakang saat app AI yang terhubung membutuhkannya.",
     "waitingHeading": "Menunggu Anda",
     "review": "Tinjau",
     "appsHeading": "App",
@@ -2480,6 +2491,27 @@
       },
       "why": "{name} membaca {what}. Teks yang ditulis orang lain bisa mengarahkan {name}. Izinkan perubahan ini?"
     },
+    "dav": {
+      "addTitle": "Hubungkan App CalDAV",
+      "thunderbird": "Thunderbird",
+      "other": "App CalDAV Lainnya",
+      "serverHeading": "Server CalDAV Lokal",
+      "url": "URL Server",
+      "username": "Nama pengguna",
+      "password": "Kata sandi",
+      "port": "Port",
+      "savePort": "Simpan",
+      "status": "Status",
+      "running": "Berjalan di komputer ini",
+      "stopped": "Dihentikan",
+      "invalidPort": "Pilih port antara 1024 dan 65535.",
+      "tb1": "Di Thunderbird, buka Kalender, klik Kalender Baru… lalu pilih Di Jaringan.",
+      "tb2": "Masukkan nama pengguna dan URL server di atas, pilih autentikasi dasar, lalu tempel kata sandi saat diminta.",
+      "tb3": "Pilih daftar pengingat yang ingin ditampilkan di Thunderbird.",
+      "other1": "Buka pengaturan akun CalDAV di aplikasi Anda.",
+      "other2": "Masukkan URL server, nama pengguna, dan kata sandi sekali pakai di atas.",
+      "other3": "Segarkan akun untuk memuat daftar pengingat Anda."
+    },
     "said": {
       "undoneBeforeSent": "Diurungkan sebelum terkirim: iCloud tidak pernah menerimanya.",
       "undoneOnItsWay": "Diurungkan: perubahan kebalikannya sedang dikirim ke iCloud.",
@@ -2501,7 +2533,13 @@
       "notWaiting": "Permintaan ini tidak lagi menunggu: sudah dijawab, waktunya habis, atau app menghentikannya.",
       "nameLength": "Koneksi memerlukan nama sepanjang 1 hingga 60 karakter.",
       "removed": "Koneksi itu telah dihapus.",
-      "partly": "Sebagian diurungkan. {reason}"
+      "partly": "Sebagian diurungkan. {reason}",
+      "davOnly": "Sejauh ini hanya app AI dan app CalDAV yang dapat dihubungkan.",
+      "davRemindersOnly": "Koneksi CalDAV hanya mengakses Pengingat.",
+      "davReadOnly": "Koneksi CalDAV saat ini hanya baca-saja.",
+      "davPortRange": "Pilih port antara 1024 dan 65535.",
+      "davPortInUse": "Port {port} sudah digunakan oleh program lain. Pilih port lain.",
+      "davListenFailed": "Tidak dapat mendengarkan di port {port}: {reason}"
     }
   },
   "empty": {
@@ -2536,6 +2574,11 @@
     "accountLocked": "Apple mengunci Akun Apple ini demi keamanan. Buka kuncinya di iforgot.apple.com, lalu masuk lagi di sini.",
     "badCode": "Kode itu tidak cocok. Periksa iPhone Anda, lalu coba lagi.",
     "coolingDownOne": "Terlalu banyak percobaan. Coba lagi dalam {count} detik.",
-    "coolingDownMany": "Terlalu banyak percobaan. Coba lagi dalam {count} detik."
+    "coolingDownMany": "Terlalu banyak percobaan. Coba lagi dalam {count} detik.",
+    "signInDown": "Layanan masuk Apple tidak menjawab. Coba lagi nanti. Jika terus terjadi, pasang Skykeep terbaru (503, {stage}).",
+    "signInWait": "Apple meminta menunggu sebelum masuk lagi. Coba lagi dalam 10 menit: mencoba lebih cepat dapat membuat Apple mengunci akun.",
+    "keyring": "Keyring sistem Anda tidak terbuka. Buka kunci atau jalankan, lalu coba lagi.",
+    "accountStep": "Apple memerlukan satu langkah lagi di Akun Apple Anda. Masuk di account.apple.com, selesaikan yang diminta, lalu masuk lagi di sini.",
+    "unexpected": "iCloud menjawab dengan cara yang tidak terduga. Coba lagi sebentar lagi. Jika terus terjadi, gunakan Laporkan Masalah di Pengaturan."
   }
 }

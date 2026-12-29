@@ -1158,10 +1158,16 @@ async fn check<H: Host>(host: &H, folder: &Path) -> Result<(), String> {
             .collect();
         gone.sort();
         gone.dedup();
-        gone
+        // The drive itself gone part way (a network drive dropped, a cable pulled) reads as every
+        // file gone. Forgotten then, the whole backup was begun again where it had been mounted.
+        if gone.is_empty() || folder.join(MARKER).is_file() {
+            Ok(gone)
+        } else {
+            Err("The backup drive went away while it was being checked.".to_string())
+        }
     })
     .await
-    .map_err(|e| e.to_string())?;
+    .map_err(|e| e.to_string())??;
     if !gone.is_empty() {
         let mut library = host.library().lock().await;
         library.backup_forget(&gone).map_err(|e| e.to_string())?;

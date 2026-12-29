@@ -124,13 +124,40 @@ fn scan(root: &Path, known: Option<&Vacated>) -> Vec<PathBuf> {
     out
 }
 
-/// How many files under `root` are not at Apple yet, or were saved since.
+/// Files that stay on this computer as they are: put where Apple takes none, or refused for
+/// good. Never on their way, so nothing waits for them.
+static STAYS: std::sync::LazyLock<std::sync::Mutex<std::collections::HashSet<PathBuf>>> =
+    std::sync::LazyLock::new(std::sync::Mutex::default);
+
+fn stays(path: &Path, on: bool) {
+    let mut stays = STAYS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if on {
+        stays.insert(path.to_path_buf());
+    } else {
+        stays.remove(path);
+    }
+}
+
+/// How many files under `root` are not at Apple yet, or were saved since. `on_the_way`: only
+/// those that will go, what an update waits for; else also those that never will, which leaving
+/// the account would lose.
 #[must_use]
-pub fn unsent(root: &Path) -> usize {
+pub fn unsent(root: &Path, on_the_way: bool) -> usize {
+    let staying = if on_the_way {
+        STAYS
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    } else {
+        std::collections::HashSet::new()
+    };
     scan(root, None)
         .iter()
         .filter(|p| {
             !p.is_dir()
+                && !staying.contains(*p)
                 && p.file_name()
                     .and_then(|n| n.to_str())
                     .is_some_and(|n| !scratch(n) && !windows_own(n))
@@ -270,6 +297,7 @@ async fn settle_and_send(
                 for path in due {
                     touched.remove(&path);
                     let within = Again::default();
+                    stays(&path, false);
                     let went =
                         sync_path(remote.as_ref(), &staging, &path, add_only, &vacated, &within)
                             .await;
@@ -281,6 +309,9 @@ async fn settle_and_send(
                     }
                     if let Err(e) = &went {
                         crate::note_about(&format!("sending a saved file: {e}"), &path.display().to_string());
+                        if e.settled {
+                            stays(&path, true);
+                        }
                     }
                     note_held(&path, matches!(went, Ok(Went::Held)));
                     let again = again_at(&went, Instant::now(), &path, &mut failing);
@@ -456,6 +487,7 @@ async fn sync_path(
             match went {
                 Ok(Went::Done) => {}
                 Err(e) if e.settled => {
+                    stays(&within, true);
                     crate::note_about(
                         &format!("sending a file in a new folder: {e}"),
                         &within.display().to_string(),
@@ -478,8 +510,10 @@ async fn sync_path(
             .await
             .map(|()| Went::Done);
     }
-    if add_only && state.is_none() && !remote.accepts(&folder) {
+    // The library may be busy: waited for off the runtime's own turn, where a wait panics.
+    if add_only && state.is_none() && !tokio::task::block_in_place(|| remote.accepts(&folder)) {
         // Photos: a view (Favorites, Videos) is no place to add a photo. Left as it is.
+        stays(path, true);
         return Ok(Went::Done);
     }
     // Not a placeholder, at a path a placeholder left a moment ago: a save that replaced the
@@ -1041,7 +1075,7 @@ async fn keep_or_free(path: &Path) {
     }
 }
 
-fn hydrate(path: &Path) -> windows::core::Result<()> {
+pub(crate) fn hydrate(path: &Path) -> windows::core::Result<()> {
     let handle = crate::cloud::open_attributes(path)?;
     // SAFETY: our handle; the whole file (length -1).
     unsafe { CfHydratePlaceholder(handle.0, 0, -1, CF_HYDRATE_FLAG_NONE, None) }

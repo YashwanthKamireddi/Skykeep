@@ -1296,6 +1296,140 @@ fn a_folder_opened_before_a_restart_stays_up_to_date() {
     let _ = std::fs::remove_dir_all(&out);
 }
 
+/// All of iCloud Drive kept on this PC (#799): every file in every folder is brought down with
+/// nobody opening it, one added on another device after that too; one given back by hand
+/// ("Free up space") stays given back; and turned off, a new file waits to be opened again.
+#[test]
+fn all_of_icloud_drive_is_kept_on_this_pc() {
+    use std::os::windows::fs::MetadataExt;
+    let folder = |id: &str, name: &str, parent: &str| DriveItem {
+        drivewsid: format!("FOLDER::com.apple.CloudDocs::{id}"),
+        parent_id: Some(parent.into()),
+        kind: "FOLDER".into(),
+        name: name.into(),
+        extension: None,
+        size: None,
+        ..file("x", "x", "x", 0)
+    };
+    let within = |id: &str, size: i64, parent: &DriveItem| DriveItem {
+        parent_id: Some(parent.drivewsid.clone()),
+        ..file(id, id, "bin", size)
+    };
+    // Folders no program ever opens: one with a file and a folder in it, and an empty one.
+    let trips = folder("trips", "Trips", ROOT);
+    let old = folder("old", "Old", &trips.drivewsid);
+    let tree: HashMap<String, Vec<DriveItem>> = [
+        (
+            ROOT.to_string(),
+            vec![
+                file("film", "film", "bin", 9_000_000),
+                trips.clone(),
+                folder("empty", "Empty", ROOT),
+            ],
+        ),
+        (
+            trips.drivewsid.clone(),
+            vec![within("map", 5000, &trips), old.clone()],
+        ),
+        (old.drivewsid.clone(), vec![within("ticket", 6000, &old)]),
+    ]
+    .into();
+    let library = Arc::new(std::sync::Mutex::new(tree.clone()));
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let base = PathBuf::from(std::env::var("USERPROFILE").unwrap());
+    let place = base.join(format!("Skykeep keep {}", std::process::id()));
+    let out = std::env::temp_dir().join(format!("skykeep-keep-out-{}", std::process::id()));
+    std::fs::create_dir_all(&out).unwrap();
+    let id = cloud::sync_root_id(&format!("keep{}", std::process::id())).unwrap();
+    let shown = Shown {
+        id: &id,
+        name: "Skykeep keep test",
+        icon: "%SystemRoot%\\system32\\imageres.dll,-1043",
+    };
+    let up = cloud::start(
+        &place,
+        &shown,
+        Provider::new(
+            Arc::new(Apple(tree, Arc::new(std::sync::Mutex::new(Vec::new())))),
+            Arc::new(Library(Arc::clone(&library))),
+            rt.handle().clone(),
+            out.join("sending"),
+        ),
+    )
+    .expect("up");
+    // Its attributes alone: read, a file would come down for that.
+    let here = |name: &str| {
+        std::fs::symlink_metadata(place.join(name))
+            .is_ok_and(|m| m.file_attributes() & 0x0040_0000 == 0)
+    };
+    let wait_for = |what: &str, done: &dyn Fn() -> bool| {
+        for _ in 0..150 {
+            if done() {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(200));
+        }
+        panic!("{what} never happened: {:?}", up.progress());
+    };
+
+    up.keep_all(true);
+    wait_for("keeping it all", &|| {
+        let p = up.progress();
+        !p.listing && p.files == 3 && p.done_files == 3
+    });
+    assert!(here("film.bin") && here("Trips\\map.bin") && here("Trips\\Old\\ticket.bin"));
+    assert_eq!(up.progress().done_bytes, 9_011_000);
+    // Opened by another program after that, each folder shows what is in it, once.
+    let shows = |folder: &Path| {
+        let mut names = dir(folder);
+        names.sort();
+        names
+    };
+    assert_eq!(shows(&place), ["Empty", "Trips", "film.bin"]);
+    assert_eq!(shows(&place.join("Trips")), ["Old", "map.bin"]);
+    assert_eq!(shows(&place.join("Trips\\Old")), ["ticket.bin"]);
+    assert!(shows(&place.join("Empty")).is_empty());
+    let film = std::fs::read(place.join("film.bin")).unwrap();
+    assert!(film.iter().zip(0..).all(|(&b, i)| b == byte(i)));
+
+    let add = |name: &str| {
+        library
+            .lock()
+            .unwrap()
+            .get_mut(ROOT)
+            .unwrap()
+            .push(file(name, name, "bin", 700));
+        up.refresh(ROOT);
+        up.settle();
+    };
+    add("later");
+    wait_for("keeping a file added later", &|| here("later.bin"));
+
+    assert!(Command::new("cmd")
+        .args(["/c", "attrib +U -P film.bin"])
+        .current_dir(&place)
+        .status()
+        .unwrap()
+        .success());
+    wait_for("freeing film.bin", &|| !here("film.bin"));
+    up.settle();
+    wait_for("leaving film.bin out", &|| {
+        let p = up.progress();
+        !p.listing && p.files == 3
+    });
+    assert!(!here("film.bin"), "given back by hand, it stays so");
+
+    up.keep_all(false);
+    add("last");
+    wait_for("last.bin being listed", &|| place.join("last.bin").exists());
+    std::thread::sleep(std::time::Duration::from_secs(2));
+    assert!(!here("last.bin"), "it waits to be opened again");
+    drop(up);
+    cloud::unregister(&place, &id);
+    let _ = std::fs::remove_dir_all(&place);
+    let _ = std::fs::remove_dir_all(&out);
+}
+
 /// An empty folder opens in File Explorer, empty (QQueng, #44: every empty folder, in iCloud
 /// Drive and in iCloud Photos, failed with "The cloud operation is invalid").
 #[test]

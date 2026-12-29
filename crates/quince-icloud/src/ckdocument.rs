@@ -2207,22 +2207,61 @@ pub fn without_sections(runs: &[Run]) -> Vec<Run> {
     runs
 }
 
+/// Each line of `text` without its break, and where it starts in UTF-16 units.
+fn lines_of(text: &str) -> Vec<(u64, &str)> {
+    let mut at = 0;
+    text.split('\n')
+        .map(|line| {
+            let start = at;
+            at += line.encode_utf16().count() as u64 + 1;
+            (start, line)
+        })
+        .collect()
+}
+
+/// `sections` of `from`, found again in `to`, the same text with another device's edits merged
+/// in: each on the line with its words nearest to where it was moved. One whose words are not
+/// there is left out, so a line added beside it never takes its id.
+#[must_use]
+pub fn sections_carried(
+    from: &str,
+    sections: &[(u64, uuid::Uuid)],
+    to: &str,
+) -> Vec<(u64, uuid::Uuid)> {
+    let (at, removed, inserted) = utf16_change(from, to);
+    let (was, now) = (lines_of(from), lines_of(to));
+    let mut out: Vec<(u64, uuid::Uuid)> = sections
+        .iter()
+        .filter_map(|&(start, id)| {
+            let (_, words) = was.iter().find(|(s, _)| *s == start)?;
+            let moved = if start >= at + removed {
+                start - removed + inserted
+            } else {
+                start
+            };
+            now.iter()
+                .filter(|(_, line)| line == words)
+                .min_by_key(|(s, _)| s.abs_diff(moved))
+                .map(|&(s, _)| (s, id))
+        })
+        .collect();
+    out.dedup_by_key(|(s, _)| *s);
+    out
+}
+
 /// Where each section of `text` starts, in UTF-16 units, and the id it carries. A line is the
 /// section its first character says it is, as Notes has it; an id two lines carry (a heading
-/// split in two) is the first one's.
+/// split in two) is the first one's, and never a blank line's: Return before a heading leaves
+/// its words, and what links to it, on the line below.
 #[must_use]
 pub fn sections_of(text: &str, runs: &[Run]) -> Vec<(u64, uuid::Uuid)> {
-    let mut starts = vec![0u64];
-    starts.extend(
-        text.encode_utf16()
-            .zip(1u64..)
-            .filter(|&(u, _)| u == u16::from(b'\n'))
-            .map(|(_, next)| next),
-    );
+    let starts = lines_of(text)
+        .into_iter()
+        .filter(|(_, line)| !line.is_empty());
     let mut out: Vec<(u64, uuid::Uuid)> = Vec::new();
     let mut runs = runs.iter();
     let (mut run, mut end) = (None, 0u64);
-    for start in starts {
+    for (start, _) in starts {
         while end <= start {
             let Some(next) = runs.next() else { return out };
             end += next.length;

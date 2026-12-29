@@ -1764,6 +1764,42 @@ async fn undo_is_honest_about_what_it_does() {
     assert_eq!(pending(&l, "notes"), 0, "the save taken back, not sent");
 }
 
+/// A tick of the person's own, still waiting for iCloud, that an app took back: Undo puts it back
+/// and iCloud is told of it, rather than neither change ever being sent.
+#[tokio::test]
+async fn undo_of_a_tick_still_sends_the_persons_own() {
+    let (broker, key) = broker_with(&[("reminders", Level::Full)], ANSWERED).await;
+    let _yes = allow_everything(&broker);
+    let s = session(&broker, &key).await;
+    let made = call(
+        &broker,
+        &s,
+        "reminders_create",
+        json!({ "reminders": [{ "title": "Call" }] }),
+    )
+    .await
+    .unwrap();
+    let id = made["items"][0]["id"].as_str().unwrap().to_string();
+    {
+        let mut l = broker.host().library().lock().await;
+        let p = l.outbox_take("reminders").unwrap().unwrap();
+        l.outbox_done(p.id).unwrap();
+        let r = l.reminder(&id).unwrap().unwrap();
+        quince_sync::reminders::record_reminder_tick(&mut l, &r, true, 1_800_000_000).unwrap();
+    }
+    let undone = json!({ "ids": [id], "done": false });
+    let made = call(&broker, &s, "reminders_complete", undone)
+        .await
+        .unwrap();
+    broker
+        .undo(made["activity"].as_i64().unwrap())
+        .await
+        .unwrap();
+    let l = broker.host().library().lock().await;
+    assert!(l.reminder(&id).unwrap().unwrap().is_done());
+    assert_eq!(pending(&l, "reminders"), 1, "iCloud is told");
+}
+
 /// Finding 7: something made through a connection and changed since — before it was sent, or
 /// after — is never deleted by Undo, which would take the later changes with it.
 #[tokio::test]
@@ -2242,4 +2278,63 @@ async fn a_read_never_waits_behind_a_sync_pass() {
         tokio::time::sleep(Duration::from_millis(5)).await;
     }
     panic!("the read was never written to Activity");
+}
+
+/// A CalDAV connection's password cannot open an MCP session or run MCP tools — even if its
+/// level is Full and `ask_changes` is off.
+#[tokio::test]
+async fn dav_key_is_refused_by_mcp_hello_and_call() {
+    let broker = Broker::with_wait(
+        TestHost {
+            library: LibraryLock::new(library(), None),
+            told: Mutex::new(Told::default()),
+            asking: tokio::sync::Notify::new(),
+        },
+        Duration::from_secs(1),
+    );
+    let (dav_id, dav_key) = new_key();
+    {
+        let mut l = broker.host().library().lock().await;
+        l.connection_add(&dav_id, "Thunderbird", Kind::Dav, &key_hash(&dav_key), NOW)
+            .unwrap();
+        l.connection_set_level(&dav_id, "reminders", Level::Full)
+            .unwrap();
+        l.connection_set_options(
+            &dav_id,
+            &Options {
+                ask_changes: Some(false),
+                ask_after_others: Some(false),
+                change_limit: None,
+                pause_unused: None,
+            },
+        )
+        .unwrap();
+    }
+
+    let err = broker
+        .hello(&dav_key)
+        .await
+        .expect_err("CalDAV key must not authenticate MCP");
+    assert_eq!(err.code, "unknown_key");
+
+    // Defense-in-depth: even a forged session pointing at a Kind::Dav client is refused by call().
+    let forged = Session {
+        id: "forged".into(),
+        client_id: dav_id,
+    };
+    let read_err = broker
+        .call(&forged, "reminders_list", &json!({}), &|_| {})
+        .await
+        .expect_err("DAV session must not read over MCP");
+    assert_eq!(read_err.code, "removed");
+    let write_err = broker
+        .call(
+            &forged,
+            "reminders_create",
+            &json!({ "title": "Sneaky", "list": "Groceries" }),
+            &|_| {},
+        )
+        .await
+        .expect_err("DAV session must not write over MCP");
+    assert_eq!(write_err.code, "removed");
 }

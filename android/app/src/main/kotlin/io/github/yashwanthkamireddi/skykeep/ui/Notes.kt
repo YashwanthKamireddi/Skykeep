@@ -93,11 +93,13 @@ import uniffi.quince_mobile.NDoc
 import uniffi.quince_mobile.NAttachment
 import uniffi.quince_mobile.NFolder
 import uniffi.quince_mobile.NItem
-import uniffi.quince_mobile.NPart
 import uniffi.quince_mobile.NSpan
 import uniffi.quince_mobile.NFormat
+import uniffi.quince_mobile.NPart
+import uniffi.quince_mobile.NSet
 import io.github.yashwanthkamireddi.skykeep.ui.notes.FormatBar
 import io.github.yashwanthkamireddi.skykeep.ui.notes.Para
+import io.github.yashwanthkamireddi.skykeep.ui.notes.Paste
 import io.github.yashwanthkamireddi.skykeep.ui.notes.RichSpans
 import io.github.yashwanthkamireddi.skykeep.ui.notes.Typing
 import kotlinx.coroutines.CoroutineStart
@@ -488,15 +490,15 @@ internal object NoteDrafts {
     }
 
   /**
-   * [text] saved with [formats] set over `start..end` (the format bar), in turn with every save:
+   * [text] saved with [parts] of it set (the format bar, a paste), in turn with every save:
    * a draft is made first, under its id, as [persist] makes it. Returns the note's guid and how
    * its text is now set, or null for a new note still empty (never made).
    */
-  suspend fun format(engine: NoteWriter, draft: String, guid: String?, folder: String?, base: String?, text: String, start: Int, end: Int, formats: List<NFormat>): Pair<String, List<NSpan>>? =
+  suspend fun format(engine: NoteWriter, draft: String, guid: String?, folder: String?, base: String?, text: String, parts: List<NSet>): Pair<String, List<NSpan>>? =
     lock.withLock {
       withContext(Dispatchers.IO) {
         val g = guid ?: made[draft] ?: if (text.isBlank()) return@withContext null else engine.noteCreate(folder, text).also { made[draft] = it }
-        g to engine.noteFormat(g, base.takeIf { guid != null }, text, start.toUInt(), end.toUInt(), formats)
+        g to engine.noteFormat(g, base.takeIf { guid != null }, text, parts)
       }
     }
 }
@@ -505,14 +507,14 @@ internal object NoteDrafts {
 internal interface NoteWriter {
   fun noteSave(guid: String, base: String?, text: String)
   fun noteCreate(folder: String?, text: String): String
-  fun noteFormat(guid: String, base: String?, text: String, start: UInt, end: UInt, formats: List<NFormat>): List<NSpan>
+  fun noteFormat(guid: String, base: String?, text: String, parts: List<NSet>): List<NSpan>
 }
 
 /** The engine's own account as a [NoteWriter]. */
 private fun AccountInterface.writer() = object : NoteWriter {
   override fun noteSave(guid: String, base: String?, text: String) = this@writer.noteSave(guid, base, text)
   override fun noteCreate(folder: String?, text: String) = this@writer.noteCreate(folder, text)
-  override fun noteFormat(guid: String, base: String?, text: String, start: UInt, end: UInt, formats: List<NFormat>) = this@writer.noteFormat(guid, base, text, start, end, formats)
+  override fun noteFormat(guid: String, base: String?, text: String, parts: List<NSet>) = this@writer.noteFormat(guid, base, text, parts)
 }
 
 /** The colours of Notes' coloured text: 1 purple, 2 pink, 3 orange, 4 mint, 5 blue. */
@@ -625,15 +627,15 @@ private fun NoteScreen(engine: AccountInterface, opened: String?, folderGuid: St
     }
   }
 
-  // Formatting set over `start..end` of [text]: shown at once, as the engine will set it, then
+  // Formatting set over parts of [text]: shown at once, as the engine will set it, then
   // saved with the text (made first, for a new note) and the engine's own setting read back.
-  fun formatNow(text: String, start: Int, end: Int, formats: List<NFormat>) {
-    RichSpans.format(text, runs, start, end, formats)?.let { runs = it }
+  fun formatNow(text: String, parts: List<NSet>) {
+    for (p in parts) RichSpans.format(text, runs, p.start.toInt(), p.end.toInt(), p.formats)?.let { runs = it }
     val g = guid
     val was = handed ?: saved
     handed = text
     io.github.yashwanthkamireddi.skykeep.sync.Work.scope.launch(start = CoroutineStart.UNDISPATCHED) {
-      val result = runCatching { NoteDrafts.format(engine.writer(), draft, g, folderGuid, was, text, start, end, formats) }
+      val result = runCatching { NoteDrafts.format(engine.writer(), draft, g, folderGuid, was, text, parts) }
       withContext(Dispatchers.Main) {
         result.onSuccess { r ->
           val (made, spans) = r ?: return@onSuccess
@@ -657,7 +659,7 @@ private fun NoteScreen(engine: AccountInterface, opened: String?, folderGuid: St
     when {
       f is NFormat.Mark && start == end -> pending = pending.copy(marks = pending.marks + (f.mark to f.on))
       f !is NFormat.Mark && RichSpans.onEmptyLastLine(text, start, end) -> pending = pending.copy(para = pending.para + f)
-      else -> formatNow(text, start, end, listOf(f))
+      else -> formatNow(text, listOf(NSet(start.toUInt(), end.toUInt(), listOf(f))))
     }
   }
   // A list or checklist button: the lines it touches made that list, or, when they all are, body again.
@@ -772,7 +774,19 @@ private fun NoteScreen(engine: AccountInterface, opened: String?, folderGuid: St
           value = value, runs = runs, tail = tail, engine = engine, focus = focus,
           onValueChange = { v ->
             val was = value
-            if (v.text != was.text) {
+            // Something pasted: what it was copied with is kept, over the plain text the field put in.
+            val at = was.selection.min
+            val put = v.text.length - (was.text.length - was.selection.length)
+            val rich = if (put > 1 && v.selection.end == at + put && v.text.startsWith(was.text.substring(0, at)) && v.text.endsWith(was.text.substring(was.selection.max))) {
+              Paste.pasted(context, v.text.substring(at, at + put))
+            } else null
+            if (rich != null) {
+              pending = Typing()
+              val text = was.text.replaceRange(at, was.selection.max, rich.text)
+              runs = RichSpans.carry(was.text, runs, text)
+              value = TextFieldValue(text, TextRange(at + rich.text.length))
+              formatNow(text, Paste.placed(rich, text, at))
+            } else if (v.text != was.text) {
               runs = RichSpans.carry(was.text, runs, v.text)
               value = v
               // What was kept for the next typed text is set on it, and saved with it.
@@ -780,7 +794,7 @@ private fun NoteScreen(engine: AccountInterface, opened: String?, folderGuid: St
               if (!kept.isEmpty) {
                 pending = Typing()
                 val (at, _, inserted) = RichSpans.change(was.text, v.text)
-                if (inserted > 0) formatNow(v.text, at, at + inserted, kept.formats)
+                if (inserted > 0) formatNow(v.text, listOf(NSet(at.toUInt(), (at + inserted).toUInt(), kept.formats)))
               }
             } else {
               if (v.selection != was.selection) pending = Typing()

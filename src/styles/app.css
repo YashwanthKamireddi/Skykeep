@@ -1528,6 +1528,8 @@
 .settings-command { display: block; margin-top: 4px; padding: 4px 8px; border-radius: var(--r-field); font-size: var(--t-11);
   background: color-mix(in srgb, var(--text) 7%, transparent); color: var(--text); user-select: all;
   white-space: normal; word-break: break-all; cursor: text; }
+/* A choice that belongs to the row above it: its words start where that row's do. */
+.settings-row.settings-row-under { padding-inline-start: 48px; }
 .settings-hint.is-trouble { color: var(--danger); white-space: normal; }
 
 /* ---- Search across everything (components/GlobalSearch) ---------------------------------

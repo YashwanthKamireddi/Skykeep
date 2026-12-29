@@ -548,13 +548,14 @@ fn event_ics(out: &mut String, e: &Event, stamp: &str, tz: &TimeZone) {
     line(out, "END:VEVENT");
 }
 
-/// Apple's repeat frequency (0 daily … 3 yearly) as an RRULE.
+/// Apple’s repeat frequency (0 daily … 3 yearly, 4 hourly) as an RRULE.
 fn rrule(r: &Reminder) -> Option<String> {
     let freq = match r.recur_frequency? {
         0 => "DAILY",
         1 => "WEEKLY",
         2 => "MONTHLY",
         3 => "YEARLY",
+        4 => "HOURLY",
         _ => return None,
     };
     let interval = r.recur_interval.unwrap_or(1).max(1);
@@ -1446,6 +1447,7 @@ fn photos(
     let base = root.join("Photos");
     std::fs::create_dir(&base)?;
     let mut missing = Vec::new();
+    let mut stills = 0;
     for (i, p) in list.iter().enumerate() {
         t.tick("photos", i as u64, total)?;
         let video = p.kind == "video";
@@ -1494,21 +1496,32 @@ fn photos(
         copy(&from, &to, t.cancel)?;
         date(&to, Some(p.taken_at));
         // A Live Photo's moving part, beside it under the same name.
-        let live = src
-            .photos
-            .join("live")
-            .join(&*crate::names::cache_name(&p.id));
-        if p.kind == "live" && live.is_file() {
-            let movie = names.unique(&dir, split_ext(&name).0, "MOV");
-            copy(&live, &dir.join(&movie), t.cancel)?;
-            date(&dir.join(&movie), Some(p.taken_at));
+        // As shot, or else as it was played here; with neither here, said to be missing.
+        if p.kind == "live" {
+            let kept = |size: &str| {
+                let at = src.photos.join(size);
+                Some(at.join(&*crate::names::cache_name(&p.id))).filter(|f| f.is_file())
+            };
+            if let Some(live) = kept("live").or_else(|| kept("video")) {
+                let ext = sniff(&live).map_or("MOV", |e| if e == "mp4" { "MP4" } else { "MOV" });
+                let movie = names.unique(&dir, split_ext(&name).0, ext);
+                copy(&live, &dir.join(&movie), t.cancel)?;
+                date(&dir.join(&movie), Some(p.taken_at));
+            } else {
+                stills += 1;
+                missing.push(format!(
+                    "{}\t{given} (Live Photo motion)",
+                    when.strftime("%Y-%m-%d %H:%M")
+                ));
+            }
         }
         summary.photos += 1;
     }
-    summary.photos_missing = missing.len();
+    // A Live Photo exported as a still is exported; its line below says what it lacks.
+    summary.photos_missing = missing.len() - stills;
     if !missing.is_empty() {
         let mut text = String::from(
-            "These photos and videos weren't on this computer, so they aren't in this export.\nOpen them in Skykeep (or download them) and export again to include them.\n\n",
+            "These photos and videos weren't on this computer, so they aren't in this export.\nOpen or play them in Skykeep (or download them) and export again to include them.\n\n",
         );
         for m in &missing {
             text.push_str(m);

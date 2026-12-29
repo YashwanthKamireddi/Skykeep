@@ -376,8 +376,8 @@ fn said(e: quince_auth::Error) -> Problem {
 }
 
 /// The kind of a sign-in step's error. The ones a person meets most have their own words in
-/// every language; the rarer ones (an account Apple wants repaired, a region move) say what to
-/// do in a sentence only the English has, and go as that.
+/// every language; the rarer ones (a region move, a kind of account Skykeep doesn't speak) say
+/// what to do in a sentence only the English has, and go as that.
 pub(crate) fn sign_in_problem(e: &quince_auth::Error) -> Problem {
     use quince_auth::Error as E;
     let kind = match e {
@@ -388,12 +388,18 @@ pub(crate) fn sign_in_problem(e: &quince_auth::Error) -> Problem {
         E::Network(_) => Kind::Offline,
         E::Unavailable(_) => Kind::Busy,
         E::CoolingDown { .. } => Kind::CoolingDown,
+        E::SignInUnavailable { .. } => Kind::SignInDown,
+        E::RateLimited => Kind::SignInWait,
+        E::RepairNeeded => Kind::AccountStep,
+        // The Snap's own words name the command that lets it at the keyring.
+        E::Keyring(_) if quince_auth::keyring_words_are_general() => Kind::Keyring,
         _ => Kind::Unknown,
     };
     let problem = Problem::new(kind, e.to_string());
     match e {
         E::CoolingDown { seconds } => problem.with("seconds", *seconds),
         E::RateLimited => problem.with("seconds", quince_auth::RATE_LIMIT_WAIT),
+        E::SignInUnavailable { stage } => problem.with("stage", *stage),
         _ => problem,
     }
 }
@@ -630,7 +636,13 @@ pub(crate) async fn auth_sign_out(
     // Hidden locks, and the photo links (the session's) go, whether the copy is kept or not:
     // kept, Hidden stayed open for whoever used the computer next.
     photos::forget_links();
-    if !keep {
+    if keep {
+        let data = app.state::<Data>();
+        let marked = data.0.lock().await.set_signed_out(true);
+        if let Err(e) = marked {
+            quiet!("the copy kept could not be marked signed out: {e}");
+        }
+    } else {
         let data = app.state::<Data>();
         let mut library = data.0.lock().await;
         // The passwords of its calendar accounts go with it.
@@ -711,7 +723,7 @@ mod tests {
         assert_eq!(kind(E::ReauthRequired), Kind::SignInAgain);
         assert_eq!(kind(E::NoTrustToken), Kind::SignInAgain);
         assert_eq!(kind(E::Unavailable(503)), Kind::Busy);
-        assert_eq!(kind(E::RateLimited), Kind::Unknown);
+        assert_eq!(kind(E::RateLimited), Kind::SignInWait);
         let asked = sign_in_problem(&E::RateLimited);
         assert_eq!(
             asked.params.get("seconds"),

@@ -187,6 +187,20 @@ internal fun notifyNeeded(context: android.content.Context): Boolean =
   !notifyAsked && Build.VERSION.SDK_INT >= 33 &&
     ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
 
+private fun reminderAsk(context: android.content.Context) = context.getSharedPreferences("reminder-ask", android.content.Context.MODE_PRIVATE)
+
+/** Alerts are being asked for now, without a date being set: once ever. */
+internal fun askedForAlerts(context: android.content.Context) {
+  notifyAsked = true
+  reminderAsk(context).edit().putBoolean("asked", true).apply()
+}
+
+/** Whether a reminder made anywhere is still to ring in the year ahead. */
+internal suspend fun reminderToRing(context: android.content.Context): Boolean = withContext(Dispatchers.IO) {
+  val now = System.currentTimeMillis() / 1000
+  runCatching { io.github.yashwanthkamireddi.skykeep.Engine.account(context).remindersDueBetween(now, now + 365 * 86_400L) }.getOrDefault(emptyList()).isNotEmpty()
+}
+
 /** The engine's account as the writes a reminder's swipe and menu acts make. */
 private fun reminderWrites(engine: AccountInterface) = object : ReminderWrites {
   override fun delete(guid: String) = engine.reminderDelete(guid)
@@ -349,11 +363,8 @@ fun RemindersPage(engine: AccountInterface, key: Key, nav: Nav) {
   // And once ever as Reminders opens on one still to ring: made on the iPhone, it needed no date
   // set here, so nothing asked, and it never rang on this phone.
   LaunchedEffect(Unit) {
-    val prefs = context.getSharedPreferences("reminder-ask", android.content.Context.MODE_PRIVATE)
-    if (!notifyNeeded(context) || prefs.getBoolean("asked", false)) return@LaunchedEffect
-    val now = System.currentTimeMillis() / 1000
-    val soon = withContext(Dispatchers.IO) { runCatching { engine.remindersDueBetween(now, now + 365 * 86_400L) }.getOrDefault(emptyList()) }
-    if (soon.isNotEmpty()) { prefs.edit().putBoolean("asked", true).apply(); dated() }
+    if (!notifyNeeded(context) || reminderAsk(context).getBoolean("asked", false)) return@LaunchedEffect
+    if (reminderToRing(context)) { askedForAlerts(context); notify.launch(Manifest.permission.POST_NOTIFICATIONS) }
   }
   val undo = LocalUndo.current
 

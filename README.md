@@ -83,7 +83,7 @@ The whole library, every photo at full size.
 - **Always in sync.** Changes arrive over Apple's own push channel, your edits show at once, and they're sent in order when you're back online.
 - **Your iCloud, backed up.** Every original photo and video, and all of iCloud Drive, copied to a folder or drive you choose and kept current. Then free up iCloud space: only what is safely in the backup goes.
 - **One search.** Find anything across every app at once.
-- **Alerts without a window open.** Reminder and event alerts ring from the tray, as your phone's would.
+- **Alerts without a window open.** Reminder and event alerts ring from the tray, as your phone's would (on GNOME, with a tray extension).
 - **Send to iPhone.** Right-click a file: a photo lands in Photos on your phone, anything else in Files.
 - **Scriptable.** A [`skykeep` command](docs/cli.md) for launchers, status bars and scripts.
 
@@ -144,7 +144,7 @@ A Rust engine with a light [Tauri](https://tauri.app) window on top. One codebas
 Windows 10 (version 2004 or later) and Windows 11, on x64 and ARM.
 
 - **[Microsoft Store](https://apps.microsoft.com/detail/9P6B042JNK54)** (recommended): signed by Microsoft and updated by the Store.
-- **Installer:** [x64](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-windows-x64-setup.exe) · [ARM64](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-windows-arm64-setup.exe) · [MSI](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-windows-x64.msi) for managed installs. The installer keeps Skykeep up to date.
+- **Installer:** [x64](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-windows-x64-setup.exe) · [ARM64](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-windows-arm64-setup.exe) · [MSI](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-windows-x64.msi) for managed installs. The installer keeps Skykeep up to date. It isn't signed yet, so Windows warns first: choose **More info**, then **Run anyway**. The Store version has no warning.
 
 ### Linux
 
@@ -160,9 +160,9 @@ Or a package file from the [latest release](https://github.com/YashwanthKamiredd
 
 | Format | x86_64 | ARM64 | Install |
 |---|---|---|---|
-| `.deb` (Ubuntu, Debian, Mint) | [download](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-linux-amd64.deb) | [download](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-linux-arm64.deb) | `sudo apt install ./Skykeep-linux-amd64.deb` |
+| `.deb` (Ubuntu 24.04, Debian 13, Mint 22 or newer) | [download](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-linux-amd64.deb) | [download](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-linux-arm64.deb) | `sudo apt install ./Skykeep-linux-amd64.deb` |
 | `.rpm` (Fedora, openSUSE) | [download](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-linux-x86_64.rpm) | [download](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-linux-aarch64.rpm) | `sudo dnf install ./Skykeep-linux-x86_64.rpm` |
-| AppImage (any distribution) | [download](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-linux-x86_64.AppImage) | | `chmod +x Skykeep-linux-x86_64.AppImage && ./Skykeep-linux-x86_64.AppImage` |
+| AppImage (anything else, Ubuntu 22.04 or newer) | [download](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-linux-x86_64.AppImage) | | `chmod +x Skykeep-linux-x86_64.AppImage && ./Skykeep-linux-x86_64.AppImage` |
 
 The AppImage updates itself. A `.deb` or `.rpm` tells you when a new version is out; install the new one over the old.
 

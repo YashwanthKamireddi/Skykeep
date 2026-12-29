@@ -171,14 +171,14 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
   const now = () => Math.floor(Date.now() / 1000);
   const SERVICES_SHOWN = ["notes", "reminders", "calendar", "contacts", "drive", "photos"];
   const RANK = { off: 0, read: 1, add: 2, full: 3 };
-  // quince-connect policy.rs `decide`, for the `can` each connection is shown with.
-  const decideVerb = (level, verb, ask) => {
+  // quince-connect policy.rs `decide_for_kind`, for the `can` each connection is shown with.
+  const decideVerb = (level, verb, ask, kind = "mcp") => {
     const r = RANK[level] ?? 0;
-    const askOr = ask ? "ask" : "allow";
+    const askOr = kind === "dav" ? "allow" : (ask ? "ask" : "allow");
     if (verb === "read") return r >= 1 ? "allow" : "deny";
     if (verb === "create") return r >= 2 ? askOr : "deny";
     if (verb === "edit" || verb === "complete") return r >= 3 ? askOr : "deny";
-    if (verb === "delete") return r >= 3 ? "ask" : "deny";
+    if (verb === "delete") return r >= 3 ? (kind === "dav" ? "allow" : "ask") : "deny";
     return "deny";
   };
   const connRows = () => (window.__connRows ??= (window.__connections ?? []).map((c, i) => ({
@@ -188,7 +188,7 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
   const connView = (c) => ({ ...c, access: c.access.map(([s, l]) => [s, l]),
     can: Object.fromEntries(SERVICES_SHOWN.map((s) => {
       const level = c.access.find(([x]) => x === s)?.[1] ?? "off";
-      return [s, Object.fromEntries(["read", "create", "edit", "complete", "delete", "share"].map((v) => [v, decideVerb(level, v, c.askChanges)]))];
+      return [s, Object.fromEntries(["read", "create", "edit", "complete", "delete", "share"].map((v) => [v, decideVerb(level, v, c.askChanges, c.kind)]))];
     })) });
   // A card's sentences come in English and in parts (quince-connect words.rs), as the broker
   // sends them; the screen says the parts.
@@ -1375,6 +1375,7 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
           return { ...c };
         }
         case "alerts_shown": return window.__alertsShown ?? true;
+        case "tray_shown": return window.__trayShown ?? true;
         // Report a Problem: the recording's switch, Review's files and Save, counted for the suite.
         case "diagnostics_record_start": window.__recording = true; return { on: true, by: "recording", secondsLeft: 1800 };
         case "diagnostics_record_stop": window.__recording = false; return { on: false, by: null, secondsLeft: null };
@@ -1775,24 +1776,48 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
           (window.__connCalls ??= []).push([cmd, args]);
           const name = String(args.name ?? "").trim();
           if (!name || [...name].length > 60) throw "A connection needs a name of 1 to 60 characters.";
-          if (args.kind !== "mcp") throw "Only AI apps can be connected so far.";
+          if (args.kind !== "mcp" && args.kind !== "dav") throw "Only AI apps and CalDAV apps can be connected so far.";
           if (window.__connAddFails) throw window.__connAddFails;
           const rows = connRows();
           let n = rows.length + 1;
           while (rows.some((c) => c.id === `c${n}`)) n++;
-          const row = { id: `c${n}`, name, kind: "mcp", createdAt: now(), lastUsedAt: null, removedAt: null, pausedAt: null, pausedWhy: null,
-            askChanges: true, askAfterOthers: true, changeLimit: 20, pauseUnused: true, oldKeyAt: null, access: [] };
+          const isDav = args.kind === "dav";
+          const row = { id: `c${n}`, name, kind: args.kind, createdAt: now(), lastUsedAt: null, removedAt: null, pausedAt: null, pausedWhy: null,
+            askChanges: !isDav, askAfterOthers: !isDav, changeLimit: 20, pauseUnused: true, oldKeyAt: null, access: [] };
           rows.push(row);
           const key = `skc1_c${n}_0123456789abcdef0123456789abcdef`;
+          connTell("quince://connections-changed");
+          if (isDav) {
+            const port = window.__davPort ?? 5232;
+            const error = window.__davError ?? null;
+            return { connection: connView(row), setup: null, dav: { url: `http://127.0.0.1:${port}/dav/`, username: "skykeep", password: key, port, error } };
+          }
           const command = "/usr/bin/skykeep";
           const env = { SKYKEEP_CONNECTION: key };
-          connTell("quince://connections-changed");
           return { connection: connView(row), setup: { command, args: ["mcp"], env,
             json: JSON.stringify({ mcpServers: { skykeep: { command, args: ["mcp"], env } } }, null, 2),
             claudeCode: `claude mcp add skykeep --transport stdio --scope user --env SKYKEEP_CONNECTION=${key} -- ${command} mcp`,
             codex: `codex mcp add skykeep --env SKYKEEP_CONNECTION=${key} -- ${command} mcp`,
             gemini: `gemini mcp add --scope user -e SKYKEEP_CONNECTION=${key} skykeep ${command} mcp`,
-            vscode: JSON.stringify({ servers: { skykeep: { type: "stdio", command, args: ["mcp"], env } } }, null, 2) } };
+            vscode: JSON.stringify({ servers: { skykeep: { type: "stdio", command, args: ["mcp"], env } } }, null, 2) }, dav: null };
+        }
+        case "connections_dav_status": {
+          (window.__connCalls ??= []).push([cmd, args]);
+          const port = window.__davPort ?? 5232;
+          const live = connRows().some((c) => c.kind === "dav" && c.removedAt === null);
+          const error = window.__davError ?? null;
+          return { port, running: live && !error, url: `http://127.0.0.1:${port}/dav/`, error };
+        }
+        case "connections_dav_set_port": {
+          (window.__connCalls ??= []).push([cmd, args]);
+          const port = Number(args.port);
+          if (!Number.isInteger(port) || port < 1024 || port > 65535) throw "Choose a port between 1024 and 65535.";
+          if (window.__davTakenPort === port) throw `Port ${port} is already in use by another program. Choose another port.`;
+          window.__davPort = port;
+          window.__davError = null;
+          const live = connRows().some((c) => c.kind === "dav" && c.removedAt === null);
+          connTell("quince://connections-changed");
+          return { port, running: live, url: `http://127.0.0.1:${port}/dav/`, error: null };
         }
         case "connections_rename": {
           (window.__connCalls ??= []).push([cmd, args]);
@@ -1809,6 +1834,8 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
           if (!(args.level in RANK)) throw "A level is off, read, add or full.";
           if (window.__levelFails) throw window.__levelFails;
           const c = liveConnection(args.id);
+          if (c.kind === "dav" && args.service !== "reminders") throw "CalDAV connections only access Reminders.";
+          if (c.kind === "dav" && args.level !== "off" && args.level !== "read") throw "CalDAV connections are read-only for now.";
           c.access = c.access.filter(([s]) => s !== args.service);
           if (args.level !== "off") c.access.push([args.service, args.level]);
           c.access.sort(([a], [b]) => SERVICES_SHOWN.indexOf(a) - SERVICES_SHOWN.indexOf(b));
@@ -1821,6 +1848,7 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
           const c = liveConnection(args.id);
           const o = args.options ?? {};
           for (const k of ["askChanges", "askAfterOthers", "pauseUnused"]) if (typeof o[k] === "boolean") c[k] = o[k];
+          if (c.kind === "dav") { c.askChanges = false; c.askAfterOthers = false; }
           if (typeof o.changeLimit === "number") c.changeLimit = Math.max(0, o.changeLimit);
           denyWaitingFor(c.id);
           connTell("quince://connections-changed");

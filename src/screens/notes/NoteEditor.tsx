@@ -328,6 +328,8 @@ function attachmentView(node: PMNode) {
   // With no id (the note's formatting not read yet) there is nothing to look up: no frame.
   if (!id) dom.classList.replace("is-pending", "is-anon");
 
+  // One change at a time, each made over the last as Apple took it.
+  let writes: Promise<unknown> = Promise.resolve();
   const draw = (cells: string[][]) => {
     if (id) tableCells.set(id, cells.map((row) => [...row]));
     const table = document.createElement("table");
@@ -356,13 +358,15 @@ function attachmentView(node: PMNode) {
           field.classList.add("is-saving");
           const copy = tableCells.get(id);
           if (copy?.[r]) copy[r][c] = now;
-          api.noteTableSetCell(id, r, c, now).then(
+          writes = writes.then(() => api.noteTableSetCell(id, r, c, now, [cells.length, row.length, before])).then(
             () => field.classList.remove("is-saving"),
             (e) => {
               // Refused: back as Apple has it, and why.
               saved = before;
               field.textContent = before;
               if (copy?.[r]) copy[r][c] = before;
+              // Changed on another device: read again, to be seen as it is now.
+              liveTables.get(dom)?.();
               field.classList.remove("is-saving");
               field.title = String(e);
               field.classList.add("is-refused");
@@ -528,6 +532,8 @@ type Props = {
   noteGuid?: string | null;
   /** The section a link asked for, brought into view: a new object for each time it is asked. */
   section?: { id: string } | null;
+  /** It is in view: coming back to the note later doesn't go there again. */
+  onSectionShown?: () => void;
 };
 
 /** Every paragraph the selection touches, with where it starts. */
@@ -826,6 +832,10 @@ const enter: Command = (state, dispatch) => {
   if (p.attrs.quote && p.content.size === 0 && state.selection.empty) {
     return toggleQuote(state, dispatch);
   }
+  // Return before a heading's words puts a blank line above it: the heading below is the section
+  // still. Anywhere else in it, the section stays with the first half.
+  const before = state.selection.$from.parentOffset === 0 && p.attrs.section;
+  const line = state.selection.$from.before();
   return splitBlockAs((node, atEnd) => {
     const style = node.attrs.style as number | null;
     if (LIST_STYLES.includes(style as number)) {
@@ -835,8 +845,8 @@ const enter: Command = (state, dispatch) => {
     if (atEnd && (style === STYLE.title || style === STYLE.heading || style === STYLE.subheading)) {
       return { type: schema.nodes.paragraph, attrs: { style: null, indent: 0, checked: null } };
     }
-    return { type: schema.nodes.paragraph, attrs: { ...node.attrs } };
-  })(state, dispatch);
+    return { type: schema.nodes.paragraph, attrs: { ...node.attrs, section: before ? node.attrs.section : null } };
+  })(state, dispatch && ((tr) => dispatch(before ? tr.setNodeAttribute(line, "section", null) : tr)));
 };
 
 /** Backspace at the very start of a list item makes it a plain line, before joining lines. */
@@ -953,15 +963,15 @@ function caretIntoLink(vw: EditorView, a: HTMLAnchorElement, href: string): bool
 }
 
 export const NoteEditor = forwardRef<EditorHandle, Props>(function NoteEditor(
-  { text, runs, editable, label, placeholder, autoFocus, onChange, onStatus, onBlur, onPastePictures, found: words, noteGuid, section },
+  { text, runs, editable, label, placeholder, autoFocus, onChange, onStatus, onBlur, onPastePictures, found: words, noteGuid, section, onSectionShown },
   ref,
 ) {
   const { t } = useI18n();
   const host = useRef<HTMLDivElement | null>(null);
   const view = useRef<EditorView | null>(null);
-  const callbacks = useRef({ onChange, onStatus, onBlur, onPastePictures, noteGuid });
+  const callbacks = useRef({ onChange, onStatus, onBlur, onPastePictures, onSectionShown, noteGuid });
   useLayoutEffect(() => {
-    callbacks.current = { onChange, onStatus, onBlur, onPastePictures, noteGuid };
+    callbacks.current = { onChange, onStatus, onBlur, onPastePictures, onSectionShown, noteGuid };
   });
   /** The toolbar's state as last told: told again only when something in it changed. Every
    *  move of the cursor told it anew, and the whole screen was drawn again for each. */
@@ -1012,11 +1022,16 @@ export const NoteEditor = forwardRef<EditorHandle, Props>(function NoteEditor(
    *  it: it is given one in the same step, so a single undo takes both back. */
   const linkSection = (to: LinkSection, words: string) => {
     const v = view.current;
+    const alike = (s: LinkSection) => (to.id ? s.id === to.id : !s.id && s.rank === to.rank && s.title === to.title);
+    const nth = linkAsk?.sections.filter(alike).findIndex((s) => s.at === to.at) ?? 0;
     closeLink(true);
     if (!v || !noteGuid) return;
-    const id = to.id ?? newId();
+    // Where it is now: another device's edit may have moved it while the box was open.
+    const there = sectionsIn(v.state.doc).filter(alike)[nth];
+    if (!there) return;
+    const id = there.id ?? newId();
     setLink(sectionHref(noteGuid, id), words || to.title)(v.state, (tr) => {
-      if (!to.id) tr.setNodeAttribute(tr.mapping.map(to.at, -1), "section", id);
+      if (!there.id) tr.setNodeAttribute(tr.mapping.map(there.at, -1), "section", id);
       v.dispatch(tr);
     });
   };
@@ -1049,6 +1064,7 @@ export const NoteEditor = forwardRef<EditorHandle, Props>(function NoteEditor(
     unfoldAround(v, to.at);
     const line = v.nodeDOM(to.at);
     if (line instanceof HTMLElement) line.scrollIntoView({ block: "start", behavior });
+    callbacks.current.onSectionShown?.();
   };
   const report = () => {
     wanted.current = null;
@@ -1187,7 +1203,9 @@ export const NoteEditor = forwardRef<EditorHandle, Props>(function NoteEditor(
         const { $from, empty } = view.state.selection;
         const blank = empty && $from.parent.type === schema.nodes.paragraph && $from.parent.content.size === 0;
         const openStart = blank && !plain ? 0 : slice.openStart;
-        return new Slice(withOwnSections(withoutAttachments(slice.content), view.state.doc), openStart, slice.openEnd);
+        const content = withoutAttachments(slice.content);
+        // Dragged to another place, a heading is still here while it is dropped, and is the same one.
+        return new Slice(view.dragging?.move ? content : withOwnSections(content, view.state.doc), openStart, slice.openEnd);
       },
       // Lists typed as on the phone: "- " a dashed list, "* " a bulleted one, "1. " a numbered
       // one; in a dashed line "[ ] " or "[x] " makes it a checklist item, so "- [ ] " works

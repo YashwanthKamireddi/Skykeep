@@ -1323,7 +1323,8 @@ async fn ask_for_copy(
 /// A copy of `item` made beside it, and found: what Apple answers the copy with says nothing
 /// of it, so it is the item in the folder that was not there before, of the same kind and
 /// extension — the one named after the original if another device added something meanwhile.
-/// Looked for a few times, spaced out, as a write takes Apple a moment to list.
+/// Looked for a few times, spaced out, as a write takes Apple a moment to list; one with another
+/// name only at the last, or a file someone else just added there was renamed and moved as the copy.
 async fn copy_beside(
     http: &reqwest::Client,
     docws_root: &str,
@@ -1334,10 +1335,13 @@ async fn copy_beside(
     let before = ask_for_copy(http, docws_root, drivews_root, params, item).await?;
     let parent = parent_of(item);
     let stem = without_copy(&item.name).to_lowercase();
-    for wait in [0u64, 400, 800, 1500, 2500, 4000] {
+    const WAITS: [u64; 6] = [0, 400, 800, 1500, 2500, 4000];
+    for (nth, wait) in WAITS.into_iter().enumerate() {
         if wait > 0 {
             tokio::time::sleep(std::time::Duration::from_millis(wait)).await;
         }
+        let named = |i: &DriveItem| i.name.to_lowercase().contains(&stem);
+        let last = nth + 1 == WAITS.len();
         let mut new: Vec<DriveItem> = folder_listing(http, drivews_root, params, parent)
             .await?
             .into_iter()
@@ -1347,8 +1351,10 @@ async fn copy_beside(
                     && !before.iter().any(|b| b.drivewsid == i.drivewsid)
             })
             .collect();
-        new.sort_by_key(|i| !i.name.to_lowercase().starts_with(&stem));
-        if let Some(copy) = new.into_iter().next() {
+        new.sort_by_key(|i| !named(i));
+        // Two strangers at the last: no telling which, if either, is the copy.
+        let sure = new.first().is_some_and(named) || (last && new.len() == 1);
+        if let Some(copy) = new.into_iter().next().filter(|_| sure) {
             return Ok(DriveItem {
                 parent_id: Some(parent.to_string()),
                 ..copy
@@ -3870,6 +3876,10 @@ pub async fn upload(
     }
 }
 
+/// What an upload says when the connection went as Apple was filing it and stayed gone: not sent
+/// again at once, which could file it twice, but no last word either.
+pub const FILED_UNSURE: &str = "The connection dropped as this was being saved to iCloud, so it may be there already. Look in the folder before sending it again.";
+
 /// What a busy Drive is said to be, in one place so a retry can know it.
 pub(crate) const BUSY: &str = "iCloud Drive is busy right now — try this one again in a minute.";
 
@@ -3950,18 +3960,29 @@ async fn upload_once(
         // listing can lag behind it.
         Err(e @ (Error::Network(_) | Error::Refused(_))) => {
             let id = format!("FILE::{zone}::{document_id}");
-            match item_details(http, drivews_root, &params, &id).await {
-                Ok(Some(item)) if item.size == Some(size as i64) => id,
-                _ => match folder_listing(http, drivews_root, &params, folder_id).await {
-                    Ok(items)
-                        if items
+            // Asked until Apple answers: with the connection down both looks fail too, and that
+            // is not "not there". Taken for it, the file went up again beside itself.
+            let mut filed = None;
+            for wait in [0u64, 2, 5, 10, 20] {
+                tokio::time::sleep(std::time::Duration::from_secs(wait)).await;
+                let details = item_details(http, drivews_root, &params, &id).await;
+                if matches!(&details, Ok(Some(item)) if item.size == Some(size as i64)) {
+                    filed = Some(true);
+                    break;
+                }
+                if let Ok(items) = folder_listing(http, drivews_root, &params, folder_id).await {
+                    filed = Some(
+                        items
                             .iter()
-                            .any(|i| i.drivewsid == id && i.size == Some(size as i64)) =>
-                    {
-                        id
-                    }
-                    _ => return Err(e),
-                },
+                            .any(|i| i.drivewsid == id && i.size == Some(size as i64)),
+                    );
+                    break;
+                }
+            }
+            match filed {
+                Some(true) => id,
+                Some(false) => return Err(e),
+                None => return Err(Error::Refused(FILED_UNSURE.into())),
             }
         }
         Err(e) => return Err(e),

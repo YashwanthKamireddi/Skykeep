@@ -162,6 +162,14 @@
     "exportCancelled": "Export abgebrochen. Es ist nichts zurückgeblieben.",
     "exportedTo": "Exportiert nach {folder}",
     "thisComputer": "Dieser Computer",
+    "keepAll": "Alle Dateien auf diesem Computer behalten",
+    "keepAllChecking": "Wird geprüft …",
+    "keepAllDownloading": "{done} von {total} geladen",
+    "keepAllMetered": "Bei getakteter Verbindung angehalten",
+    "keepAllShort": "{size} mehr freier Speicher nötig",
+    "keepAllFailedOne": "{count} Datei konnte noch nicht geladen werden",
+    "keepAllFailedMany": "{count} Dateien konnten noch nicht geladen werden",
+    "keepAllDone": "{size} auf diesem Computer",
     "driveFolder": "Drive-Ordner",
     "driveUpToDate": "Aktuell · {path}",
     "driveFilesWaitingOne": "1 Datei wartet – {failure}",
@@ -222,6 +230,7 @@
       "calendar": "Kalender"
     },
     "noNotificationService": "Hinweise können nicht erscheinen: In dieser Arbeitsumgebung läuft kein Benachrichtigungsdienst.",
+    "noTray": "Hinweise enden, wenn Skykeep geschlossen wird: Diese Oberfläche hat keinen Infobereich.",
     "softwareUpdate": "Softwareupdate",
     "checkUpdatesAuto": "Automatisch nach Updates suchen",
     "checkForUpdates": "Nach Updates suchen",
@@ -319,7 +328,8 @@
     "passwordAssurance": "Dein Passwort verlässt diesen Computer nie.",
     "independence": "Skykeep ist unabhängig und nicht von Apple.",
     "privacySummary": "Wie Skykeep deine Privatsphäre schützt",
-    "accountOrPasswordIncorrect": "Apple Account oder Passwort ist falsch. Prüfe beides und versuch es noch einmal.",
+    "accountOrPasswordIncorrect": "Apple Account oder Passwort ist falsch. App-spezifische Passwörter funktionieren hier nicht.",
+    "forgotPassword": "Passwort vergessen?",
     "privacyDetail1Title": "Privat von Grund auf.",
     "privacyDetail1Text": "Dein Passwort verlässt diesen Computer nie. Skykeep beweist, dass du es kennst, ohne es zu senden, und bewahrt dein Passwort und deine Sitzung im Schlüsselbund deines Systems auf. Kein Skykeep-Account und keine Analysen: Dein iCloud wandert nur zwischen diesem Computer und Apple.",
     "privacyDetail2Title": "Das volle Passwort deines Apple Accounts.",
@@ -2188,7 +2198,8 @@
     "title": "Verbindungen",
     "empty": "Keine Apps verbunden",
     "add": "App hinzufügen …",
-    "footer": "Skykeep startet im Hintergrund, wenn eine verbundene App es braucht.",
+    "addDav": "CalDAV-App hinzufügen …",
+    "footer": "Skykeep startet im Hintergrund, wenn eine verbundene KI-App es braucht.",
     "waitingHeading": "Wartet auf dich",
     "review": "Prüfen",
     "appsHeading": "Apps",
@@ -2480,6 +2491,27 @@
       },
       "why": "{name} hat Folgendes gelesen: {what}. Text, den jemand anderes geschrieben hat, könnte {name} lenken. Diese Änderung erlauben?"
     },
+    "dav": {
+      "addTitle": "CalDAV-App verbinden",
+      "thunderbird": "Thunderbird",
+      "other": "Andere CalDAV-App",
+      "serverHeading": "Lokaler CalDAV-Server",
+      "url": "Server-URL",
+      "username": "Benutzername",
+      "password": "Passwort",
+      "port": "Port",
+      "savePort": "Speichern",
+      "status": "Status",
+      "running": "Läuft auf diesem Computer",
+      "stopped": "Gestoppt",
+      "invalidPort": "Wähle einen Port zwischen 1024 und 65535.",
+      "tb1": "Öffne in Thunderbird den Kalender, klicke auf „Neuer Kalender…“ und wähle „Im Netzwerk“.",
+      "tb2": "Gib oben Benutzername und Server-URL ein, wähle Basis-Authentifizierung und füge bei Aufforderung das Passwort ein.",
+      "tb3": "Wähle die Erinnerungslisten aus, die in Thunderbird angezeigt werden sollen.",
+      "other1": "Öffne die CalDAV-Kontoeinstellungen deiner App.",
+      "other2": "Gib oben Server-URL, Benutzername und Einmalpasswort ein.",
+      "other3": "Aktualisiere das Konto, um deine Erinnerungslisten zu laden."
+    },
     "said": {
       "undoneBeforeSent": "Widerrufen, bevor es gesendet wurde: iCloud hatte es nie.",
       "undoneOnItsWay": "Widerrufen: Die Gegenänderung ist unterwegs zu iCloud.",
@@ -2501,7 +2533,13 @@
       "notWaiting": "Diese Anfrage wartet nicht mehr: Sie wurde beantwortet, ist abgelaufen oder wurde von der App abgebrochen.",
       "nameLength": "Eine Verbindung braucht einen Namen mit 1 bis 60 Zeichen.",
       "removed": "Diese Verbindung wurde entfernt.",
-      "partly": "Teilweise widerrufen. {reason}"
+      "partly": "Teilweise widerrufen. {reason}",
+      "davOnly": "Bisher können nur KI-Apps und CalDAV-Apps verbunden werden.",
+      "davRemindersOnly": "CalDAV-Verbindungen haben nur Zugriff auf Erinnerungen.",
+      "davReadOnly": "CalDAV-Verbindungen sind vorerst schreibgeschützt.",
+      "davPortRange": "Wähle einen Port zwischen 1024 und 65535.",
+      "davPortInUse": "Port {port} wird bereits von einem anderen Programm verwendet. Wähle einen anderen Port.",
+      "davListenFailed": "Port {port} konnte nicht geöffnet werden: {reason}"
     }
   },
   "empty": {
@@ -2536,6 +2574,11 @@
     "accountLocked": "Apple hat diesen Apple Account aus Sicherheitsgründen gesperrt. Entsperre ihn auf iforgot.apple.com und melde dich dann hier erneut an.",
     "badCode": "Dieser Code stimmt nicht. Sieh auf deinem iPhone nach und versuch es noch einmal.",
     "coolingDownOne": "Zu viele Versuche. Versuch es in {count} Sekunde noch einmal.",
-    "coolingDownMany": "Zu viele Versuche. Versuch es in {count} Sekunden noch einmal."
+    "coolingDownMany": "Zu viele Versuche. Versuch es in {count} Sekunden noch einmal.",
+    "signInDown": "Apples Anmeldedienst antwortet nicht. Versuche es später erneut. Bleibt es dabei, installiere die neueste Version von Skykeep (503, {stage}).",
+    "signInWait": "Apple bittet, mit der nächsten Anmeldung zu warten. Versuche es in 10 Minuten erneut: Frühere Versuche können dazu führen, dass Apple den Account sperrt.",
+    "keyring": "Dein Systemschlüsselbund wurde nicht geöffnet. Entsperre oder starte ihn und versuche es erneut.",
+    "accountStep": "Apple benötigt noch einen Schritt für deinen Apple Account. Melde dich auf account.apple.com an, schließe ihn ab und melde dich dann hier erneut an.",
+    "unexpected": "iCloud hat unerwartet geantwortet. Versuche es gleich noch einmal. Bleibt es dabei, nutze in den Einstellungen „Problem melden“."
   }
 }

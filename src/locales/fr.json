@@ -162,6 +162,14 @@
     "exportCancelled": "Exportation annulée. Aucun fichier n’a été conservé.",
     "exportedTo": "Exporté dans {folder}",
     "thisComputer": "Cet ordinateur",
+    "keepAll": "Conserver tous les fichiers sur cet ordinateur",
+    "keepAllChecking": "Vérification des fichiers à télécharger…",
+    "keepAllDownloading": "{done} sur {total} téléchargés",
+    "keepAllMetered": "En pause sur une connexion limitée",
+    "keepAllShort": "{size} d’espace libre supplémentaire nécessaires",
+    "keepAllFailedOne": "{count} fichier n’a pas encore pu être téléchargé",
+    "keepAllFailedMany": "{count} fichiers n’ont pas encore pu être téléchargés",
+    "keepAllDone": "{size} sur cet ordinateur",
     "driveFolder": "Dossier Drive",
     "driveUpToDate": "À jour · {path}",
     "driveFilesWaitingOne": "1 fichier en attente — {failure}",
@@ -222,6 +230,7 @@
       "calendar": "Calendriers"
     },
     "noNotificationService": "Les alertes ne peuvent pas s’afficher : aucun service de notifications n’est actif sur ce bureau.",
+    "noTray": "Les alertes s’arrêtent quand Skykeep est fermé : ce bureau n’a pas de zone de notification.",
     "softwareUpdate": "Mise à jour du logiciel",
     "checkUpdatesAuto": "Rechercher automatiquement les mises à jour",
     "checkForUpdates": "Rechercher des mises à jour",
@@ -319,7 +328,8 @@
     "passwordAssurance": "Votre mot de passe ne quitte jamais cet ordinateur.",
     "independence": "Skykeep est indépendant et n’est pas développé par Apple.",
     "privacySummary": "Comment Skykeep protège votre vie privée",
-    "accountOrPasswordIncorrect": "Le compte Apple ou le mot de passe est incorrect. Vérifiez les deux et réessayez.",
+    "accountOrPasswordIncorrect": "Compte Apple ou mot de passe incorrect. Les mots de passe d’app ne fonctionnent pas ici.",
+    "forgotPassword": "Mot de passe oublié ?",
     "privacyDetail1Title": "La confidentialité dès la conception.",
     "privacyDetail1Text": "Votre mot de passe ne quitte jamais cet ordinateur. Skykeep prouve que vous le connaissez sans l’envoyer et conserve votre mot de passe et votre session dans le trousseau système. Aucun compte Skykeep et aucune analyse d’utilisation : votre iCloud circule uniquement entre cet ordinateur et Apple.",
     "privacyDetail2Title": "Le mot de passe principal de votre compte Apple.",
@@ -2188,7 +2198,8 @@
     "title": "Connexions",
     "empty": "Aucune app connectée",
     "add": "Ajouter une app…",
-    "footer": "Skykeep s’ouvre en arrière-plan quand une app connectée en a besoin.",
+    "addDav": "Ajouter une app CalDAV…",
+    "footer": "Skykeep s’ouvre en arrière-plan quand une app d’IA connectée en a besoin.",
     "waitingHeading": "En attente de votre réponse",
     "review": "Examiner",
     "appsHeading": "Apps",
@@ -2480,6 +2491,27 @@
       },
       "why": "{name} a lu {what}. Un texte écrit par quelqu’un d’autre pourrait orienter {name}. Autoriser cette modification ?"
     },
+    "dav": {
+      "addTitle": "Connecter une app CalDAV",
+      "thunderbird": "Thunderbird",
+      "other": "Autre app CalDAV",
+      "serverHeading": "Serveur CalDAV local",
+      "url": "URL du serveur",
+      "username": "Nom d’utilisateur",
+      "password": "Mot de passe",
+      "port": "Port",
+      "savePort": "Enregistrer",
+      "status": "État",
+      "running": "Actif sur cet ordinateur",
+      "stopped": "Arrêté",
+      "invalidPort": "Choisissez un port entre 1024 et 65535.",
+      "tb1": "Dans Thunderbird, ouvrez Agenda, cliquez sur « Nouvel agenda… » puis choisissez « Sur le réseau ».",
+      "tb2": "Saisissez le nom d’utilisateur et l’URL du serveur ci-dessus, choisissez l’authentification de base puis collez le mot de passe lorsque cela vous est demandé.",
+      "tb3": "Sélectionnez les listes de rappels à afficher dans Thunderbird.",
+      "other1": "Ouvrez les réglages de compte CalDAV de votre app.",
+      "other2": "Saisissez l’URL du serveur, le nom d’utilisateur et le mot de passe à usage unique ci-dessus.",
+      "other3": "Actualisez le compte pour charger vos listes de rappels."
+    },
     "said": {
       "undoneBeforeSent": "Annulé avant l’envoi : iCloud ne l’a jamais reçu.",
       "undoneOnItsWay": "Annulé : la modification inverse est en route vers iCloud.",
@@ -2501,7 +2533,13 @@
       "notWaiting": "Cette demande n’attend plus : elle a reçu une réponse, a expiré ou l’app l’a arrêtée.",
       "nameLength": "Une connexion a besoin d’un nom de 1 à 60 caractères.",
       "removed": "Cette connexion a été supprimée.",
-      "partly": "Annulé en partie. {reason}"
+      "partly": "Annulé en partie. {reason}",
+      "davOnly": "Pour l’instant, seules les apps d’IA et les apps CalDAV peuvent être connectées.",
+      "davRemindersOnly": "Les connexions CalDAV n’accèdent qu’aux rappels.",
+      "davReadOnly": "Les connexions CalDAV sont en lecture seule pour l’instant.",
+      "davPortRange": "Choisissez un port entre 1024 et 65535.",
+      "davPortInUse": "Le port {port} est déjà utilisé par un autre programme. Choisissez un autre port.",
+      "davListenFailed": "Impossible d’écouter sur le port {port} : {reason}"
     }
   },
   "empty": {
@@ -2536,6 +2574,11 @@
     "accountLocked": "Apple a verrouillé ce compte Apple par sécurité. Déverrouillez-le sur iforgot.apple.com, puis reconnectez-vous ici.",
     "badCode": "Ce code ne correspond pas. Vérifiez votre iPhone et réessayez.",
     "coolingDownOne": "Trop de tentatives. Réessayez dans {count} seconde.",
-    "coolingDownMany": "Trop de tentatives. Réessayez dans {count} secondes."
+    "coolingDownMany": "Trop de tentatives. Réessayez dans {count} secondes.",
+    "signInDown": "Le service de connexion d’Apple ne répond pas. Réessayez plus tard. Si cela continue, installez la dernière version de Skykeep (503, {stage}).",
+    "signInWait": "Apple demande d’attendre avant une nouvelle connexion. Réessayez dans 10 minutes : plus tôt, Apple pourrait verrouiller le compte.",
+    "keyring": "Le trousseau du système ne s’est pas ouvert. Déverrouillez-le ou démarrez-le, puis réessayez.",
+    "accountStep": "Apple demande encore une étape sur votre compte Apple. Connectez-vous sur account.apple.com, terminez-la, puis reconnectez-vous ici.",
+    "unexpected": "iCloud a répondu de façon inattendue. Réessayez dans un instant. Si cela continue, utilisez Signaler un problème dans Réglages."
   }
 }

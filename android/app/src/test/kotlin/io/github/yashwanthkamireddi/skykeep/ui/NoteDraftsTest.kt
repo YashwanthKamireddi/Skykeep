@@ -8,6 +8,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 import java.util.concurrent.atomic.AtomicInteger
 import uniffi.quince_mobile.NFormat
+import uniffi.quince_mobile.NSet
 import uniffi.quince_mobile.NSpan
 
 /** A new note is made once, however many saves race to make it; its text keeps the last one. */
@@ -23,8 +24,8 @@ class NoteDraftsTest {
       return g
     }
     val formats = ArrayList<Triple<String, String, List<NFormat>>>()
-    override fun noteFormat(guid: String, base: String?, text: String, start: UInt, end: UInt, formats: List<NFormat>): List<NSpan> {
-      synchronized(texts) { texts[guid] = text; this.formats.add(Triple(guid, text, formats)) }
+    override fun noteFormat(guid: String, base: String?, text: String, parts: List<NSet>): List<NSpan> {
+      synchronized(texts) { texts[guid] = text; this.formats.add(Triple(guid, text, parts.flatMap { it.formats })) }
       return emptyList()
     }
   }
@@ -59,7 +60,7 @@ class NoteDraftsTest {
     val title = listOf(NFormat.Style(0u))
     val raced = listOf(
       async(kotlinx.coroutines.Dispatchers.Default) { NoteDrafts.persist(engine, "draft-d", null, null, "", "Plan") },
-      async(kotlinx.coroutines.Dispatchers.Default) { NoteDrafts.format(engine, "draft-d", null, null, "", "Plan", 0, 0, title)?.first },
+      async(kotlinx.coroutines.Dispatchers.Default) { NoteDrafts.format(engine, "draft-d", null, null, "", "Plan", listOf(NSet(0u, 0u, title)))?.first },
     ).awaitAll()
     assertEquals(1, engine.creates.get())
     assertEquals(setOf("n1"), raced.toSet())
@@ -68,7 +69,7 @@ class NoteDraftsTest {
 
   @Test fun formattingAnEmptyDraftMakesNothing() = runBlocking {
     val engine = Engine()
-    assertNull(NoteDrafts.format(engine, "draft-e", null, null, "", "", 0, 0, listOf(NFormat.Style(103u))))
+    assertNull(NoteDrafts.format(engine, "draft-e", null, null, "", "", listOf(NSet(0u, 0u, listOf(NFormat.Style(103u))))))
     assertEquals(0, engine.creates.get())
     assertEquals(0, engine.formats.size)
   }

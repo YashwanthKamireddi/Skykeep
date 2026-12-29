@@ -202,8 +202,10 @@ macro_rules! with_commands {
                 settings::local_storage,
                 settings::local_storage_clear,
                 settings::alerts_shown,
+                settings::tray_shown,
                 mount::drive_kept,
                 mount::drive_keep,
+                mount::drive_keep_all,
                 login::login_item_set,
                 login::login_start_in_tray_set,
                 login::login_item_answered,
@@ -438,6 +440,8 @@ macro_rules! with_commands {
                 connections::connections_activity,
                 connections::connections_undo,
                 connections::connections_clear_activity,
+                connections::connections_dav_status,
+                connections::connections_dav_set_port,
         ]
     };
 }
@@ -980,6 +984,9 @@ pub fn run(context: fn() -> tauri::Context<tauri::Wry>) {
                 updates::this_install(app.handle()),
                 &updates::load_prefs(app.handle()),
             ));
+            quince_vfs::keeping::set_unmetered(updates::unmetered);
+            #[cfg(target_os = "linux")]
+            updates::watch_metered();
             updates::spawn(app.handle().clone());
             // A photo cache past what this computer can spare now — the disk filled since —
             // is brought back under its budget first thing.

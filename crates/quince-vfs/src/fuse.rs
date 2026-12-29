@@ -19,6 +19,7 @@ use quince_core::drive::DriveItem;
 use std::ffi::OsStr;
 use std::os::unix::fs::FileExt;
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -61,9 +62,14 @@ struct Inner {
     filled: Mutex<std::collections::HashSet<String>>,
     /// Files written here and not yet at Apple as written. `None`: the folder is read-only.
     writes: Option<Arc<Writes>>,
-    /// A walk of what is kept is under way; asked again meanwhile, it walks once more after.
-    keeping: std::sync::atomic::AtomicBool,
-    again: std::sync::atomic::AtomicBool,
+    /// What brings down and keeps up what is kept on this computer.
+    keeping: Arc<crate::keeping::Runner>,
+    /// How many times something kept was let go of, and that count when what is kept was last
+    /// walked: apart, the walk names files no longer to be kept.
+    let_go: AtomicU64,
+    walked: AtomicU64,
+    /// Turns for the files sent at once.
+    sends: tokio::sync::Semaphore,
     /// When each folder was last asked of Apple, by id.
     looked: Mutex<std::collections::HashMap<String, std::time::Instant>>,
     /// The account's storage as last asked, `(used, total)`.
@@ -161,6 +167,13 @@ impl Listing {
     }
 }
 
+/// The handle of a file opened only to read, with nothing of it being written here.
+const READING: u64 = 0;
+
+/// The most files sent at once: a folder of thousands copied in is sent a few at a time, each
+/// with its copy to send from, never all of them together.
+const SENDS_AT_ONCE: usize = 4;
+
 /// The most folders whose listings are kept at once.
 const KEPT_LISTINGS: usize = 256;
 
@@ -182,7 +195,7 @@ impl Keeper {
     /// The files and folders chosen to be kept.
     #[must_use]
     pub fn chosen(&self) -> Vec<String> {
-        self.0.cache.kept().chosen.into_iter().collect()
+        self.0.cache.chosen().into_iter().collect()
     }
 
     /// Everything kept: what was chosen, and every file inside a chosen folder.
@@ -190,6 +203,32 @@ impl Keeper {
     pub fn kept(&self) -> Vec<String> {
         let k = self.0.cache.kept();
         k.chosen.into_iter().chain(k.within).collect()
+    }
+
+    /// All of iCloud Drive kept on this computer, or not.
+    pub fn keep_all(&self, on: bool) {
+        self.set(crate::ROOT, on);
+    }
+
+    #[must_use]
+    pub fn keeps_all(&self) -> bool {
+        self.0.cache.is_chosen(crate::ROOT)
+    }
+
+    /// How far keeping has come.
+    #[must_use]
+    pub fn progress(&self) -> crate::keeping::Progress {
+        self.0.keeping.progress()
+    }
+
+    /// Something changed at Apple: what is kept is looked over again.
+    pub fn settle(&self) {
+        Inner::look_over_kept(&self.0);
+    }
+
+    /// The folder is coming down: nothing more is fetched for it.
+    pub fn stop(&self) {
+        self.0.keeping.stop();
     }
 
     /// Whether every byte of a file is on this computer: read here before, kept, or saved here
@@ -242,6 +281,98 @@ impl Keeper {
     }
 }
 
+/// A waiting file kept from being sent while its name is given to another.
+struct HeldBack(Arc<Inner>, u64);
+
+impl HeldBack {
+    fn of(me: &Arc<Inner>, ino: u64) -> Self {
+        me.with_pending(ino, |p| p.open += 1);
+        Self(Arc::clone(me), ino)
+    }
+}
+
+impl Drop for HeldBack {
+    fn drop(&mut self) {
+        // Still there: the rename failed, and it goes as it would have.
+        let goes = self.0.with_pending(self.1, |p| {
+            p.open = p.open.saturating_sub(1);
+            p.open == 0 && p.dirty && !p.settled
+        });
+        if goes == Some(true) {
+            Inner::schedule(&self.0, self.1, writes::SETTLE);
+        }
+    }
+}
+
+impl crate::keeping::Holds for Inner {
+    type File = DriveItem;
+
+    /// Each chosen folder walked for the files in it (noted, so no trim lets them go), and the
+    /// files chosen themselves.
+    fn list(&self) -> (Vec<crate::keeping::Held<DriveItem>>, bool) {
+        // Files inside a chosen folder (noted as such), and files chosen themselves (kept by
+        // being chosen, never noted as inside: let go of, they must not stay kept).
+        let mut files = Vec::new();
+        let mut alone = Vec::new();
+        let mut listed = true;
+        let since = self.let_go.load(Ordering::SeqCst);
+        self.walked.store(since, Ordering::SeqCst);
+        for id in &self.cache.chosen() {
+            if id.starts_with("FOLDER::") {
+                // A folder that could not be listed is not known, so nothing kept in it is
+                // let go of: taken as empty, a moment offline unkept every file in it and
+                // the next trim deleted them from this computer.
+                listed &= self.walk(id, &mut files, 0);
+            } else {
+                // One not seen yet this run is fetched once its folder is looked at.
+                alone.extend(self.item_by_id(id));
+            }
+        }
+        let within: std::collections::BTreeSet<String> =
+            files.iter().map(|f| f.drivewsid.clone()).collect();
+        // Not when something was let go of while it was walked: the pass asked for then says.
+        self.cache
+            .note_within(within, listed, || !self.out_of_date());
+        // A file chosen itself in a folder that is kept is one file.
+        let mut seen = std::collections::HashSet::new();
+        files.extend(alone);
+        files.retain(|f| seen.insert(f.drivewsid.clone()));
+        let files = files.into_iter().map(|file| crate::keeping::Held {
+            size: u64::try_from(file.size.unwrap_or(0)).unwrap_or(0),
+            here: self.cache.whole(&file),
+            file,
+        });
+        (files.collect(), listed)
+    }
+
+    fn wanted(&self, file: &DriveItem) -> bool {
+        !self.out_of_date() && self.cache.is_kept(&file.drivewsid)
+    }
+
+    fn fetch(&self, file: &DriveItem) -> Result<(), String> {
+        self.rt.block_on(
+            self.cache
+                .fetch_whole(self.remote.as_ref(), file, || self.wanted(file)),
+        )
+    }
+
+    fn waits_for_unmetered(&self) -> bool {
+        self.cache.is_chosen(crate::ROOT)
+    }
+
+    /// The versions before let go of, only of files whose new one is here: until then the old
+    /// one is what is left of it on this computer.
+    fn fetched(&self, files: &[crate::keeping::Held<DriveItem>]) {
+        let here = files.iter().map(|f| &f.file);
+        self.cache
+            .let_go_of_older(here.filter(|f| self.cache.whole(f)));
+    }
+
+    fn space(&self) -> Option<(u64, u64)> {
+        self.cache.space()
+    }
+}
+
 impl DriveFs {
     #[must_use]
     pub fn new(
@@ -267,8 +398,10 @@ impl DriveFs {
             space: Mutex::new(None),
             looked: Mutex::new(std::collections::HashMap::new()),
             listings: Mutex::new(std::collections::HashMap::new()),
-            keeping: std::sync::atomic::AtomicBool::new(false),
-            again: std::sync::atomic::AtomicBool::new(false),
+            keeping: Arc::default(),
+            let_go: AtomicU64::new(0),
+            walked: AtomicU64::new(0),
+            sends: tokio::sync::Semaphore::new(SENDS_AT_ONCE),
             read_only: false,
             add_only: false,
             ops: None,
@@ -441,7 +574,7 @@ impl Inner {
         if self.cache.is_kept(&item.drivewsid) {
             return true;
         }
-        let chosen = self.cache.kept().chosen;
+        let chosen = self.cache.chosen();
         let inodes = self
             .inodes
             .lock()
@@ -466,15 +599,21 @@ impl Inner {
                 k.chosen.insert(id.to_string());
             } else {
                 k.chosen.remove(id);
+                me.let_go.fetch_add(1, Ordering::SeqCst);
+                // Nothing kept any more: no walk comes to say what is no longer inside it.
+                if k.chosen.is_empty() {
+                    k.within.clear();
+                }
             }
         });
         Self::settle_kept(me);
     }
 
-    /// A folder's items for a walk: as stored, or asked of Apple when never listed. `None` when
+    /// A folder's items for a walk: as stored, or asked of Apple when never listed (a folder
+    /// known to be empty is not asked for again at every walk). `None` when
     /// Apple could not be asked (offline, or no answer in time): not known, which is not empty.
     fn items_of(&self, folder: &str) -> Option<Vec<DriveItem>> {
-        if let Some(stored) = self.store.children(folder).filter(|s| !s.is_empty()) {
+        if let Some(stored) = self.store.children(folder) {
             return Some(stored);
         }
         let (remote, id) = (Arc::clone(&self.remote), folder.to_string());
@@ -487,7 +626,7 @@ impl Inner {
     /// The files in `folder` and every folder in it, into `files`. False when any folder in it
     /// could not be listed, so `files` is not all of them.
     fn walk(&self, folder: &str, files: &mut Vec<DriveItem>, depth: u32) -> bool {
-        if depth > 64 {
+        if depth > 64 || self.out_of_date() {
             return false;
         }
         let Some(items) = self.items_of(folder) else {
@@ -504,74 +643,38 @@ impl Inner {
         whole
     }
 
-    /// Everything kept made whole, behind everything else: each chosen folder walked for the
-    /// files in it (noted, so no trim lets them go), and every kept file's missing parts
-    /// fetched. One walk at a time; asked again meanwhile, it walks once more after. Run when
-    /// the folder comes up, when what is kept changes, and after a kept folder is looked at
-    /// (a file added on another device is kept too).
+    /// Whether the last walk is out of date: something was let go of since, or the folder is
+    /// coming down.
+    fn out_of_date(&self) -> bool {
+        self.walked.load(Ordering::SeqCst) != self.let_go.load(Ordering::SeqCst)
+            || self.keeping.stopped()
+    }
+
+    /// Everything kept made whole, behind everything else (keeping.rs). Run when the folder
+    /// comes up and when what is kept changes.
     fn settle_kept(me: &Arc<Self>) {
-        use std::sync::atomic::Ordering;
-        if me.cache.kept().chosen.is_empty() {
-            return;
+        if let Some(pass) = Self::keeping_pass(me) {
+            me.keeping.ask(pass);
         }
-        if me.keeping.swap(true, Ordering::SeqCst) {
-            me.again.store(true, Ordering::SeqCst);
-            return;
+    }
+
+    /// The same, when Apple's change feed says something changed, and after a kept folder is
+    /// looked at (a file added on another device is kept too).
+    fn look_over_kept(me: &Arc<Self>) {
+        if let Some(pass) = Self::keeping_pass(me) {
+            me.keeping.look_again(pass);
         }
-        let me = Arc::clone(me);
-        std::thread::spawn(move || loop {
-            me.again.store(false, Ordering::SeqCst);
-            let chosen = me.cache.kept().chosen;
-            // Files inside a chosen folder (noted as such), and files chosen themselves (kept by
-            // being chosen, never noted as inside: let go of, they must not stay kept).
-            let mut files = Vec::new();
-            let mut alone = Vec::new();
-            let mut unknown = false;
-            for id in &chosen {
-                if id.starts_with("FOLDER::") {
-                    // A folder that could not be listed is not known, so nothing kept in it is
-                    // let go of: taken as empty, a moment offline unkept every file in it and
-                    // the next trim deleted them from this computer.
-                    unknown |= !me.walk(id, &mut files, 0);
-                } else {
-                    let found = {
-                        let inodes = me
-                            .inodes
-                            .lock()
-                            .unwrap_or_else(std::sync::PoisonError::into_inner);
-                        inodes.ino_of(id).and_then(|i| inodes.item(i)).cloned()
-                    };
-                    match found {
-                        Some(item) => alone.push(item),
-                        // Not seen yet this run: fetched once its folder is looked at.
-                        None => unknown = true,
-                    }
-                }
-            }
-            let within: std::collections::BTreeSet<String> =
-                files.iter().map(|f| f.drivewsid.clone()).collect();
-            me.cache.set_kept(|k| {
-                if unknown {
-                    k.within.extend(within);
-                } else {
-                    k.within = within;
-                }
-            });
-            for file in files.into_iter().chain(alone) {
-                if me.cache.whole(&file) {
-                    continue;
-                }
-                let (cache, remote) = (Arc::clone(&me.cache), Arc::clone(&me.remote));
-                let _ = me
-                    .rt
-                    .block_on(async move { cache.fetch_whole(remote.as_ref(), &file).await });
-            }
-            me.keeping.store(false, Ordering::SeqCst);
-            if !(me.again.swap(false, Ordering::SeqCst) && !me.keeping.swap(true, Ordering::SeqCst))
-            {
-                break;
-            }
-        });
+    }
+
+    fn keeping_pass(me: &Arc<Self>) -> Option<impl Fn(&crate::keeping::Runner) -> bool + Send> {
+        if me.cache.chosen().is_empty() {
+            return None;
+        }
+        // Not held by the passes: the folder taken down is let go of whatever waits to be tried.
+        let folder = Arc::downgrade(me);
+        Some(move |runner: &crate::keeping::Runner| {
+            folder.upgrade().is_none_or(|me| runner.pass(&*me))
+        })
     }
 
     /// Whether a folder was asked of Apple within `FRESH`; if not, it is marked asked now (so
@@ -598,13 +701,13 @@ impl Inner {
         if me.stale(folder) {
             let (remote, id) = (Arc::clone(&me.remote), folder.to_string());
             // A kept folder walked again after: what was added on another device is kept too.
-            let kept = me.cache.kept().chosen.contains(folder)
+            let kept = me.cache.is_chosen(folder)
                 || me.item_by_id(folder).is_some_and(|f| me.kept_under(&f));
             let again = Arc::clone(me);
             me.rt.spawn(async move {
                 let _ = tokio::time::timeout(LIST_WAIT, remote.list(&id)).await;
                 if kept {
-                    Self::settle_kept(&again);
+                    Self::look_over_kept(&again);
                 }
             });
         }
@@ -1260,6 +1363,19 @@ impl Inner {
         Ok(())
     }
 
+    /// What waits of a file let go of, its bytes with it: another has taken its name. Only once
+    /// that is done; let go of before, a rename Apple could not be reached for left the file with
+    /// its unsent changes gone.
+    fn let_go_of(&self, ino: u64) {
+        if let Some(w) = &self.writes {
+            w.items
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .remove(&ino);
+            w.drop_staging(ino);
+        }
+    }
+
     /// Sent to Apple once left alone a moment (writes::SETTLE), and tried again until Apple
     /// takes it. Only the bytes that were sent are counted as sent.
     fn schedule(me: &Arc<Self>, ino: u64, after: Duration) {
@@ -1335,6 +1451,14 @@ impl Inner {
                 // finished and replaces it as this computer's own.
                 let lane = writes.lane(&key);
                 let _turn = lane.lock().await;
+                let going = me.sends.acquire().await.ok();
+                // Opened to write again while it waited its turn: sent once that is closed.
+                if me
+                    .with_pending(ino, |p| p.open > 0 || p.writing)
+                    .unwrap_or(false)
+                {
+                    continue;
+                }
                 // Read again behind the lane: the send of a new file this one took the place of
                 // may have landed meanwhile and handed it the file it made (`taken_over`).
                 let Some(p) = me.pending(ino) else { return };
@@ -1410,8 +1534,14 @@ impl Inner {
                     let _ = std::fs::remove_dir_all(&out_dir);
                     Err(copy_failed(copied.err()).into())
                 };
+                drop(going);
                 me.with_pending(ino, |p| {
                     p.sending = false;
+                    // Written again meanwhile, and the disk refused the rest: still only part of
+                    // a file, whatever came of the send of the one before.
+                    if p.cut_off() {
+                        return;
+                    }
                     p.failure = result
                         .as_ref()
                         .err()
@@ -1530,7 +1660,7 @@ impl Inner {
                                 // this computer stays kept as its new self.
                                 if let Some(old) = p.replaces.as_ref() {
                                     if old.drivewsid != sent.item.drivewsid
-                                        && me.cache.kept().chosen.contains(&old.drivewsid)
+                                        && me.cache.is_chosen(&old.drivewsid)
                                     {
                                         me.cache.set_kept(|k| {
                                             k.chosen.remove(&old.drivewsid);
@@ -1905,19 +2035,15 @@ impl Inner {
         {
             return Err(Errno::EROFS);
         }
+        // What waits of the file whose name is taken is not sent while that is being done: held
+        // as a file open in a program is, and let go of, or sent after all, once it is settled.
+        let _held = target.as_ref().map(|(t, _)| HeldBack::of(me, *t));
         match (pending, target) {
             // A file written here taking another's name — an editor's save: what it replaces
             // (Apple's file, or another being written) goes, and Apple's into Recently Deleted
             // only once the new bytes are there (writes::send).
             (Some(p), Some((tino, titem))) => {
                 let theirs = me.pending(tino);
-                if let Some(w) = &me.writes {
-                    w.items
-                        .lock()
-                        .unwrap_or_else(std::sync::PoisonError::into_inner)
-                        .remove(&tino);
-                    w.drop_staging(tino);
-                }
                 let replaced = match theirs {
                     // Apple's file, at the version the program had (`served_or`).
                     None => Some(me.served_or(&titem)),
@@ -1940,6 +2066,7 @@ impl Inner {
                     me.change(me.remote.delete(old), &[&from])?;
                 }
                 me.restage(ino, &p.name, newname)?;
+                me.let_go_of(tino);
                 me.with_pending(ino, |now| {
                     now.folder = to.drivewsid.clone();
                     now.name = newname.to_string();
@@ -1952,13 +2079,6 @@ impl Inner {
             (None, Some((tino, titem))) => {
                 match me.pending(tino) {
                     Some(t) => {
-                        if let Some(w) = &me.writes {
-                            w.items
-                                .lock()
-                                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                                .remove(&tino);
-                            w.drop_staging(tino);
-                        }
                         if let Some(old) = t.replaces {
                             me.written.forget(&old.drivewsid);
                             me.change(me.remote.delete(&old), &[&to])?;
@@ -1974,6 +2094,7 @@ impl Inner {
                 } else {
                     me.move_and_rename(&item, &from, &to, name, newname)?;
                 }
+                me.let_go_of(tino);
             }
             // A file written here, to a free name: Apple's copy (if any) is moved and renamed
             // there, and what is waiting follows it.
@@ -2374,9 +2495,9 @@ impl Filesystem for DriveFs {
                     let _ = inner
                         .rt
                         .block_on(async move { c.sized(r.as_ref(), &i).await });
-                    return reply.opened(FileHandle(0), FopenFlags::FOPEN_DIRECT_IO);
+                    return reply.opened(FileHandle(READING), FopenFlags::FOPEN_DIRECT_IO);
                 }
-                return reply.opened(FileHandle(0), FopenFlags::empty());
+                return reply.opened(FileHandle(READING), FopenFlags::empty());
             }
             if let Err(e) = inner.open_pending(ino.0, &item, writing, truncate) {
                 return reply.error(e);
@@ -2614,6 +2735,16 @@ impl Filesystem for DriveFs {
                 .open(w.staging(ino.0, &p.name))
                 .and_then(|f| f.write_all_at(data, offset));
             if let Err(e) = written {
+                // Only part of it is here now (a full disk): not sent as if it were whole.
+                inner.with_pending(ino.0, |p| {
+                    p.dirty = true;
+                    p.generation += 1;
+                    p.writing = true;
+                    p.settled = true;
+                    p.failure = Some(writes::NOT_WHOLE.to_string());
+                    p.failure_kind = None;
+                });
+                w.save();
                 return reply.error(disk(e));
             }
             inner.with_pending(ino.0, |p| {
@@ -2659,13 +2790,19 @@ impl Filesystem for DriveFs {
         &self,
         _req: &Request,
         ino: INodeNo,
-        _fh: FileHandle,
+        fh: FileHandle,
         _flags: OpenFlags,
         _lock: Option<LockOwner>,
         _flush: bool,
         reply: ReplyEmpty,
     ) {
         guarded(|| {
+            // Opened only to read, with nothing being written then: never counted (`open`). Its
+            // close counted against a program that has begun writing since, the half written so
+            // far was sent as the whole file, and what was to follow had nowhere to go.
+            if fh.0 == READING {
+                return reply.ok();
+            }
             let inner = &self.0;
             // Some(true): last close of a changed file, to send. Some(false): last close of a file
             // opened for writing and never written — its copy is let go of, or every read went on
@@ -2852,8 +2989,7 @@ impl Filesystem for DriveFs {
                 return reply.error(Errno::ENOENT);
             };
             // Only what was chosen itself can be let go of; a file kept by its folder stays kept.
-            if name != OsStr::new(KEEP_ATTR) || !inner.cache.kept().chosen.contains(&item.drivewsid)
-            {
+            if name != OsStr::new(KEEP_ATTR) || !inner.cache.is_chosen(&item.drivewsid) {
                 return reply.error(Errno::NO_XATTR);
             }
             Inner::keep(inner, &item.drivewsid, false);
@@ -3000,7 +3136,7 @@ mod listing_tests {
 
     use super::*;
     use crate::{Fut, ROOT};
-    use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+    use std::sync::atomic::AtomicUsize;
 
     struct Apple;
     impl Remote for Apple {
@@ -3653,12 +3789,7 @@ mod listing_tests {
             k.chosen.insert("FOLDER::trip".into());
             k.within.insert("FILE::photo".into());
         });
-        Inner::settle_kept(&fs.0);
-        let start = std::time::Instant::now();
-        while fs.0.keeping.load(Ordering::SeqCst) && start.elapsed() < Duration::from_secs(10) {
-            std::thread::sleep(Duration::from_millis(20));
-        }
-        assert!(!fs.0.keeping.load(Ordering::SeqCst), "the walk finished");
+        assert!(!fs.0.keeping.pass(&*fs.0), "tried again later");
         assert!(
             fs.0.cache.kept().within.contains("FILE::photo"),
             "still kept"

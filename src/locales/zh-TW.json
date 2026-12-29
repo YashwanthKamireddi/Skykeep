@@ -162,6 +162,14 @@
     "exportCancelled": "已取消匯出。沒有留下任何檔案。",
     "exportedTo": "已匯出至 {folder}",
     "thisComputer": "這台電腦",
+    "keepAll": "將所有檔案保留在這台電腦上",
+    "keepAllChecking": "正在檢查要下載的內容…",
+    "keepAllDownloading": "已下載 {done}，共 {total}",
+    "keepAllMetered": "使用計量付費連線時已暫停",
+    "keepAllShort": "還需要 {size} 可用空間",
+    "keepAllFailedOne": "{count} 個檔案暫時無法下載",
+    "keepAllFailedMany": "{count} 個檔案暫時無法下載",
+    "keepAllDone": "這台電腦上有 {size}",
     "driveFolder": "雲碟檔案夾",
     "driveUpToDate": "已是最新狀態 · {path}",
     "driveFilesWaitingOne": "1 個檔案等待中 — {failure}",
@@ -222,6 +230,7 @@
       "calendar": "行事曆"
     },
     "noNotificationService": "無法顯示提示：這個桌面環境沒有執行中的通知服務。",
+    "noTray": "關閉 Skykeep 後提醒會停止：此桌面沒有系統匣。",
     "softwareUpdate": "軟體更新",
     "checkUpdatesAuto": "自動檢查更新",
     "checkForUpdates": "檢查更新",
@@ -319,7 +328,8 @@
     "passwordAssurance": "你的密碼絕不會離開這台電腦。",
     "independence": "Skykeep 是獨立軟體，並非由 Apple 製作。",
     "privacySummary": "Skykeep 如何保護你的隱私",
-    "accountOrPasswordIncorrect": "Apple 帳號或密碼不正確。請檢查兩者後再試一次。",
+    "accountOrPasswordIncorrect": "Apple 帳號或密碼不正確。App 專用密碼在這裡無法使用。",
+    "forgotPassword": "忘記密碼？",
     "privacyDetail1Title": "從設計上保護隱私。",
     "privacyDetail1Text": "你的密碼絕不會離開這台電腦。Skykeep 能在不傳送密碼的情況下證明你知道密碼，並將你的密碼和工作階段保存在系統鑰匙圈中。沒有 Skykeep 帳號，也沒有分析功能：你的 iCloud 只會在這台電腦和 Apple 之間傳輸。",
     "privacyDetail2Title": "你完整的 Apple 帳號密碼。",
@@ -2188,7 +2198,8 @@
     "title": "連線",
     "empty": "沒有已連接的 App",
     "add": "加入 App…",
-    "footer": "已連線的 App 需要時，Skykeep 會在背景開啟。",
+    "addDav": "加入 CalDAV App…",
+    "footer": "已連線的 AI App 需要時，Skykeep 會在背景開啟。",
     "waitingHeading": "等待你回應",
     "review": "查看",
     "appsHeading": "App",
@@ -2480,6 +2491,27 @@
       },
       "why": "{name} 讀取了{what}。他人寫下的文字可能會左右 {name}。要允許這項更改嗎？"
     },
+    "dav": {
+      "addTitle": "連接 CalDAV App",
+      "thunderbird": "Thunderbird",
+      "other": "其他 CalDAV App",
+      "serverHeading": "本機 CalDAV 服務",
+      "url": "伺服器 URL",
+      "username": "使用者名稱",
+      "password": "密碼",
+      "port": "連接埠",
+      "savePort": "儲存",
+      "status": "狀態",
+      "running": "正在此電腦上執行",
+      "stopped": "已停止",
+      "invalidPort": "請選擇 1024 到 65535 之間的連接埠。",
+      "tb1": "在 Thunderbird 中開啟「行事曆」，點選「新增行事曆…」，選擇「在網路上」。",
+      "tb2": "填入上方的使用者名稱與伺服器 URL，選擇基本驗證，並在提示時貼上密碼。",
+      "tb3": "勾選你想在 Thunderbird 中顯示的提醒事項列表。",
+      "other1": "開啟該 App 的 CalDAV 帳號設定。",
+      "other2": "填入上方的伺服器 URL、使用者名稱與一次性密碼。",
+      "other3": "重新整理帳號以載入你的提醒事項列表。"
+    },
     "said": {
       "undoneBeforeSent": "已在傳送前還原：iCloud 從未收到它。",
       "undoneOnItsWay": "已還原：相反的更改正在傳送到 iCloud。",
@@ -2501,7 +2533,13 @@
       "notWaiting": "此要求已不再等待：它已被回應、已逾時，或已被 App 停止。",
       "nameLength": "連線名稱需要 1 到 60 個字元。",
       "removed": "該連線已被移除。",
-      "partly": "已部分還原。{reason}"
+      "partly": "已部分還原。{reason}",
+      "davOnly": "目前僅支援連接 AI App 和 CalDAV App。",
+      "davRemindersOnly": "CalDAV 連線僅可存取提醒事項。",
+      "davReadOnly": "CalDAV 連線目前僅支援唯讀。",
+      "davPortRange": "請選擇 1024 到 65535 之間的連接埠。",
+      "davPortInUse": "連接埠 {port} 已被其他程式使用，請選擇其他連接埠。",
+      "davListenFailed": "無法在連接埠 {port} 上監聽：{reason}"
     }
   },
   "empty": {
@@ -2536,6 +2574,11 @@
     "accountLocked": "基於安全考量，Apple 已鎖定此 Apple 帳號。請在 iforgot.apple.com 解鎖，然後在這裡重新登入。",
     "badCode": "驗證碼不符。請查看你的 iPhone 後再試一次。",
     "coolingDownOne": "嘗試次數過多。請在 {count} 秒後再試一次。",
-    "coolingDownMany": "嘗試次數過多。請在 {count} 秒後再試一次。"
+    "coolingDownMany": "嘗試次數過多。請在 {count} 秒後再試一次。",
+    "signInDown": "Apple 的登入服務沒有回應。請稍後再試。如果問題持續，請安裝最新版 Skykeep（503，{stage}）。",
+    "signInWait": "Apple 要求稍候再登入。請在 10 分鐘後重試：太早重試可能導致 Apple 鎖定帳號。",
+    "keyring": "系統鑰匙圈未能開啟。請將其解鎖或啟動，然後重試。",
+    "accountStep": "你的 Apple 帳號還需要完成一個步驟。請在 account.apple.com 登入並依要求完成，然後在此重新登入。",
+    "unexpected": "iCloud 的回應出乎預期。請稍後重試。如果問題持續，請使用「設定」中的「回報問題」。"
   }
 }

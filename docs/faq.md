@@ -55,7 +55,7 @@ Yes. Skykeep Drive browses, previews, uploads and downloads your iCloud Drive, a
 <details>
 <summary>How do I sync iCloud Calendar and Contacts on Linux?</summary>
 
-Skykeep Calendar shows and edits your iCloud calendars from day to year view, with Nextcloud and other CalDAV calendars beside them, and event and reminder alerts ring even with every window closed. Skykeep Contacts edits every field, imports vCard and CSV files and exports vCard. Both stay in sync with your iPhone, and both also work on Windows.
+Skykeep Calendar shows and edits your iCloud calendars from day to year view, with Nextcloud and other CalDAV calendars beside them, and event and reminder alerts ring even with every window closed, from the tray. Skykeep Contacts edits every field, imports vCard and CSV files and exports vCard. Both stay in sync with your iPhone, and both also work on Windows.
 </details>
 
 <details>
@@ -108,13 +108,19 @@ In Skykeep, open Settings › Software Update › Report a Problem (on Android: 
 If Skykeep won't open at all, it leaves `Skykeep crash <date>.txt` in `Downloads/Skykeep`. Attach that to a [bug report](https://github.com/YashwanthKamireddi/Skykeep/issues/new?template=bug_report.yml).
 </details>
 
+<details>
+<summary>How do I remove Skykeep completely?</summary>
+
+First sign out in Skykeep's settings and choose to remove the copy from this computer: that deletes your library, your session and your password from it. Then uninstall Skykeep as you installed it. Nothing is deleted from iCloud.
+</details>
+
 ## What else it does
 
 **Real folders.** iCloud Drive and Photos are real folders in File Explorer and in Linux file managers, with thumbnails before anything downloads. Saves from Word, Excel, Obsidian, KeePass and the other programs in [docs/drive-saves.md](drive-saves.md) go into the same iCloud file, keeping its version history; that page says how each is tested.
 
 **Send to iPhone.** Right-click any file in your file manager and choose Send to iPhone: photos land in Photos, documents in Files, wherever the phone is. Nothing to install on the iPhone.
 
-**Alerts with every window closed.** Skykeep can start in the tray at login, so reminder and event alerts ring when your phone would.
+**Alerts with every window closed.** Skykeep can start in the tray at login, so reminder and event alerts ring when your phone would. GNOME shows no tray by itself (Ubuntu adds one): there, add the AppIndicator extension or keep a window open.
 
 **Back up iCloud.** Every original photo and video, and all of iCloud Drive, copied to a folder or drive you choose and kept current. Changed files keep their earlier version, and a backup never deletes.
 

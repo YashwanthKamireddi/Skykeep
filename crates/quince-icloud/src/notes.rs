@@ -240,15 +240,37 @@ pub async fn fetch_cloudkit(
     .await;
     let mut walk = walk?;
     let whole = walk.whole();
-    fill_assets(http, &mut walk.records).await;
-    for read in shared.iter_mut().flatten() {
+    static MISSED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    static MISSED_SHARED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let all = !crate::download::come_back(
+        !fill_assets(http, &mut walk.records).await && since.is_some(),
+        &MISSED,
+    );
+    let mut missed = Vec::new();
+    for (i, read) in shared.iter_mut().flatten().enumerate() {
         if let Some(w) = read.walk.as_mut() {
-            fill_assets(http, &mut w.records).await;
+            if !fill_assets(http, &mut w.records).await && !w.from_start {
+                missed.push(i);
+            }
+        }
+    }
+    if crate::download::come_back(!missed.is_empty(), &MISSED_SHARED) {
+        // Left as they are stored, and read from the same place next time.
+        for (i, read) in shared.iter_mut().flatten().enumerate() {
+            if missed.contains(&i) {
+                read.walk = None;
+            }
         }
     }
     Ok(NotesFetch {
         records: walk.records,
-        token: walk.token,
+        // With a note's text missed, the next pass starts where this one did and asks again:
+        // moved on, the note kept its old text, or none, until it was next changed. (A first
+        // pass goes on: read whole again each time, it might never end.)
+        token: match since {
+            Some(since) if !all => Some(since.to_string()),
+            _ => walk.token,
+        },
         // A walk cut short by the page cap is not the whole truth, whatever it was asked
         // for — pruning against a partial view would delete records that are perfectly fine.
         // A cursor Apple refused (expired) started the walk over from the beginning: that
@@ -259,24 +281,30 @@ pub async fn fetch_cloudkit(
 }
 
 /// Long notes' files, eight at a time: one after another, a first pass over an account with
-/// many long notes waited on each download in turn.
-async fn fill_assets(http: &reqwest::Client, records: &mut [Value]) {
+/// many long notes waited on each download in turn. Answers whether every one that is there
+/// came.
+async fn fill_assets(http: &reqwest::Client, records: &mut [Value]) -> bool {
+    use crate::download::{beside, Beside};
     let wanted: Vec<(usize, String)> = records
         .iter()
         .enumerate()
         .filter_map(|(i, r)| asset_url(r).map(|u| (i, u)))
         .collect();
     use futures_util::StreamExt;
-    let fetched: Vec<(usize, Option<Vec<u8>>)> = futures_util::stream::iter(wanted)
-        .map(|(i, url)| async move { (i, download(http, &url).await) })
+    let fetched: Vec<(usize, Beside)> = futures_util::stream::iter(wanted)
+        .map(|(i, url)| async move { (i, beside(http, &url).await) })
         .buffer_unordered(8)
         .collect()
         .await;
-    for (i, bytes) in fetched {
-        if let (Some(bytes), Some(record)) = (bytes, records.get_mut(i)) {
-            put_asset_body(record, &bytes);
+    let mut all = true;
+    for (i, file) in fetched {
+        match (file, records.get_mut(i)) {
+            (Beside::Here(bytes), Some(record)) => put_asset_body(record, &bytes),
+            (Beside::Missed, _) => all = false,
+            _ => {}
         }
     }
+    all
 }
 
 /// Every zone in Notes' shared database, each read from its cursor in `known` (from the start
@@ -361,7 +389,7 @@ const FROM_ASSET: &str = "_QuinceTextFromAsset";
 #[cfg(test)]
 async fn read_asset_body(http: &reqwest::Client, record: &mut Value) {
     if let Some(url) = asset_url(record) {
-        if let Some(bytes) = download(http, &url).await {
+        if let crate::download::Beside::Here(bytes) = crate::download::beside(http, &url).await {
             put_asset_body(record, &bytes);
         }
     }
@@ -377,14 +405,6 @@ fn asset_url(record: &Value) -> Option<String> {
         .pointer("/fields/TextDataAsset/value/downloadURL")
         .and_then(Value::as_str)
         .map(|u| u.replace("${f}", "note"))
-}
-
-async fn download(http: &reqwest::Client, url: &str) -> Option<Vec<u8>> {
-    let response = http.get(url).send().await.ok()?;
-    if !response.status().is_success() {
-        return None;
-    }
-    response.bytes().await.ok().map(|b| b.to_vec())
 }
 
 fn put_asset_body(record: &mut Value, bytes: &[u8]) {
@@ -1098,13 +1118,11 @@ fn rewrite_for_save(
     };
     // A section's id is no part of how the text is set: kept apart here, and laid on last.
     let sections = runs.map_or_else(Vec::new, |runs| {
+        let here = crate::ckdocument::sections_of(body, runs);
         if target == body {
-            crate::ckdocument::sections_of(&target, runs)
+            here
         } else {
-            crate::ckdocument::sections_of(
-                &target,
-                &crate::ckdocument::carry_runs(body, runs, &target),
-            )
+            crate::ckdocument::sections_carried(body, &here, &target)
         }
     });
     let with_sections = |doc: String| crate::ckdocument::put_sections(&doc, &sections);
@@ -2170,6 +2188,26 @@ mod tests {
                 || (0..before.len()).filter(|&i| before[i] != old[i]).count() > 1,
             "the old path rewrote only the edited run; this test would not catch the bug"
         );
+    }
+
+    /// A heading added elsewhere just above one that is linked to keeps an id of its own: neither
+    /// link goes to the other's heading, though the two begin with the same letter.
+    #[test]
+    fn a_heading_added_above_never_takes_the_ones_id() {
+        use crate::ckdocument::{sections_carried, sections_of};
+        let budget = uuid::Uuid::from_u128(0x1111);
+        let (from, to) = ("Budget\nrent\n", "Bills\nnew\nBudget\nrent\nmore\n");
+        assert_eq!(sections_carried(from, &[(0, budget)], to), [(10, budget)]);
+        // Taken out there: its id goes to no other line.
+        assert!(sections_carried(from, &[(0, budget)], "rent\n").is_empty());
+        // Return before the heading: its words keep the id, not the blank line above.
+        let heading = Run {
+            length: 8,
+            style: Some(1),
+            section: Some(budget.to_string()),
+            ..Run::default()
+        };
+        assert_eq!(sections_of("\nBudget\n", &[heading]), [(1, budget)]);
     }
 
     /// A link to a section holds only while the heading keeps its id: read from Apple's
@@ -4164,6 +4202,20 @@ mod derived_title_tests {
     }
 }
 
+/// A table as Apple holds it now.
+pub async fn table_now(
+    http: &reqwest::Client,
+    ckdatabasews_root: &str,
+    params: Vec<(String, String)>,
+    attachment: &str,
+) -> Result<String> {
+    read_back(
+        &ZoneClient::new(http, ckdatabasews_root, CONTAINER, params),
+        attachment,
+    )
+    .await
+}
+
 /// What Apple now holds of a table, as it sends it: its write answer does not carry the
 /// table back (measured), so it is read.
 async fn read_back(client: &ZoneClient<'_>, attachment: &str) -> Result<String> {
@@ -4205,28 +4257,50 @@ async fn touch_note_of(client: &ZoneClient<'_>, attachment: &str) {
         .await;
 }
 
+/// A cell of a table to be written: where it is, its new text, and the table's rows, columns and
+/// the cell's text as they were shown when it was typed over.
+pub struct CellEdit<'a> {
+    pub row: usize,
+    pub column: usize,
+    pub text: &'a str,
+    pub seen: (usize, usize, &'a str),
+}
+
 /// Change one cell of a Notes table, as a device edits it.
 ///
 /// Recomputed from Apple's own current copy of the table and written against its exact
 /// version (see [`ZoneClient::edit_record`]), so an edit made on a phone meanwhile is never
 /// written over. Only a cell already typed in can be changed — see
 /// [`crate::table::with_cell`] — and a table this cannot rewrite exactly is refused, not
-/// written. Answers the table as Apple now holds it.
+/// written. So is one whose rows or columns changed elsewhere, or that cell ([`CellEdit::seen`]): a row added above on the phone put the
+/// words in the row before. Answers the table as Apple now holds it.
 pub async fn set_table_cell_cloudkit_raw(
     http: &reqwest::Client,
     ckdatabasews_root: &str,
     params: Vec<(String, String)>,
     attachment: &str,
-    row: usize,
-    column: usize,
-    text: &str,
+    edit: CellEdit<'_>,
 ) -> Result<String> {
+    let CellEdit {
+        row,
+        column,
+        text,
+        seen,
+    } = edit;
+    let moved = std::sync::atomic::AtomicBool::new(false);
     let client = ZoneClient::new(http, ckdatabasews_root, CONTAINER, params);
     client
         .edit_record(ZONE, attachment, "Attachment", |record| {
             let current = record
                 .pointer("/fields/MergeableDataEncrypted/value")?
                 .as_str()?;
+            let cells = crate::table::cells_from_base64(current)?;
+            let now = cells.get(row)?.get(column)?;
+            if (cells.len(), cells[row].len(), now.trim_end()) != (seen.0, seen.1, seen.2.trim_end())
+            {
+                moved.store(true, std::sync::atomic::Ordering::Relaxed);
+                return None;
+            }
             let edited = crate::table::with_cell_in_base64(current, row, column, text)?;
             Some(serde_json::json!({
                 "MergeableDataEncrypted": { "type": "ENCRYPTED_BYTES", "value": edited },
@@ -4235,6 +4309,12 @@ pub async fn set_table_cell_cloudkit_raw(
         })
         .await?
         .ok_or_else(|| {
+            if moved.load(std::sync::atomic::Ordering::Relaxed) {
+                return Error::Refused(
+                    "This table was just changed on another device. Look at it again, then make your change."
+                        .into(),
+                );
+            }
             Error::Refused("That cell can’t be changed here: this table holds something Skykeep can’t rewrite exactly.".into())
         })?;
     touch_note_of(&client, attachment).await;

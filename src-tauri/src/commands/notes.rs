@@ -433,16 +433,35 @@ pub(crate) async fn note_table_set_cell(
     row: usize,
     column: usize,
     text: String,
+    seen: (usize, usize, String),
     auth: State<'_, Auth>,
     data: State<'_, Data>,
 ) -> UiResult<Vec<Vec<String>>> {
     quince_sync::switch::ensure_on(&data.0, "notes").await?;
     let (http, root, params) = cloudkit_context(&auth).await?;
-    let table = quince_icloud::notes::set_table_cell_cloudkit_raw(
-        &http, &root, params, &id, row, column, &text,
+    let written = quince_icloud::notes::set_table_cell_cloudkit_raw(
+        &http,
+        &root,
+        params.clone(),
+        &id,
+        quince_icloud::notes::CellEdit {
+            row,
+            column,
+            text: &text,
+            seen: (seen.0, seen.1, &seen.2),
+        },
     )
-    .await
-    .map_err(|e| e.to_string())?;
+    .await;
+    let table = match written {
+        Ok(table) => table,
+        Err(e) => {
+            // Refused: as Apple has it now is kept, so the window shows that when it looks again.
+            if let Ok(now) = quince_icloud::notes::table_now(&http, &root, params, &id).await {
+                let _ = keep_table(&data, &id, &now).await;
+            }
+            return Err(e.to_string());
+        }
+    };
     keep_table(&data, &id, &table).await
 }
 

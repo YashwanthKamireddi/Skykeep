@@ -324,7 +324,18 @@ object PhotoBackup {
     val run = RunTries(tries)
     fun keep() = p.edit().putStringSet("retry", retry.toSet()).putString("tries", Tries.encode(tries)).apply()
 
+    // The file the last run was sending when Android ended the app under it (a video longer than
+    // the time a run gets): set aside as one that failed, or every run would start it over and
+    // nothing taken after it would ever be backed up.
+    val cut = p.getString(GOING, null)
+    if (cut != null) {
+      if (Tries.failed(tries, cut) < Tries.MOST) retry += cut else retry -= cut
+      keep()
+      p.edit().remove(GOING).commit()
+    }
+
     for (t in changed(context, p, since)) {
+      if (t.key == cut) { advance(p, t); continue }
       if (out()) return Ended.More
       if (!mayUpload(context)) return Ended.Offline
       if (engine.photoBackupDone(t.key)) { advance(p, t); continue }
@@ -349,7 +360,7 @@ object PhotoBackup {
     // Those kept aside are asked again: the generation has moved past them.
     // In no fixed order: three that never go would end every run before the rest were tried.
     for (key in retry.shuffled()) {
-      if (key in run.failures) continue // just tried
+      if (key in run.failures || key == cut) continue // just tried
       if (out()) { keep(); return Ended.More }
       if (!mayUpload(context)) { keep(); return Ended.Offline }
       val uri = android.net.Uri.parse(key.substringAfterLast('|'))
@@ -371,6 +382,9 @@ object PhotoBackup {
     return Ended.Done
   }
 
+  /** The photo being sent now, by key: there at a run's start only when the last was cut off. */
+  private const val GOING = "going"
+
   /** One photo copied out of MediaStore and sent; null when it couldn't be, this time. */
   private fun send(context: Context, engine: uniffi.quince_mobile.AccountInterface, key: String, uri: android.net.Uri, name: String): PBackup? {
     val dir = File(context.cacheDir, "backup/${DriveFiles.keyOf(key)}").also { it.mkdirs() }
@@ -379,9 +393,11 @@ object PhotoBackup {
       runCatching {
         context.contentResolver.openInputStream(original(context, uri))?.use { input -> file.outputStream().use { input.copyTo(it) } }
           ?: return null
+        prefs(context).edit().putString(GOING, key).commit()
         engine.photoBackup(key, file.path, name)
       }.getOrNull()
     } finally {
+      prefs(context).edit().remove(GOING).commit()
       dir.deleteRecursively()
     }
   }

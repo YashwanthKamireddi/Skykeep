@@ -344,6 +344,14 @@ impl Reminder {
                     .and_then(serde_json::Value::as_i64)
             })
             .map(|ms| ms.div_euclid(1000))
+            // With no zone of its own, Apple keeps the time on the clock as if it were UTC: read
+            // as it was, a 9:00 west of Greenwich stepped to the small hours.
+            .map(|at| match self.timezone {
+                None if !self.all_day => {
+                    crate::calendar::instant_of(at, &jiff::tz::TimeZone::system())
+                }
+                _ => at,
+            })
             .filter(|&apple| apple <= due)
             .unwrap_or(due)
     }
@@ -903,6 +911,16 @@ impl Library {
             .flatten())
     }
 
+    /// The next pass of `service` reads all of it, not only what changed: what Skykeep shows is
+    /// no longer what Apple holds, for a change Apple turned down is no change there.
+    pub fn read_whole_next(&self, service: &str) -> Result<()> {
+        self.conn.execute(
+            "UPDATE sync_state SET token = NULL WHERE service = ?1",
+            params![service],
+        )?;
+        Ok(())
+    }
+
     /// Replace the set of lists, dropping any Apple no longer reports.
     pub fn put_reminder_lists(&mut self, lists: &[ReminderList]) -> Result<()> {
         let tx = self.conn.savepoint()?;
@@ -1294,6 +1312,14 @@ impl Library {
     }
 
     pub fn reminders_in(&self, list_guid: &str, include_done: bool) -> Result<Vec<Reminder>> {
+        let mut found = self.reminders_in_all(list_guid, include_done)?;
+        found.truncate(MOST_AT_ONCE);
+        Ok(found)
+    }
+
+    /// Every reminder in `list_guid`, sorted as the list sorts them, without the window's
+    /// [`MOST_AT_ONCE`] cap. Used by the local CalDAV server so long lists keep every item.
+    pub fn reminders_in_all(&self, list_guid: &str, include_done: bool) -> Result<Vec<Reminder>> {
         let list = self
             .reminder_lists()?
             .into_iter()
@@ -1308,7 +1334,6 @@ impl Library {
             .map(|l| (l.sorting, l.reminder_order))
             .unwrap_or_default();
         sort_as_the_list_does(&mut found, sorting.as_deref(), &order);
-        found.truncate(MOST_AT_ONCE);
         Ok(found.into_iter().map(|(r, _)| r).collect())
     }
 }
@@ -4985,5 +5010,36 @@ mod parts_tests {
             .map(|p| p.name)
             .collect();
         assert_eq!(names, ["RecurrenceRule/S"]);
+    }
+
+    #[test]
+    fn reminders_in_all_does_not_truncate_at_most_at_once() {
+        let mut lib = Library::in_memory().unwrap();
+        lib.put_reminder_lists(&[ReminderList {
+            guid: "List/long".into(),
+            title: "Long".into(),
+            enabled: true,
+            ..Default::default()
+        }])
+        .unwrap();
+        let total = MOST_AT_ONCE + 5;
+        let items: Vec<Reminder> = (0..total)
+            .map(|i| Reminder {
+                guid: format!("Reminder/{i}"),
+                list_guid: "List/long".into(),
+                title: format!("Item {i}"),
+                completed_at: (i >= MOST_AT_ONCE).then_some(1_700_000_000 + i as i64),
+                ..Default::default()
+            })
+            .collect();
+        lib.put_reminders(&items).unwrap();
+        assert_eq!(
+            lib.reminders_in("List/long", true).unwrap().len(),
+            MOST_AT_ONCE
+        );
+        assert_eq!(
+            lib.reminders_in_all("List/long", true).unwrap().len(),
+            total
+        );
     }
 }

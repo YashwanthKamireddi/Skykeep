@@ -82,6 +82,7 @@
         <!-- Send to iPhone: in every app's Share sheet, for any file. -->
         <activity
             android:name=".ui.ShareActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden"
             android:exported="true"
             android:label="@string/send_to_iphone"
             android:theme="@style/Theme.Skykeep.Share"
