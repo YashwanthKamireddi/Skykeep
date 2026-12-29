@@ -1302,23 +1302,36 @@ fn a_folder_opened_before_a_restart_stays_up_to_date() {
 #[test]
 fn all_of_icloud_drive_is_kept_on_this_pc() {
     use std::os::windows::fs::MetadataExt;
-    let mut sub = DriveItem {
-        drivewsid: "FOLDER::com.apple.CloudDocs::trips".into(),
+    let folder = |id: &str, name: &str, parent: &str| DriveItem {
+        drivewsid: format!("FOLDER::com.apple.CloudDocs::{id}"),
+        parent_id: Some(parent.into()),
         kind: "FOLDER".into(),
-        name: "Trips".into(),
+        name: name.into(),
         extension: None,
         size: None,
         ..file("x", "x", "x", 0)
     };
-    sub.parent_id = Some(ROOT.into());
-    let mut map = file("map", "map", "bin", 5000);
-    map.parent_id = Some(sub.drivewsid.clone());
+    let within = |id: &str, size: i64, parent: &DriveItem| DriveItem {
+        parent_id: Some(parent.drivewsid.clone()),
+        ..file(id, id, "bin", size)
+    };
+    // Folders no program ever opens: one with a file and a folder in it, and an empty one.
+    let trips = folder("trips", "Trips", ROOT);
+    let old = folder("old", "Old", &trips.drivewsid);
     let tree: HashMap<String, Vec<DriveItem>> = [
         (
             ROOT.to_string(),
-            vec![file("film", "film", "bin", 9_000_000), sub.clone()],
+            vec![
+                file("film", "film", "bin", 9_000_000),
+                trips.clone(),
+                folder("empty", "Empty", ROOT),
+            ],
         ),
-        (sub.drivewsid.clone(), vec![map]),
+        (
+            trips.drivewsid.clone(),
+            vec![within("map", 5000, &trips), old.clone()],
+        ),
+        (old.drivewsid.clone(), vec![within("ticket", 6000, &old)]),
     ]
     .into();
     let library = Arc::new(std::sync::Mutex::new(tree.clone()));
@@ -1362,15 +1375,20 @@ fn all_of_icloud_drive_is_kept_on_this_pc() {
     up.keep_all(true);
     wait_for("keeping it all", &|| {
         let p = up.progress();
-        !p.listing && p.files == 2 && p.done_files == 2
+        !p.listing && p.files == 3 && p.done_files == 3
     });
-    assert!(here("film.bin") && here("Trips\\map.bin"));
-    assert_eq!(up.progress().done_bytes, 9_005_000);
+    assert!(here("film.bin") && here("Trips\\map.bin") && here("Trips\\Old\\ticket.bin"));
+    assert_eq!(up.progress().done_bytes, 9_011_000);
     // Opened by another program after that, each folder shows what is in it, once.
-    assert_eq!(dir(&place.join("Trips")), ["map.bin"]);
-    let mut top = dir(&place);
-    top.sort();
-    assert_eq!(top, ["Trips", "film.bin"]);
+    let shows = |folder: &Path| {
+        let mut names = dir(folder);
+        names.sort();
+        names
+    };
+    assert_eq!(shows(&place), ["Empty", "Trips", "film.bin"]);
+    assert_eq!(shows(&place.join("Trips")), ["Old", "map.bin"]);
+    assert_eq!(shows(&place.join("Trips\\Old")), ["ticket.bin"]);
+    assert!(shows(&place.join("Empty")).is_empty());
     let film = std::fs::read(place.join("film.bin")).unwrap();
     assert!(film.iter().zip(0..).all(|(&b, i)| b == byte(i)));
 
@@ -1397,7 +1415,7 @@ fn all_of_icloud_drive_is_kept_on_this_pc() {
     up.settle();
     wait_for("leaving film.bin out", &|| {
         let p = up.progress();
-        !p.listing && p.files == 2
+        !p.listing && p.files == 3
     });
     assert!(!here("film.bin"), "given back by hand, it stays so");
 

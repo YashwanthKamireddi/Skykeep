@@ -458,7 +458,13 @@ impl Filler {
         // The folder itself is no placeholder: a program opening it first still asks, and is
         // answered with what is there already.
         if !root {
-            disable_population(dir).map_err(|e| e.to_string())?;
+            if let Err(e) = disable_population(dir) {
+                // Asked for again when a program opens it, and answered with what is there.
+                crate::note_about(
+                    &format!("a filled folder could not be marked whole: {e}"),
+                    &dir.display().to_string(),
+                );
+            }
         }
         Ok(())
     }
