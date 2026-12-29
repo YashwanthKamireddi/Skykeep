@@ -16,7 +16,11 @@ const UNPINNED: u32 = 0x0010_0000;
 /// FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS: some or all of the bytes are not here.
 const NOT_ALL_HERE: u32 = 0x0040_0000;
 
+/// FILE_ATTRIBUTE_RECALL_ON_OPEN: a folder no program has opened yet, so nothing is in it here.
+const NOT_LISTED: u32 = 0x0004_0000;
+
 pub(crate) struct AllHere {
+    pub filler: crate::cloud::Filler,
     pub root: PathBuf,
     pub on: Arc<AtomicBool>,
 }
@@ -24,14 +28,23 @@ pub(crate) struct AllHere {
 impl Holds for AllHere {
     type File = PathBuf;
 
-    /// Every file in every folder. Looking into a folder Windows has never listed has it listed
-    /// from Apple first, as opening it in File Explorer does.
+    /// Every file in every folder, one never opened filled first: looked into by Skykeep, it
+    /// says it is empty, and all of it was "kept" with nothing there.
     fn list(&self) -> (Vec<Held<PathBuf>>, bool) {
         let (mut files, mut whole) = (Vec::new(), true);
-        let mut folders = vec![self.root.clone()];
-        while let Some(folder) = folders.pop() {
+        let mut folders = vec![(self.root.clone(), true)];
+        while let Some((folder, fill)) = folders.pop() {
             if !self.on.load(Ordering::SeqCst) {
                 return (Vec::new(), true);
+            }
+            if fill {
+                if let Err(e) = self.filler.fill(&folder, folder == self.root) {
+                    crate::note_about(
+                        &format!("a folder to keep on this PC: {e}"),
+                        &folder.display().to_string(),
+                    );
+                    whole = false;
+                }
             }
             let Ok(entries) = std::fs::read_dir(&folder) else {
                 whole = false;
@@ -44,7 +57,7 @@ impl Holds for AllHere {
                 };
                 let attrs = meta.file_attributes();
                 if meta.is_dir() {
-                    folders.push(entry.path());
+                    folders.push((entry.path(), attrs & NOT_LISTED != 0));
                 } else if meta.is_file() && attrs & UNPINNED == 0 {
                     files.push(Held {
                         file: entry.path(),

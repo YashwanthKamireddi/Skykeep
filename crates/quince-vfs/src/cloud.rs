@@ -224,7 +224,10 @@ impl CloudFolder {
         if !self.keeps_all() {
             return;
         }
+        // SAFETY: the provider lives as long as this folder; what is taken from it is its own.
+        let filler = Filler::of(unsafe { &*self.provider });
         let all = crate::cloud_keep::AllHere {
+            filler,
             root: self.root.clone(),
             on: Arc::clone(&self.keep_all),
         };
@@ -378,6 +381,86 @@ impl CloudFolder {
                 }
             }
         }
+    }
+}
+
+/// Fills a folder no program has opened yet, as `fetch_placeholders` does when one is: Windows
+/// asks for a folder's items for other programs only, never for a look by Skykeep itself, which
+/// is told the folder is empty. Its own handles on what it needs, so a pass of keeping may
+/// outlive the folder it runs for.
+pub(crate) struct Filler {
+    remote: Arc<dyn Remote>,
+    store: Arc<dyn Store>,
+    rt: tokio::runtime::Handle,
+    listed: Arc<std::sync::Mutex<HashMap<String, PathBuf>>>,
+    vacated: Arc<Vacated>,
+    ops: Arc<Ops>,
+}
+
+impl Filler {
+    fn of(provider: &Provider) -> Self {
+        Self {
+            remote: Arc::clone(&provider.remote),
+            store: Arc::clone(&provider.store),
+            rt: provider.rt.clone(),
+            listed: Arc::clone(&provider.listed),
+            vacated: Arc::clone(&provider.vacated),
+            ops: Arc::clone(&provider.ops),
+        }
+    }
+
+    /// The items of the folder at `dir` that are not in it yet put there, and the folder then
+    /// held whole, so Windows never asks for it again. Called off the runtime's threads.
+    ///
+    /// # Errors
+    /// When what is in it is not known (no answer from Apple, an item Windows refused): it is
+    /// left for Windows to ask for, and to be tried again.
+    pub(crate) fn fill(&self, dir: &Path, root: bool) -> Result<(), String> {
+        let id = if root {
+            ROOT.to_string()
+        } else {
+            identity_of(dir)
+                .ok_or("a folder that is not Apple's")?
+                .drivewsid
+        };
+        let items = match self.store.children(&id) {
+            Some(items) => items,
+            None => self
+                .rt
+                .block_on(async { tokio::time::timeout(LIST_WAIT, self.remote.list(&id)).await })
+                .map_err(|_| "Apple did not answer in time".to_string())??,
+        };
+        let now = std::time::Instant::now();
+        let missing: Vec<Placeholder> = named_on(&items, Names::Windows)
+            .into_iter()
+            // Deleted or renamed away here and not yet at Apple: never brought back.
+            .filter(|(_, i)| {
+                !self.ops.holds(&i.drivewsid) && !self.vacated.holds(&i.drivewsid, now)
+            })
+            .filter(|(name, _)| std::fs::symlink_metadata(dir.join(name)).is_err())
+            .map(|(name, item)| {
+                let size = self
+                    .rt
+                    .block_on(placeholder_size(self.remote.as_ref(), &item));
+                Placeholder::of(&name, &item, size)
+            })
+            .collect();
+        for chunk in missing.chunks(256) {
+            let mut infos: Vec<_> = chunk.iter().map(Placeholder::info).collect();
+            // SAFETY: the names and identities are alive for the call.
+            unsafe { CfCreatePlaceholders(&long_path(dir), &mut infos, CF_CREATE_FLAG_NONE, None) }
+                .map_err(|e| format!("a folder's items could not be put in it: {e}"))?;
+        }
+        self.listed
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(id, dir.to_path_buf());
+        // The folder itself is no placeholder: a program opening it first still asks, and is
+        // answered with what is there already.
+        if !root {
+            disable_population(dir).map_err(|e| e.to_string())?;
+        }
+        Ok(())
     }
 }
 

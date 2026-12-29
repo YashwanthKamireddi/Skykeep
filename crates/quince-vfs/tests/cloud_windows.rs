@@ -1366,6 +1366,11 @@ fn all_of_icloud_drive_is_kept_on_this_pc() {
     });
     assert!(here("film.bin") && here("Trips\\map.bin"));
     assert_eq!(up.progress().done_bytes, 9_005_000);
+    // Opened by another program after that, each folder shows what is in it, once.
+    assert_eq!(dir(&place.join("Trips")), ["map.bin"]);
+    let mut top = dir(&place);
+    top.sort();
+    assert_eq!(top, ["Trips", "film.bin"]);
     let film = std::fs::read(place.join("film.bin")).unwrap();
     assert!(film.iter().zip(0..).all(|(&b, i)| b == byte(i)));
 
