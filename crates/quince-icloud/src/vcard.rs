@@ -446,6 +446,17 @@ impl Doc {
         }
     }
 
+    /// The entries of `name` the card holds, as [`Doc::put_labelled`] takes them.
+    fn held(&self, kind: &str, name: &str) -> Vec<Entry> {
+        let lines: Vec<Line> = self.lines.iter().filter_map(|l| Line::read(l)).collect();
+        let labels = group_labels(&lines);
+        lines
+            .iter()
+            .filter(|l| l.name == name)
+            .map(|l| (label_for(l, kind, &labels), escape(&method_value(l))))
+            .collect()
+    }
+
     /// Every line of `name` replaced with these (label, value)s, where the first of them was. An
     /// entry the card already holds keeps its own line and label line as written: made again from
     /// its label, it lost every `TYPE` Skykeep has no label for.
@@ -562,12 +573,53 @@ pub struct CardChange<'a> {
     pub base_details: Option<&'a ContactDetails>,
 }
 
+/// A number, email or link as a card holds it: its label, and its value escaped.
+type Entry = (Option<String>, String);
+
+fn entries_of(c: &Contact, kind: &str) -> Vec<Entry> {
+    methods_of(c, kind)
+        .into_iter()
+        .filter(|(_, v)| !v.trim().is_empty())
+        .map(|(l, v)| (l.as_deref().and_then(some), escape(v.trim())))
+        .collect()
+}
+
 fn methods_of<'a>(c: &'a Contact, kind: &str) -> Vec<(&'a Option<String>, &'a String)> {
     c.methods
         .iter()
         .filter(|m| m.kind == kind)
         .map(|m| (&m.label, &m.value))
         .collect()
+}
+
+/// The card's own entries of a kind with the form's change (`base` to `mine`) laid over them:
+/// what it took out goes, what it put in is added, an edited one in the old one's place, and
+/// one added on another device since the form was opened stays.
+fn laid_over(held: Vec<Entry>, base: &[Entry], mine: Vec<Entry>) -> Vec<Entry> {
+    let mut added = mine;
+    let mut removed: Vec<&Entry> = Vec::new();
+    for b in base {
+        match added.iter().position(|m| m == b) {
+            Some(i) => {
+                added.remove(i);
+            }
+            None => removed.push(b),
+        }
+    }
+    added.retain(|m| !held.contains(m));
+    let mut added = added.into_iter();
+    let mut out = Vec::new();
+    for h in held {
+        match removed.iter().position(|r| **r == h) {
+            Some(i) => {
+                removed.remove(i);
+                out.extend(added.next());
+            }
+            None => out.push(h),
+        }
+    }
+    out.extend(added);
+    out
 }
 
 fn birthday_line(birthday: &str, version: &str) -> Option<String> {
@@ -600,28 +652,42 @@ fn apply(doc: &mut Doc, c: &CardChange<'_>) {
         || differs(|x| &x.middle_name)
         || d_differs(|d| &d.prefix)
         || d_differs(|d| &d.suffix);
+    // What the card is shown as, with what another device changed in it.
+    let mut shown = me.clone();
     if name_moved {
-        // Prefix and suffix as the form left them, or as the card holds them where the form
-        // showed none.
+        // Each part the form changed, and the others as the card holds them now: another device
+        // may have changed one since the form was opened.
         let held = doc
             .lines
             .iter()
             .find_map(|l| Line::read(l).filter(|x| x.name == "N"))
             .map(|n| parts(&n.value))
             .unwrap_or_default();
-        let kept = |i: usize| held.get(i).map(|s| escape(s)).unwrap_or_default();
-        let (prefix, suffix) = if c.details.is_some() {
-            (text(&d_now.prefix), text(&d_now.suffix))
-        } else {
-            (kept(3), kept(4))
+        // A card with only its full name written: the form's names came from that.
+        let bare = [0, 1]
+            .iter()
+            .all(|&i| held.get(i).and_then(|h| some(h)).is_none());
+        let part = |i: usize, changed: bool, mine: &Option<String>| {
+            if changed || (bare && i < 3) {
+                mine.clone()
+            } else {
+                held.get(i).and_then(|h| some(h))
+            }
         };
+        shown.last_name = part(0, differs(|x| &x.last_name), &me.last_name);
+        shown.first_name = part(1, differs(|x| &x.first_name), &me.first_name);
+        shown.middle_name = part(2, differs(|x| &x.middle_name), &me.middle_name);
+        let prefix = part(3, d_differs(|d| &d.prefix), &d_now.prefix);
+        let suffix = part(4, d_differs(|d| &d.suffix), &d_now.suffix);
         doc.set(
             "N",
             Some(format!(
-                "N:{};{};{};{prefix};{suffix}",
-                text(&me.last_name),
-                text(&me.first_name),
-                text(&me.middle_name)
+                "N:{};{};{};{};{}",
+                text(&shown.last_name),
+                text(&shown.first_name),
+                text(&shown.middle_name),
+                text(&prefix),
+                text(&suffix)
             )),
         );
     }
@@ -648,7 +714,7 @@ fn apply(doc: &mut Doc, c: &CardChange<'_>) {
     }
     if name_moved || company_moved || was.is_none_or(|b| b.is_company != me.is_company) {
         // Every card has a formatted name (RFC 6350): what Contacts shows it as.
-        doc.set("FN", Some(format!("FN:{}", escape(&me.display_name()))));
+        doc.set("FN", Some(format!("FN:{}", escape(&shown.display_name()))));
     }
     if was.is_none_or(|b| b.is_company != me.is_company) {
         doc.set(
@@ -692,11 +758,8 @@ fn apply(doc: &mut Doc, c: &CardChange<'_>) {
         if was.is_some_and(|b| methods_of(b, kind) == mine) {
             continue;
         }
-        let entries: Vec<(Option<String>, String)> = mine
-            .into_iter()
-            .filter(|(_, v)| !v.trim().is_empty())
-            .map(|(l, v)| (l.clone(), escape(v.trim())))
-            .collect();
+        let base = was.map(|b| entries_of(b, kind)).unwrap_or_default();
+        let entries = laid_over(doc.held(kind, name), &base, entries_of(me, kind));
         doc.put_labelled(kind, name, &entries);
     }
 }
@@ -911,6 +974,28 @@ mod tests {
         assert_eq!(after.contact.company.as_deref(), Some("Acme; Labs"));
         assert_eq!(after.details.department.as_deref(), Some("Research"));
         assert_eq!(after.details.prefix.as_deref(), Some("Dr."));
+    }
+
+    /// Saved from a form opened before another device's change arrived: that change stays.
+    #[test]
+    fn what_another_device_changed_meanwhile_stays() {
+        let opened = "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:1\r\nN:Rao;Asha;;;\r\nFN:Asha Rao\r\nTEL;TYPE=CELL:111\r\nTEL;TYPE=HOME:222\r\nEND:VCARD\r\n";
+        let now = "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:1\r\nN:Rao;Aasha;;;\r\nFN:Aasha Rao\r\nTEL;TYPE=CELL:111\r\nTEL;TYPE=HOME:222\r\nTEL;TYPE=WORK:333\r\nEND:VCARD\r\n";
+        let base = read(opened).unwrap().contact;
+        let mut mine = base.clone();
+        mine.last_name = Some("Menon".into());
+        mine.methods[1].value = "223".into();
+        let c = CardChange {
+            contact: &mine,
+            base: Some(&base),
+            details: None,
+            base_details: None,
+        };
+        let after = read(&change(now, &c, 0).unwrap()).unwrap().contact;
+        assert_eq!(after.first_name.as_deref(), Some("Aasha"));
+        assert_eq!(after.last_name.as_deref(), Some("Menon"));
+        let numbers: Vec<_> = after.methods.iter().map(|m| m.value.as_str()).collect();
+        assert_eq!(numbers, ["111", "223", "333"]);
     }
 
     #[test]

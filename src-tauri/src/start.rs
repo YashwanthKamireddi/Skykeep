@@ -88,7 +88,10 @@ pub(crate) fn read_session(
                 .unwrap_or_else(|_| std::process::exit(101));
             let client = match read {
                 Ok(client) => client,
-                Err(quince_auth::Error::Io(e)) => cannot_start(&dir, &folder_problem(&e)),
+                Err(quince_auth::Error::Io(e)) => {
+                    rollback::ended();
+                    cannot_start(&dir, &folder_problem(&e))
+                }
                 Err(e) => cannot_start(&dir, &e.to_string()),
             };
             *reading = client;
@@ -124,7 +127,14 @@ pub(crate) fn open_library(app: tauri::AppHandle, dir: PathBuf, opening: library
                 .unwrap_or_else(|_| std::process::exit(101));
             let opened = match opened {
                 Ok(opened) => opened,
-                Err(e) => cannot_start(&dir, &library_problem(&e)),
+                Err(e) => {
+                    // A full or read-only disk is this computer's: never held against an update
+                    // on trial, which was refused for good after a few such starts.
+                    if e.trouble().is_some() {
+                        rollback::ended();
+                    }
+                    cannot_start(&dir, &library_problem(&e))
+                }
             };
             if let Some(aside) = &opened.set_aside {
                 quiet!(

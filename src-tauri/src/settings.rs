@@ -224,6 +224,12 @@ pub async fn alerts_shown() -> Option<bool> {
     None
 }
 
+/// Whether a tray shows Skykeep's icon, so that closing its window leaves it running.
+#[tauri::command]
+pub fn tray_shown(app: tauri::AppHandle) -> bool {
+    crate::tray_reachable(&app)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

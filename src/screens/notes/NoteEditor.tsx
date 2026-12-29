@@ -328,6 +328,8 @@ function attachmentView(node: PMNode) {
   // With no id (the note's formatting not read yet) there is nothing to look up: no frame.
   if (!id) dom.classList.replace("is-pending", "is-anon");
 
+  // One change at a time, each made over the last as Apple took it.
+  let writes: Promise<unknown> = Promise.resolve();
   const draw = (cells: string[][]) => {
     if (id) tableCells.set(id, cells.map((row) => [...row]));
     const table = document.createElement("table");
@@ -356,13 +358,15 @@ function attachmentView(node: PMNode) {
           field.classList.add("is-saving");
           const copy = tableCells.get(id);
           if (copy?.[r]) copy[r][c] = now;
-          api.noteTableSetCell(id, r, c, now).then(
+          writes = writes.then(() => api.noteTableSetCell(id, r, c, now, [cells.length, row.length, before])).then(
             () => field.classList.remove("is-saving"),
             (e) => {
               // Refused: back as Apple has it, and why.
               saved = before;
               field.textContent = before;
               if (copy?.[r]) copy[r][c] = before;
+              // Changed on another device: read again, to be seen as it is now.
+              liveTables.get(dom)?.();
               field.classList.remove("is-saving");
               field.title = String(e);
               field.classList.add("is-refused");

@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.text.style.TextAlign
 import io.github.yashwanthkamireddi.skykeep.ui.theme.LocalAccent
 import androidx.compose.ui.semantics.semantics
@@ -55,6 +56,7 @@ import io.github.yashwanthkamireddi.skykeep.sync.ensureAccount
 import io.github.yashwanthkamireddi.skykeep.sync.permitted
 import io.github.yashwanthkamireddi.skykeep.sync.switchOn
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** The access the sync needs: the phone's Contacts and Calendar. */
@@ -265,7 +267,18 @@ fun Setup(makeAccount: suspend (Context) -> android.accounts.Account? = ::makePh
           stringResource(if (arrived) R.string.setup_from_now_on else R.string.setup_use_phone),
           style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
         )
-        PrimaryButton(stringResource(if (arrived) R.string.setup_open_skykeep else R.string.setup_continue_background), onDone)
+        // "Reminders due soon alert you here" holds once Android lets it: asked as setup ends, when
+        // there is one still to ring. Reminders asks otherwise, but not of someone who opens Notes.
+        val notify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { onDone() }
+        val scope = rememberCoroutineScope()
+        PrimaryButton(stringResource(if (arrived) R.string.setup_open_skykeep else R.string.setup_continue_background), {
+          scope.launch {
+            if (arrived && notifyNeeded(context) && reminderToRing(context)) {
+              askedForAlerts(context)
+              notify.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            } else onDone()
+          }
+        })
       }
     }
   }

@@ -230,6 +230,7 @@
       "calendar": "Kalender"
     },
     "noNotificationService": "Hinweise können nicht erscheinen: In dieser Arbeitsumgebung läuft kein Benachrichtigungsdienst.",
+    "noTray": "Hinweise enden, wenn Skykeep geschlossen wird: Diese Oberfläche hat keinen Infobereich.",
     "softwareUpdate": "Softwareupdate",
     "checkUpdatesAuto": "Automatisch nach Updates suchen",
     "checkForUpdates": "Nach Updates suchen",
@@ -327,7 +328,8 @@
     "passwordAssurance": "Dein Passwort verlässt diesen Computer nie.",
     "independence": "Skykeep ist unabhängig und nicht von Apple.",
     "privacySummary": "Wie Skykeep deine Privatsphäre schützt",
-    "accountOrPasswordIncorrect": "Apple Account oder Passwort ist falsch. Prüfe beides und versuch es noch einmal.",
+    "accountOrPasswordIncorrect": "Apple Account oder Passwort ist falsch. App-spezifische Passwörter funktionieren hier nicht.",
+    "forgotPassword": "Passwort vergessen?",
     "privacyDetail1Title": "Privat von Grund auf.",
     "privacyDetail1Text": "Dein Passwort verlässt diesen Computer nie. Skykeep beweist, dass du es kennst, ohne es zu senden, und bewahrt dein Passwort und deine Sitzung im Schlüsselbund deines Systems auf. Kein Skykeep-Account und keine Analysen: Dein iCloud wandert nur zwischen diesem Computer und Apple.",
     "privacyDetail2Title": "Das volle Passwort deines Apple Accounts.",
@@ -2572,6 +2574,11 @@
     "accountLocked": "Apple hat diesen Apple Account aus Sicherheitsgründen gesperrt. Entsperre ihn auf iforgot.apple.com und melde dich dann hier erneut an.",
     "badCode": "Dieser Code stimmt nicht. Sieh auf deinem iPhone nach und versuch es noch einmal.",
     "coolingDownOne": "Zu viele Versuche. Versuch es in {count} Sekunde noch einmal.",
-    "coolingDownMany": "Zu viele Versuche. Versuch es in {count} Sekunden noch einmal."
+    "coolingDownMany": "Zu viele Versuche. Versuch es in {count} Sekunden noch einmal.",
+    "signInDown": "Apples Anmeldedienst antwortet nicht. Versuche es später erneut. Bleibt es dabei, installiere die neueste Version von Skykeep (503, {stage}).",
+    "signInWait": "Apple bittet, mit der nächsten Anmeldung zu warten. Versuche es in 10 Minuten erneut: Frühere Versuche können dazu führen, dass Apple den Account sperrt.",
+    "keyring": "Dein Systemschlüsselbund wurde nicht geöffnet. Entsperre oder starte ihn und versuche es erneut.",
+    "accountStep": "Apple benötigt noch einen Schritt für deinen Apple Account. Melde dich auf account.apple.com an, schließe ihn ab und melde dich dann hier erneut an.",
+    "unexpected": "iCloud hat unerwartet geantwortet. Versuche es gleich noch einmal. Bleibt es dabei, nutze in den Einstellungen „Problem melden“."
   }
 }

@@ -1375,6 +1375,7 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
           return { ...c };
         }
         case "alerts_shown": return window.__alertsShown ?? true;
+        case "tray_shown": return window.__trayShown ?? true;
         // Report a Problem: the recording's switch, Review's files and Save, counted for the suite.
         case "diagnostics_record_start": window.__recording = true; return { on: true, by: "recording", secondsLeft: 1800 };
         case "diagnostics_record_stop": window.__recording = false; return { on: false, by: null, secondsLeft: null };

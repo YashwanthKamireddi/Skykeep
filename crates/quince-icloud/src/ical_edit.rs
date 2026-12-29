@@ -120,11 +120,6 @@ impl Part {
             _ => None,
         })
     }
-
-    fn drop_parts(&mut self, name: &str) {
-        self.nodes
-            .retain(|n| !matches!(n, Node::Part(p) if p.name == name));
-    }
 }
 
 pub(crate) fn read(text: &str) -> Option<Part> {
@@ -311,8 +306,23 @@ fn alarm(minutes: i64) -> Part {
     part
 }
 
+/// An alarm as the form shows one: its minutes before the start. `None` for one it can't show (at
+/// a date of its own, or counted from the end), which a change to the others leaves alone.
+fn shown_alert(a: &Part) -> Option<i64> {
+    let t = a.prop("TRIGGER")?;
+    let is = |param: &str, value: &str| {
+        t.param(param)
+            .is_some_and(|x| x.eq_ignore_ascii_case(value))
+    };
+    if is("VALUE", "DATE-TIME") || is("RELATED", "END") {
+        return None;
+    }
+    Some(-duration(&t.value)? / 60)
+}
+
 fn set_alerts(v: &mut Part, minutes: &[i64]) {
-    v.drop_parts("VALARM");
+    v.nodes
+        .retain(|n| !matches!(n, Node::Part(p) if p.name == "VALARM" && shown_alert(p).is_some()));
     v.nodes
         .extend(minutes.iter().map(|m| Node::Part(alarm(*m))));
 }
@@ -719,6 +729,17 @@ impl<'a> Doc<'a> {
     }
 
     fn change_series(&mut self, key: Option<i64>, c: &Change<'_>) -> Result<()> {
+        // The day it was changed from, where that day had been changed before: it has a block of
+        // its own, which the series' words and time below never reach.
+        if let Some(at) = key.and_then(|k| self.override_at(k)) {
+            apply_words(self.event_mut(at), c.base, c.event);
+            set_details(self.event_mut(at), c);
+            let now = self.now;
+            bump(self.event_mut(at), now)?;
+            if c.base.is_none_or(|b| when_differs(b, c.event)) {
+                self.set_when(at, c.event)?;
+            }
+        }
         let master = self.master()?;
         let never = matches!(c.repeat, Some(None));
         apply_words(self.event_mut(master), c.base, c.event);
@@ -1018,6 +1039,8 @@ pub fn new_event(uid: &str, c: &Change<'_>, now: i64, here: &TimeZone) -> Result
 }
 
 /// The event's file, changed as `c` asks.
+///
+/// See [`mark_moved`] for one that must not be made twice.
 pub fn change(ics: &str, c: &Change<'_>, now: i64, here: &TimeZone) -> Result<Written> {
     let mut doc = Doc::read(ics, here, now)?;
     let key = occurrence_key(&c.event.guid);
@@ -1217,6 +1240,38 @@ fn block_for<'d>(doc: &'d Doc<'_>, guid: &str) -> Option<&'d Part> {
     Some(doc.event(at))
 }
 
+/// The property a moved series carries, naming the change that moved it last.
+const MOVED_BY: &str = "X-SKYKEEP-CHANGE";
+
+/// Whether `change` moves a whole series by as much as one of its days moved: made again on a file
+/// that has it already, it would move twice.
+#[must_use]
+pub fn moves_series(c: &Change<'_>) -> bool {
+    occurrence_key(&c.event.guid).is_some()
+        && matches!(c.scope, Some(Scope::All | Scope::Future))
+        && c.base.is_some_and(|b| when_differs(b, c.event))
+}
+
+/// The file with the change that moved its series named in it, so that a try whose answer was
+/// lost on the way is known by the next one ([`moved_by`]).
+pub fn mark_moved(ics: &str, change: &str, here: &TimeZone) -> Result<String> {
+    let mut doc = Doc::read(ics, here, 0)?;
+    let master = doc.master()?;
+    doc.event_mut(master)
+        .set(MOVED_BY, format!("{MOVED_BY}:{change}"));
+    Ok(doc.text())
+}
+
+/// Whether the file's series was moved by `change` already.
+#[must_use]
+pub fn moved_by(ics: &str, change: &str, here: &TimeZone) -> bool {
+    Doc::read(ics, here, 0).is_ok_and(|doc| {
+        doc.master_at()
+            .and_then(|at| doc.event(at).prop(MOVED_BY))
+            .is_some_and(|p| p.value.trim() == change)
+    })
+}
+
 /// Its alerts: minutes before the start, `0` at the time, less than `0` after it.
 #[must_use]
 pub fn alerts_of(ics: &str, guid: &str, here: &TimeZone) -> Vec<i64> {
@@ -1226,20 +1281,7 @@ pub fn alerts_of(ics: &str, guid: &str, here: &TimeZone) -> Vec<i64> {
     let Some(v) = block_for(&doc, guid) else {
         return Vec::new();
     };
-    let mut minutes: Vec<i64> = v
-        .parts("VALARM")
-        .filter_map(|a| {
-            let t = a.prop("TRIGGER")?;
-            if t.param("VALUE")
-                .is_some_and(|x| x.eq_ignore_ascii_case("DATE-TIME"))
-                || t.param("RELATED")
-                    .is_some_and(|x| x.eq_ignore_ascii_case("END"))
-            {
-                return None;
-            }
-            Some(-duration(&t.value)? / 60)
-        })
-        .collect();
+    let mut minutes: Vec<i64> = v.parts("VALARM").filter_map(shown_alert).collect();
     minutes.sort_unstable();
     minutes.dedup();
     minutes

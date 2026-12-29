@@ -339,6 +339,9 @@ pub struct Library {
     months: std::sync::Mutex<Option<photos::MonthsKept>>,
 }
 
+/// Where a library says its account signed out ([`Library::signed_out`]).
+const SIGNED_OUT_KEY: &str = "account_signed_out";
+
 impl Library {
     /// Open (creating if needed) the library under `dir`, applying any pending migrations.
     pub fn open(dir: &Path) -> Result<Self> {
@@ -789,6 +792,28 @@ impl Library {
         )?;
         tx.commit()?;
         Ok(())
+    }
+
+    /// Whether its account has signed out, its copy kept here for when it signs in again: nothing
+    /// outside Skykeep's own windows (the desktop's search, the command line) shows it then. Kept
+    /// with the library, so it is known before the session is read.
+    #[must_use]
+    pub fn signed_out(&self) -> bool {
+        matches!(self.state(SIGNED_OUT_KEY), Ok(Some(v)) if v == "1")
+    }
+
+    /// Its account signed out, or in.
+    pub fn set_signed_out(&mut self, out: bool) -> Result<()> {
+        if self.signed_out() != out {
+            self.set_state(SIGNED_OUT_KEY, if out { "1" } else { "0" })?;
+        }
+        Ok(())
+    }
+
+    /// Whether it is only in memory: a stand-in while its file is moved, never the account's.
+    #[must_use]
+    pub fn is_stand_in(&self) -> bool {
+        self.conn.path().is_none_or(str::is_empty)
     }
 
     /// This computer's own choices, which go with the computer, never with an account: carried

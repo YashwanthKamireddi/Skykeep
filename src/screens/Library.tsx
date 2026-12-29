@@ -161,7 +161,9 @@ function FirstSyncHint() {
     if (!report) return;
     const synced = report.services.some((s) => s.lastSyncedAt);
     if (startedEmpty.current === null) startedEmpty.current = !synced;
-    if (!startedEmpty.current || !synced) return;
+    // Said once both apps it names have arrived, not with the first of six.
+    const named = report.services.filter((s) => s.service === "notes" || s.service === "reminders");
+    if (!startedEmpty.current || !synced || named.some((s) => !s.lastSyncedAt)) return;
     startedEmpty.current = false;
     try {
       if (window.localStorage.getItem(FIRST_HINT_KEY)) return;
@@ -532,6 +534,17 @@ export function Library({
   </div>
     ) : null;
 
+  // Advanced Data Protection with web access off: every read would fail, and each screen would
+  // say so its own way. One plain answer, with Apple's own switch.
+  const webAccessNotice = (
+    <div className="web-access-off" role="alert">
+      <h1>{t("library.webAccessOffTitle")}</h1>
+      <p>{t("library.webAccessOffDesc1")}</p>
+      <p>{rich(t("library.webAccessOffDesc2"))}</p>
+      {tryAgain}
+    </div>
+  );
+
   // The sidebar button: in an app's own window, over an app (not a notice in its place).
   const side = useSidePane(SOLO !== "settings" && !NOTE_WINDOW && !icloudNotice && webAccess !== false ? SOLO : null);
 
@@ -570,21 +583,11 @@ export function Library({
           {/* In Skykeep's own window the same notice sits above the page, and Settings stay
               usable beneath it (Sign Out, Try Again). */}
           {icloudNotice && selected === "settings" && icloudNotice}
+          {webAccess === false && selected === "settings" && webAccessNotice}
           {icloudNotice && selected !== "settings" ? (
             icloudNotice
           ) : webAccess === false && selected !== "settings" ? (
-            // Advanced Data Protection with web access off: every read would fail, and each
-            // screen would say so its own way. One plain answer, with Apple's own switch.
-            <div className="web-access-off" role="alert">
-              <h1>{t("library.webAccessOffTitle")}</h1>
-              <p>
-                {t("library.webAccessOffDesc1")}
-              </p>
-              <p>
-                {rich(t("library.webAccessOffDesc2"))}
-              </p>
-              {tryAgain}
-            </div>
+            webAccessNotice
           ) : (
             <>
               {selected === "settings" && (

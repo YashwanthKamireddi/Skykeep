@@ -73,12 +73,15 @@ pub struct Pending {
 /// Said of a file the app was stopped while writing: its bytes are not all there.
 pub const CUT_OFF: &str = "Skykeep stopped while this file was being written, so it was not sent. Save or copy it again to send it.";
 
+/// Said of a file this computer's disk would not take all of.
+pub const NOT_WHOLE: &str = "This file couldn't be written whole on this computer, so it was not sent. Check the free space, then save or copy it again.";
+
 impl Pending {
-    /// Cut off part way when the app stopped, and not opened to write since (`writing`,
-    /// `Writes::take_back`): only part of a file, never sent as it is.
+    /// Cut off part way, when the app stopped (`Writes::take_back`) or the disk refused the rest,
+    /// and not opened to write since (`writing`): only part of a file, never sent as it is.
     #[must_use]
     pub fn cut_off(&self) -> bool {
-        self.writing && self.failure.as_deref() == Some(CUT_OFF)
+        self.writing && matches!(self.failure.as_deref(), Some(CUT_OFF | NOT_WHOLE))
     }
 }
 
@@ -713,6 +716,25 @@ impl Writes {
         };
         self.flush_to(upto);
         Ok(())
+    }
+
+    /// Before the folder comes down: a moment for the closes still on their way to it. A
+    /// program's close returns before the folder hears of it, and a file saved just then read as
+    /// cut off part way at the next start.
+    pub fn let_closes_land(&self) {
+        let still = || {
+            self.items
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .values()
+                .any(|p| p.open > 0 && p.writing && !p.cut_off())
+        };
+        for _ in 0..25 {
+            if !still() {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
     }
 
     /// A waiting file's bytes on the disk: once its last writer closes it, before the journal

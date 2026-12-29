@@ -68,6 +68,8 @@ struct Inner {
     /// walked: apart, the walk names files no longer to be kept.
     let_go: AtomicU64,
     walked: AtomicU64,
+    /// Turns for the files sent at once.
+    sends: tokio::sync::Semaphore,
     /// When each folder was last asked of Apple, by id.
     looked: Mutex<std::collections::HashMap<String, std::time::Instant>>,
     /// The account's storage as last asked, `(used, total)`.
@@ -165,9 +167,12 @@ impl Listing {
     }
 }
 
-/// The largest file a program's close waits on the disk for: a longer one's bytes are written
-/// out behind the program, as its last handle goes.
-const FINISHED_AT_CLOSE: u64 = 32 * 1024 * 1024;
+/// The handle of a file opened only to read, with nothing of it being written here.
+const READING: u64 = 0;
+
+/// The most files sent at once: a folder of thousands copied in is sent a few at a time, each
+/// with its copy to send from, never all of them together.
+const SENDS_AT_ONCE: usize = 4;
 
 /// The most folders whose listings are kept at once.
 const KEPT_LISTINGS: usize = 256;
@@ -276,6 +281,29 @@ impl Keeper {
     }
 }
 
+/// A waiting file kept from being sent while its name is given to another.
+struct HeldBack(Arc<Inner>, u64);
+
+impl HeldBack {
+    fn of(me: &Arc<Inner>, ino: u64) -> Self {
+        me.with_pending(ino, |p| p.open += 1);
+        Self(Arc::clone(me), ino)
+    }
+}
+
+impl Drop for HeldBack {
+    fn drop(&mut self) {
+        // Still there: the rename failed, and it goes as it would have.
+        let goes = self.0.with_pending(self.1, |p| {
+            p.open = p.open.saturating_sub(1);
+            p.open == 0 && p.dirty && !p.settled
+        });
+        if goes == Some(true) {
+            Inner::schedule(&self.0, self.1, writes::SETTLE);
+        }
+    }
+}
+
 impl crate::keeping::Holds for Inner {
     type File = DriveItem;
 
@@ -373,6 +401,7 @@ impl DriveFs {
             keeping: Arc::default(),
             let_go: AtomicU64::new(0),
             walked: AtomicU64::new(0),
+            sends: tokio::sync::Semaphore::new(SENDS_AT_ONCE),
             read_only: false,
             add_only: false,
             ops: None,
@@ -1334,6 +1363,19 @@ impl Inner {
         Ok(())
     }
 
+    /// What waits of a file let go of, its bytes with it: another has taken its name. Only once
+    /// that is done; let go of before, a rename Apple could not be reached for left the file with
+    /// its unsent changes gone.
+    fn let_go_of(&self, ino: u64) {
+        if let Some(w) = &self.writes {
+            w.items
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .remove(&ino);
+            w.drop_staging(ino);
+        }
+    }
+
     /// Sent to Apple once left alone a moment (writes::SETTLE), and tried again until Apple
     /// takes it. Only the bytes that were sent are counted as sent.
     fn schedule(me: &Arc<Self>, ino: u64, after: Duration) {
@@ -1409,6 +1451,14 @@ impl Inner {
                 // finished and replaces it as this computer's own.
                 let lane = writes.lane(&key);
                 let _turn = lane.lock().await;
+                let going = me.sends.acquire().await.ok();
+                // Opened to write again while it waited its turn: sent once that is closed.
+                if me
+                    .with_pending(ino, |p| p.open > 0 || p.writing)
+                    .unwrap_or(false)
+                {
+                    continue;
+                }
                 // Read again behind the lane: the send of a new file this one took the place of
                 // may have landed meanwhile and handed it the file it made (`taken_over`).
                 let Some(p) = me.pending(ino) else { return };
@@ -1484,8 +1534,14 @@ impl Inner {
                     let _ = std::fs::remove_dir_all(&out_dir);
                     Err(copy_failed(copied.err()).into())
                 };
+                drop(going);
                 me.with_pending(ino, |p| {
                     p.sending = false;
+                    // Written again meanwhile, and the disk refused the rest: still only part of
+                    // a file, whatever came of the send of the one before.
+                    if p.cut_off() {
+                        return;
+                    }
                     p.failure = result
                         .as_ref()
                         .err()
@@ -1979,19 +2035,15 @@ impl Inner {
         {
             return Err(Errno::EROFS);
         }
+        // What waits of the file whose name is taken is not sent while that is being done: held
+        // as a file open in a program is, and let go of, or sent after all, once it is settled.
+        let _held = target.as_ref().map(|(t, _)| HeldBack::of(me, *t));
         match (pending, target) {
             // A file written here taking another's name — an editor's save: what it replaces
             // (Apple's file, or another being written) goes, and Apple's into Recently Deleted
             // only once the new bytes are there (writes::send).
             (Some(p), Some((tino, titem))) => {
                 let theirs = me.pending(tino);
-                if let Some(w) = &me.writes {
-                    w.items
-                        .lock()
-                        .unwrap_or_else(std::sync::PoisonError::into_inner)
-                        .remove(&tino);
-                    w.drop_staging(tino);
-                }
                 let replaced = match theirs {
                     // Apple's file, at the version the program had (`served_or`).
                     None => Some(me.served_or(&titem)),
@@ -2014,6 +2066,7 @@ impl Inner {
                     me.change(me.remote.delete(old), &[&from])?;
                 }
                 me.restage(ino, &p.name, newname)?;
+                me.let_go_of(tino);
                 me.with_pending(ino, |now| {
                     now.folder = to.drivewsid.clone();
                     now.name = newname.to_string();
@@ -2026,13 +2079,6 @@ impl Inner {
             (None, Some((tino, titem))) => {
                 match me.pending(tino) {
                     Some(t) => {
-                        if let Some(w) = &me.writes {
-                            w.items
-                                .lock()
-                                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                                .remove(&tino);
-                            w.drop_staging(tino);
-                        }
                         if let Some(old) = t.replaces {
                             me.written.forget(&old.drivewsid);
                             me.change(me.remote.delete(&old), &[&to])?;
@@ -2048,6 +2094,7 @@ impl Inner {
                 } else {
                     me.move_and_rename(&item, &from, &to, name, newname)?;
                 }
+                me.let_go_of(tino);
             }
             // A file written here, to a free name: Apple's copy (if any) is moved and renamed
             // there, and what is waiting follows it.
@@ -2448,9 +2495,9 @@ impl Filesystem for DriveFs {
                     let _ = inner
                         .rt
                         .block_on(async move { c.sized(r.as_ref(), &i).await });
-                    return reply.opened(FileHandle(0), FopenFlags::FOPEN_DIRECT_IO);
+                    return reply.opened(FileHandle(READING), FopenFlags::FOPEN_DIRECT_IO);
                 }
-                return reply.opened(FileHandle(0), FopenFlags::empty());
+                return reply.opened(FileHandle(READING), FopenFlags::empty());
             }
             if let Err(e) = inner.open_pending(ino.0, &item, writing, truncate) {
                 return reply.error(e);
@@ -2688,20 +2735,23 @@ impl Filesystem for DriveFs {
                 .open(w.staging(ino.0, &p.name))
                 .and_then(|f| f.write_all_at(data, offset));
             if let Err(e) = written {
+                // Only part of it is here now (a full disk): not sent as if it were whole.
+                inner.with_pending(ino.0, |p| {
+                    p.dirty = true;
+                    p.generation += 1;
+                    p.writing = true;
+                    p.settled = true;
+                    p.failure = Some(writes::NOT_WHOLE.to_string());
+                    p.failure_kind = None;
+                });
+                w.save();
                 return reply.error(disk(e));
             }
-            let again = inner.with_pending(ino.0, |p| {
+            inner.with_pending(ino.0, |p| {
                 p.dirty = true;
                 p.generation += 1;
                 p.modified = SystemTime::now();
-                // Taken as finished when a copy of the handle was closed (`flush`): it is not.
-                let again = p.open > 0 && !p.writing;
-                p.writing |= again;
-                again
             });
-            if again == Some(true) {
-                w.save();
-            }
             reply.written(u32::try_from(data.len()).unwrap_or(u32::MAX));
         })
     }
@@ -2709,30 +2759,12 @@ impl Filesystem for DriveFs {
     fn flush(
         &self,
         _req: &Request,
-        ino: INodeNo,
+        _ino: INodeNo,
         _fh: FileHandle,
         _lock: LockOwner,
         reply: ReplyEmpty,
     ) {
         guarded(|| {
-            // The program's close waits for this and not for `release`, which comes a moment
-            // later: stopped in between, a whole file read as cut off part way and was never
-            // sent. So a small one, open nowhere else, is written down as finished here.
-            let inner = &self.0;
-            if let Some(w) = &inner.writes {
-                let small = |p: &Pending| {
-                    std::fs::metadata(w.staging(ino.0, &p.name))
-                        .is_ok_and(|m| m.len() <= FINISHED_AT_CLOSE)
-                };
-                let whole = |p: &Pending| p.open == 1 && p.dirty && p.writing && !p.cut_off();
-                if inner.pending(ino.0).is_some_and(|p| whole(&p) && small(&p)) {
-                    // Its bytes on the disk before the journal names them as ready to go.
-                    w.flush_bytes(ino.0);
-                    if inner.with_pending(ino.0, |p| p.writing = false).is_some() {
-                        w.save();
-                    }
-                }
-            }
             reply.ok();
         })
     }
@@ -2758,13 +2790,19 @@ impl Filesystem for DriveFs {
         &self,
         _req: &Request,
         ino: INodeNo,
-        _fh: FileHandle,
+        fh: FileHandle,
         _flags: OpenFlags,
         _lock: Option<LockOwner>,
         _flush: bool,
         reply: ReplyEmpty,
     ) {
         guarded(|| {
+            // Opened only to read, with nothing being written then: never counted (`open`). Its
+            // close counted against a program that has begun writing since, the half written so
+            // far was sent as the whole file, and what was to follow had nowhere to go.
+            if fh.0 == READING {
+                return reply.ok();
+            }
             let inner = &self.0;
             // Some(true): last close of a changed file, to send. Some(false): last close of a file
             // opened for writing and never written — its copy is let go of, or every read went on
@@ -2777,19 +2815,19 @@ impl Filesystem for DriveFs {
                     return None;
                 }
                 // The last program let go: all it wrote is there (`Pending::writing`).
-                let noted = !std::mem::take(&mut p.writing);
-                Some((p.dirty || p.sending || p.sender, noted))
+                p.writing = false;
+                Some(p.dirty || p.sending || p.sender)
             });
             match last {
-                Some(Some((true, noted))) => {
-                    if let Some(w) = inner.writes.as_ref().filter(|_| !noted) {
+                Some(Some(true)) => {
+                    if let Some(w) = &inner.writes {
                         // Its bytes on the disk before the journal names them as ready to go.
                         w.flush_bytes(ino.0);
                         w.save();
                     }
                     Inner::schedule(inner, ino.0, writes::SETTLE);
                 }
-                Some(Some((false, _))) => {
+                Some(Some(false)) => {
                     if let Some(w) = &inner.writes {
                         w.items
                             .lock()

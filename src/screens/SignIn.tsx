@@ -1,3 +1,4 @@
+import { follow } from "../lib/follow";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { PasswordField } from "../components/PasswordField";
 import { Mark } from "../components/Mark";
@@ -54,6 +55,7 @@ export function SignIn({
   /** The try failed in a way the person can't put right here: it can be reported from here, as
    *  Settings can't be reached without signing in. */
   const [odd, setOdd] = useState(false);
+  const [refused, setRefused] = useState(false);
   const [reporting, setReporting] = useState(false);
   const passwordRef = useRef<HTMLInputElement>(null);
   // Signing in again: the account is known and so is the choice made last time, so the
@@ -104,7 +106,8 @@ export function SignIn({
       // found out they were held.
       const seconds = isProblem(err) ? Number(err.params?.seconds) : NaN;
       if (Number.isFinite(seconds)) setWait(seconds);
-      setOdd(!isProblem(err) || err.kind === "unknown");
+      setOdd(!isProblem(err) || err.kind === "unknown" || err.kind === "sign-in-down");
+      setRefused(isProblem(err) && err.kind === "bad-credentials");
       if (isProblem(err) && err.kind === "cooling-down") setError(null);
       else {
         // Said by its kind in the reader's language (messageOf): a wrong password as "Apple
@@ -185,6 +188,7 @@ export function SignIn({
         {error ? (
           <>
             <StatusLine tone="error" id="signin-error">{error}</StatusLine>
+            {refused && <button type="button" className="link" onClick={() => follow("https://iforgot.apple.com")}>{t("signin.forgotPassword")}</button>}
             {odd && <button type="button" className="link" onClick={() => setReporting(true)}>{t("report.row")}…</button>}
           </>
         ) : (

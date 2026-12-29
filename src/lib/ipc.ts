@@ -477,8 +477,9 @@ export const api = {
   /** Each note's first picture this computer already holds, by note: the attachment whose
    *  small picture the list shows beside it (`noteMediaSrc(id, "thumb")`). Nothing fetched. */
   notePictures: () => invoke<Record<string, string>>("note_pictures"),
-  noteTableSetCell: (id: string, row: number, column: number, text: string) =>
-    invoke<string[][]>("note_table_set_cell", { id, row, column, text }),
+  /** `seen`: the table's rows and columns, and the cell's text, as shown when it was changed. */
+  noteTableSetCell: (id: string, row: number, column: number, text: string, seen: [number, number, string]) =>
+    invoke<string[][]>("note_table_set_cell", { id, row, column, text, seen }),
   noteRuns: (guid: string) => invoke<import("../screens/notes/Formatted").Run[]>("note_runs", { guid }),
   noteFolderCreate: (title: string, parent: string | null) =>
     invoke<string>("note_folder_create", { title, parent }),
@@ -1295,6 +1296,10 @@ export function messageOf(e: unknown): string {
   // one with no kind is its sentence, looked up below as any other.
   const said = isProblem(e) ? problemText(e) : typeof e === "string" ? e : e instanceof Error ? e.message : null;
   if (said === null) return t("common.somethingWentWrong");
+  // Apple's own answer, kept whole in the log: no use to a person, and in English.
+  // What Skykeep itself says there ("this note is longer than…") is for them, and is said.
+  const apples = "iCloud sent back something unexpected: ";
+  if (said.startsWith(apples)) return /[{<]|JSON|\b[45]\d\d\b/.test(said) ? t("problem.unexpected") : said.slice(apples.length);
   const key = SAID[said];
   return key ? t(key) : said;
 }
@@ -1393,6 +1398,8 @@ export const settingsApi = {
   localStorageClear: () => invoke<LocalStorage>("local_storage_clear"),
   /** False when this desktop has no notification service; null where unknown or always shown. */
   alertsShown: () => invoke<boolean | null>("alerts_shown"),
+  /** False where this desktop shows no tray (stock GNOME): closing the last window quits there. */
+  trayShown: () => invoke<boolean>("tray_shown"),
 };
 
 /** Photos' originals and previews kept on this computer, held to a cap (src-tauri/src/photo_cache.rs). */

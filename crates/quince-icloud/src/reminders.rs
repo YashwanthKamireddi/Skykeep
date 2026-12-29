@@ -757,6 +757,15 @@ pub struct RemindersFetch {
 /// leaves the reminders in the list without headings rather than losing them.
 #[must_use]
 pub fn memberships_from(bytes: &[u8]) -> Vec<(String, String)> {
+    placements_from(bytes)
+        .into_iter()
+        .filter_map(|(member, group)| Some((member, group?)))
+        .collect()
+}
+
+/// Every reminder the file names, with its section, or none for one taken out of every section.
+#[must_use]
+pub fn placements_from(bytes: &[u8]) -> Vec<(String, Option<String>)> {
     let Ok(file) = serde_json::from_slice::<Value>(bytes) else {
         return Vec::new();
     };
@@ -767,8 +776,11 @@ pub fn memberships_from(bytes: &[u8]) -> Vec<(String, String)> {
                 .iter()
                 .filter_map(|m| {
                     let member = m.get("memberID")?.as_str()?;
-                    let group = m.get("groupID")?.as_str()?;
-                    Some((format!("Reminder/{member}"), format!("ListSection/{group}")))
+                    let group = m.get("groupID").and_then(Value::as_str);
+                    Some((
+                        format!("Reminder/{member}"),
+                        group.map(|g| format!("ListSection/{g}")),
+                    ))
                 })
                 .collect()
         })
@@ -799,7 +811,9 @@ pub fn section_order_from(bytes: &[u8]) -> Vec<String> {
 async fn fetch_section_orders(
     http: &reqwest::Client,
     records: &[Value],
+    missed: &std::sync::atomic::AtomicBool,
 ) -> std::collections::HashMap<String, Vec<String>> {
+    use crate::download::{beside, Beside};
     use futures_util::StreamExt;
     let lists: Vec<(String, Option<String>)> = records
         .iter()
@@ -817,12 +831,14 @@ async fn fetch_section_orders(
             let Some(url) = url else {
                 return Some((name, Vec::new()));
             };
-            let response = http.get(url.replace("${f}", "order")).send().await.ok()?;
-            if !response.status().is_success() {
-                return None;
+            match beside(http, &url.replace("${f}", "order")).await {
+                Beside::Here(bytes) => Some((name, section_order_from(&bytes))),
+                Beside::Gone => None,
+                Beside::Missed => {
+                    missed.store(true, std::sync::atomic::Ordering::Relaxed);
+                    None
+                }
             }
-            let bytes = response.bytes().await.ok()?;
-            Some((name, section_order_from(&bytes)))
         })
         .buffer_unordered(8)
         .filter_map(|found| async move { found })
@@ -840,7 +856,9 @@ async fn fetch_section_orders(
 async fn fetch_memberships(
     http: &reqwest::Client,
     records: &[Value],
+    missed: &std::sync::atomic::AtomicBool,
 ) -> std::collections::HashMap<String, Vec<(String, String)>> {
+    use crate::download::{beside, Beside};
     use futures_util::StreamExt;
     let wanted: Vec<(String, String)> = records
         .iter()
@@ -856,16 +874,14 @@ async fn fetch_memberships(
     futures_util::stream::iter(wanted)
         .map(|(name, url)| async move {
             // The URL is a template; Apple fills the file name in with whatever it is given.
-            let response = http
-                .get(url.replace("${f}", "memberships"))
-                .send()
-                .await
-                .ok()?;
-            if !response.status().is_success() {
-                return None;
+            match beside(http, &url.replace("${f}", "memberships")).await {
+                Beside::Here(bytes) => Some((name, memberships_from(&bytes))),
+                Beside::Gone => None,
+                Beside::Missed => {
+                    missed.store(true, std::sync::atomic::Ordering::Relaxed);
+                    None
+                }
             }
-            let bytes = response.bytes().await.ok()?;
-            Some((name, memberships_from(&bytes)))
         })
         .buffer_unordered(8)
         .filter_map(|found| async move { found })
@@ -883,15 +899,23 @@ pub async fn fetch_cloudkit(
     let client = ZoneClient::new(http, ckdatabasews_root, CONTAINER, params);
     let walk = client.all_records(ZONE, since).await?;
     let whole = walk.whole();
+    static MISSED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let missed = std::sync::atomic::AtomicBool::new(false);
     let (memberships, section_orders) = tokio::join!(
-        fetch_memberships(http, &walk.records),
-        fetch_section_orders(http, &walk.records)
+        fetch_memberships(http, &walk.records, &missed),
+        fetch_section_orders(http, &walk.records, &missed)
     );
     Ok(RemindersFetch {
         memberships,
         section_orders,
         records: walk.records,
-        token: walk.token,
+        // With a list's file missed, the next pass starts where this one did and asks again.
+        token: match since {
+            Some(since) if crate::download::come_back(missed.into_inner(), &MISSED) => {
+                Some(since.to_string())
+            }
+            _ => walk.token,
+        },
         // A walk that stopped at its page cap saw only part of the zone, so it cannot be
         // treated as the whole truth however it was asked for.
         // A cursor Apple refused (expired) started the walk over from the beginning: that
@@ -5846,7 +5870,8 @@ mod membership_tests {
         records.push(list("missing", false));
         let http = reqwest::Client::new();
         let started = std::time::Instant::now();
-        let found = fetch_memberships(&http, &records).await;
+        let missed = std::sync::atomic::AtomicBool::new(false);
+        let found = fetch_memberships(&http, &records, &missed).await;
         let took = started.elapsed();
         assert_eq!(found.len(), 12);
         assert!(

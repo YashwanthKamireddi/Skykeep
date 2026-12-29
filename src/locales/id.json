@@ -230,6 +230,7 @@
       "calendar": "Kalender"
     },
     "noNotificationService": "Notifikasi tidak dapat ditampilkan karena lingkungan desktop ini tidak menjalankan layanan notifikasi.",
+    "noTray": "Pemberitahuan berhenti saat Skykeep ditutup: desktop ini tidak memiliki baki.",
     "softwareUpdate": "Pembaruan Aplikasi",
     "checkUpdatesAuto": "Periksa Pembaruan Secara Otomatis",
     "checkForUpdates": "Periksa Pembaruan",
@@ -327,7 +328,8 @@
     "passwordAssurance": "Kata sandi Anda tidak pernah keluar dari komputer ini.",
     "independence": "Skykeep bersifat independen, bukan buatan Apple.",
     "privacySummary": "Cara Skykeep melindungi privasi Anda",
-    "accountOrPasswordIncorrect": "Akun Apple atau kata sandi salah. Periksa keduanya, lalu coba lagi.",
+    "accountOrPasswordIncorrect": "Akun Apple atau kata sandi salah. Kata sandi khusus app tidak berfungsi di sini.",
+    "forgotPassword": "Lupa kata sandi?",
     "privacyDetail1Title": "Dirancang untuk menjaga privasi.",
     "privacyDetail1Text": "Kata sandi Anda tidak pernah keluar dari komputer ini. Skykeep membuktikan bahwa Anda mengetahui kata sandi tersebut tanpa mengirimkannya, lalu menyimpan kata sandi dan sesi Anda di keyring sistem. Skykeep tidak memerlukan akun atau analitik: data iCloud Anda hanya berpindah antara komputer ini dan Apple.",
     "privacyDetail2Title": "Kata sandi lengkap Akun Apple Anda.",
@@ -2572,6 +2574,11 @@
     "accountLocked": "Apple mengunci Akun Apple ini demi keamanan. Buka kuncinya di iforgot.apple.com, lalu masuk lagi di sini.",
     "badCode": "Kode itu tidak cocok. Periksa iPhone Anda, lalu coba lagi.",
     "coolingDownOne": "Terlalu banyak percobaan. Coba lagi dalam {count} detik.",
-    "coolingDownMany": "Terlalu banyak percobaan. Coba lagi dalam {count} detik."
+    "coolingDownMany": "Terlalu banyak percobaan. Coba lagi dalam {count} detik.",
+    "signInDown": "Layanan masuk Apple tidak menjawab. Coba lagi nanti. Jika terus terjadi, pasang Skykeep terbaru (503, {stage}).",
+    "signInWait": "Apple meminta menunggu sebelum masuk lagi. Coba lagi dalam 10 menit: mencoba lebih cepat dapat membuat Apple mengunci akun.",
+    "keyring": "Keyring sistem Anda tidak terbuka. Buka kunci atau jalankan, lalu coba lagi.",
+    "accountStep": "Apple memerlukan satu langkah lagi di Akun Apple Anda. Masuk di account.apple.com, selesaikan yang diminta, lalu masuk lagi di sini.",
+    "unexpected": "iCloud menjawab dengan cara yang tidak terduga. Coba lagi sebentar lagi. Jika terus terjadi, gunakan Laporkan Masalah di Pengaturan."
   }
 }

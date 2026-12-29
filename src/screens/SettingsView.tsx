@@ -660,6 +660,7 @@ export function SettingsView({
   const [freed, setFreed] = useState<number | null>(null);
   const [alerts, setAlerts] = useState<{ reminderAlerts: boolean; eventAlerts: boolean } | null>(null);
   const [alertsShown, setAlertsShown] = useState<boolean | null>(null);
+  const [trayShown, setTrayShown] = useState(true);
   const [theme, chooseTheme] = useState<Theme>(storedTheme);
   const [version, setVersion] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -724,6 +725,7 @@ export function SettingsView({
     api.storageInfo().then(setStorage, () => setStorageUnread(true));
     api.settingsGet().then(setAlerts, (e) => setError(messageOf(e)));
     settingsApi.alertsShown().then(setAlertsShown, () => {});
+    settingsApi.trayShown().then(setTrayShown, () => {});
     settingsApi.localStorage().then(setLocal, () => {});
     getVersion().then(setVersion, () => {});
     // A folder's state that couldn't be read is said on its row, never a switch left grey for
@@ -1129,6 +1131,12 @@ export function SettingsView({
               {alertsShown === false && (
                 <div className="settings-row">
                   <span className="settings-label settings-hint is-trouble">{t("settings.noNotificationService")}</span>
+                </div>
+              )}
+              {/* With no tray to go behind, closing the last window quits Skykeep. */}
+              {!trayShown && alertsShown !== false && (
+                <div className="settings-row">
+                  <span className="settings-label settings-hint is-trouble">{t("settings.noTray")}</span>
                 </div>
               )}
             </div>

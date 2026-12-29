@@ -509,13 +509,21 @@ pub fn with_cell_by(
     if old == new {
         return Some(document.to_vec());
     }
-    let prefix = old.iter().zip(&new).take_while(|(a, b)| a == b).count();
-    let suffix = old[prefix..]
+    let mut prefix = old.iter().zip(&new).take_while(|(a, b)| a == b).count();
+    // Never part way through a character: two emoji share their first half, and the edit cut
+    // between the halves would leave one to each writer.
+    if prefix > 0 && (0xD800..0xDC00).contains(&old[prefix - 1]) {
+        prefix -= 1;
+    }
+    let mut suffix = old[prefix..]
         .iter()
         .rev()
         .zip(new[prefix..].iter().rev())
         .take_while(|(a, b)| a == b)
         .count();
+    if suffix > 0 && (0xDC00..0xE000).contains(&old[old.len() - suffix]) {
+        suffix -= 1;
+    }
     let from = prefix as u64;
     let removed = (old.len() - prefix - suffix) as u64;
     let inserted = (new.len() - prefix - suffix) as u64;
