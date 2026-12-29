@@ -1009,10 +1009,16 @@
     },
     {
         "type": "file",
-        "url": "https://registry.npmjs.org/prosemirror-view/-/prosemirror-view-1.46.0.tgz",
-        "sha512": "ae89a5d7dddd4f05e2d491f12e30964b1aab035584aae842137733a576ce6300ce97418a15744139952af3cb41fc5c5a5687433ee90c179055eb6ca38e7562b0",
-        "dest-filename": "a5d7dddd4f05e2d491f12e30964b1aab035584aae842137733a576ce6300ce97418a15744139952af3cb41fc5c5a5687433ee90c179055eb6ca38e7562b0",
-        "dest": "flatpak-node/npm-cache/_cacache/content-v2/sha512/ae/89"
+        "url": "https://registry.npmjs.org/prosemirror-view/-/prosemirror-view-1.42.6.tgz",
+        "sha512": "de0db97fa84a5766c1c68de9b87dc47185a69953521f489698db0c553eecba00d2a40d36e6382938b6ab7035abdfd49dccf8d831a898b5174db5789a94f4a311",
+        "dest-filename": "b97fa84a5766c1c68de9b87dc47185a69953521f489698db0c553eecba00d2a40d36e6382938b6ab7035abdfd49dccf8d831a898b5174db5789a94f4a311",
+        "dest": "flatpak-node/npm-cache/_cacache/content-v2/sha512/de/0d"
+    },
+    {
+        "type": "inline",
+        "contents": "221fd2838f2a743956193d6105df1624f3fa8a72\t{\"key\": \"make-fetch-happen:request-cache:https://registry.npmjs.org/prosemirror-view/-/prosemirror-view-1.42.6.tgz\", \"integrity\": \"sha512-3g25f6hKV2bBxo3puH3EcYWmmVNSH0iWmNsMVT7sugDSpA025jgpOLarcDWr39SdzPjYMaiYtRdNtXialPSjEQ==\", \"time\": 0, \"size\": 228272, \"metadata\": {\"url\": \"https://registry.npmjs.org/prosemirror-view/-/prosemirror-view-1.42.6.tgz\", \"reqHeaders\": {}, \"resHeaders\": {}}}",
+        "dest-filename": "843e1afab3c12e594fea3dbb06aea86f1e5a5b7712c64b42b56eafbf4bc4",
+        "dest": "flatpak-node/npm-cache/_cacache/index-v5/ff/1a"
     },
     {
         "type": "file",
@@ -1932,12 +1938,6 @@
         "contents": "e5630d597220902d793da58c3abb33594e8bba03\t{\"key\": \"make-fetch-happen:request-cache:https://registry.npmjs.org/@rolldown/binding-android-arm-eabi/-/binding-android-arm-eabi-1.6.0.tgz\", \"integrity\": \"sha512-YMjMgmqf/nk+tzo2uKPmggduG4Ep9PU55Q9neFpo1b22ptLEl0+Ojww4pPh9uFaI7En7ylfX/RUh9WU6RBGq6w==\", \"time\": 0, \"size\": 9340180, \"metadata\": {\"url\": \"https://registry.npmjs.org/@rolldown/binding-android-arm-eabi/-/binding-android-arm-eabi-1.6.0.tgz\", \"reqHeaders\": {}, \"resHeaders\": {}}}",
         "dest-filename": "f8cbd07a746c1908a51e2ecc131a6fa241b21aa79e8f73d1f8fa457d9b3d",
         "dest": "flatpak-node/npm-cache/_cacache/index-v5/67/1a"
-    },
-    {
-        "type": "inline",
-        "contents": "e5869b63d7d75bc4e02ddcbf4c7a00c9d4f12452\t{\"key\": \"make-fetch-happen:request-cache:https://registry.npmjs.org/prosemirror-view/-/prosemirror-view-1.46.0.tgz\", \"integrity\": \"sha512-roml193dTwXi1JHxLjCWSxqrA1WEquhCE3czpXbOYwDOl0GKFXRBOZUq88tB/FxaVodDPukMF5BV62yjjnVisA==\", \"time\": 0, \"size\": 238971, \"metadata\": {\"url\": \"https://registry.npmjs.org/prosemirror-view/-/prosemirror-view-1.46.0.tgz\", \"reqHeaders\": {}, \"resHeaders\": {}}}",
-        "dest-filename": "0e1110e3d2b72dd4f4032c380f5a5351b64ad67aceeb1bbbb0303e8ea38c",
-        "dest": "flatpak-node/npm-cache/_cacache/index-v5/9e/fc"
     },
     {
         "type": "inline",
