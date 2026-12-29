@@ -401,7 +401,9 @@ function ListPage({
           <ActivityList client={null} service={null} limit={5} onShowAll={onShowAll} />
         </section>
       )}
-      {(live.length > 0 || tried.length > 0) && <p className="connect-foot">{t("connections.footer")}</p>}
+      {(live.some((c) => c.kind !== "dav") || tried.some((c) => c.kind !== "dav")) && (
+        <p className="connect-foot">{t("connections.footer")}</p>
+      )}
     </>
   );
 }
@@ -571,7 +573,7 @@ function DetailPage({
             );
           })}
         </div>
-        <p className="connect-note">{t(isDav ? "connections.dav.remindersOnly" : "connections.lockedNotes")}</p>
+        {!isDav && <p className="connect-note">{t("connections.lockedNotes")}</p>}
       </section>
       {isDav && <DavServerSection />}
       {!isDav && (
@@ -604,6 +606,7 @@ function DetailPage({
           {t("connections.limitsHeading")}
         </h4>
         <div className="settings-group">
+          {!isDav && (
           <div className="settings-row">
             <span className="settings-label">{t("connections.pauseAfter")}</span>
             <Picker
@@ -616,6 +619,7 @@ function DetailPage({
               onChange={(v) => Number(v) !== c.changeLimit && setOption({ changeLimit: Number(v) })}
             />
           </div>
+          )}
           <SwitchRow label={t("connections.pauseUnused")} on={c.pauseUnused} set={(on) => setOption({ pauseUnused: on })} />
         </div>
       </section>
@@ -759,7 +763,6 @@ function DavServerSection() {
           {error}
         </p>
       )}
-      <p className="connect-note">{t("connections.dav.loopbackNote")}</p>
     </section>
   );
 }

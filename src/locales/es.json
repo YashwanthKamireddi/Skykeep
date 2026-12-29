@@ -2196,7 +2196,7 @@
     "empty": "No hay apps conectadas",
     "add": "Añadir app…",
     "addDav": "Añadir app CalDAV…",
-    "footer": "Skykeep se abre en segundo plano cuando una app conectada lo necesita.",
+    "footer": "Skykeep se abre en segundo plano cuando una app de IA conectada lo necesita.",
     "waitingHeading": "Esperan tu respuesta",
     "review": "Revisar",
     "appsHeading": "Apps",
@@ -2492,7 +2492,6 @@
       "addTitle": "Conectar una app CalDAV",
       "thunderbird": "Thunderbird",
       "other": "Otra app CalDAV",
-      "remindersOnly": "Las conexiones CalDAV solo exponen Recordatorios (no Notas, Calendario ni Contactos). Las cuentas CalDAV externas añadidas a Skykeep quedan excluidas.",
       "serverHeading": "Servidor CalDAV local",
       "url": "URL del servidor",
       "username": "Usuario",
@@ -2502,15 +2501,13 @@
       "status": "Estado",
       "running": "En ejecución en este ordenador",
       "stopped": "Detenido",
-      "loopbackNote": "Solo escucha en 127.0.0.1 y rechaza solicitudes de otro origen. Cada app conectada tiene su propia contraseña.",
       "invalidPort": "Elige un puerto entre 1024 y 65535.",
       "tb1": "En Thunderbird, abre Calendario, haz clic en «Nuevo calendario…» y elige «En la red».",
       "tb2": "Introduce el usuario y la URL del servidor de arriba, elige autenticación básica y pega la contraseña cuando se te pida.",
       "tb3": "Selecciona las listas de recordatorios que quieras mostrar en Thunderbird.",
       "other1": "Abre los ajustes de cuenta CalDAV de tu app.",
       "other2": "Introduce la URL del servidor, el usuario y la contraseña de un solo uso de arriba.",
-      "other3": "Actualiza la cuenta para cargar tus listas de recordatorios.",
-      "waitingHint": "Después actualiza o sincroniza en {app} para conectar."
+      "other3": "Actualiza la cuenta para cargar tus listas de recordatorios."
     },
     "said": {
       "undoneBeforeSent": "Deshecho antes de enviarse: iCloud nunca lo tuvo.",

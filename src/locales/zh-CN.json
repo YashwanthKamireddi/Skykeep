@@ -2196,7 +2196,7 @@
     "empty": "没有已连接的应用",
     "add": "添加应用…",
     "addDav": "添加 CalDAV 应用…",
-    "footer": "已连接的应用需要时，Skykeep 会在后台打开。",
+    "footer": "已连接的 AI 应用需要时，Skykeep 会在后台打开。",
     "waitingHeading": "等待你处理",
     "review": "查看",
     "appsHeading": "应用",
@@ -2492,7 +2492,6 @@
       "addTitle": "连接 CalDAV 应用",
       "thunderbird": "Thunderbird",
       "other": "其他 CalDAV 应用",
-      "remindersOnly": "CalDAV 连接仅开放提醒事项（不包含备忘录、日历或通讯录），并排除你添加到 Skykeep 的外部 CalDAV 账户。",
       "serverHeading": "本地 CalDAV 服务",
       "url": "服务器 URL",
       "username": "用户名",
@@ -2502,15 +2501,13 @@
       "status": "状态",
       "running": "正在此电脑上运行",
       "stopped": "已停止",
-      "loopbackNote": "仅监听 127.0.0.1 并拒绝跨源请求。每个已连接的应用都有独立密码。",
       "invalidPort": "请选择 1024 到 65535 之间的端口。",
       "tb1": "在 Thunderbird 中打开“日历”，点击“新建日历…”，选择“在网络上”。",
       "tb2": "填入上面的用户名和服务器 URL，选择基本认证，在提示时粘贴密码。",
       "tb3": "勾选你想在 Thunderbird 中显示的提醒事项列表。",
       "other1": "打开该应用的 CalDAV 账户设置。",
       "other2": "填入上面的服务器 URL、用户名和一次性密码。",
-      "other3": "刷新账户以加载你的提醒事项列表。",
-      "waitingHint": "然后在 {app} 中刷新或同步即可完成连接。"
+      "other3": "刷新账户以加载你的提醒事项列表。"
     },
     "said": {
       "undoneBeforeSent": "已在发送前撤销：iCloud 从未收到它。",

@@ -2196,7 +2196,7 @@
     "empty": "Tidak ada app yang terhubung",
     "add": "Tambah App…",
     "addDav": "Tambah App CalDAV…",
-    "footer": "Skykeep terbuka di latar belakang saat app yang terhubung membutuhkannya.",
+    "footer": "Skykeep terbuka di latar belakang saat app AI yang terhubung membutuhkannya.",
     "waitingHeading": "Menunggu Anda",
     "review": "Tinjau",
     "appsHeading": "App",
@@ -2492,7 +2492,6 @@
       "addTitle": "Hubungkan App CalDAV",
       "thunderbird": "Thunderbird",
       "other": "App CalDAV Lainnya",
-      "remindersOnly": "Koneksi CalDAV hanya membuka Pengingat (bukan Catatan, Kalender, atau Kontak). Akun CalDAV eksternal yang ditambahkan ke Skykeep dikecualikan.",
       "serverHeading": "Server CalDAV Lokal",
       "url": "URL Server",
       "username": "Nama pengguna",
@@ -2502,15 +2501,13 @@
       "status": "Status",
       "running": "Berjalan di komputer ini",
       "stopped": "Dihentikan",
-      "loopbackNote": "Hanya mendengarkan di 127.0.0.1 dan menolak permintaan lintas-asal. Setiap aplikasi yang terhubung memiliki kata sandi sendiri.",
       "invalidPort": "Pilih port antara 1024 dan 65535.",
       "tb1": "Di Thunderbird, buka Kalender, klik Kalender Baru… lalu pilih Di Jaringan.",
       "tb2": "Masukkan nama pengguna dan URL server di atas, pilih autentikasi dasar, lalu tempel kata sandi saat diminta.",
       "tb3": "Pilih daftar pengingat yang ingin ditampilkan di Thunderbird.",
       "other1": "Buka pengaturan akun CalDAV di aplikasi Anda.",
       "other2": "Masukkan URL server, nama pengguna, dan kata sandi sekali pakai di atas.",
-      "other3": "Segarkan akun untuk memuat daftar pengingat Anda.",
-      "waitingHint": "Lalu segarkan atau sinkronkan di {app} untuk terhubung."
+      "other3": "Segarkan akun untuk memuat daftar pengingat Anda."
     },
     "said": {
       "undoneBeforeSent": "Diurungkan sebelum terkirim: iCloud tidak pernah menerimanya.",

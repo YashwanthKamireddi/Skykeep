@@ -2196,7 +2196,7 @@
     "empty": "Aucune app connectée",
     "add": "Ajouter une app…",
     "addDav": "Ajouter une app CalDAV…",
-    "footer": "Skykeep s’ouvre en arrière-plan quand une app connectée en a besoin.",
+    "footer": "Skykeep s’ouvre en arrière-plan quand une app d’IA connectée en a besoin.",
     "waitingHeading": "En attente de votre réponse",
     "review": "Examiner",
     "appsHeading": "Apps",
@@ -2492,7 +2492,6 @@
       "addTitle": "Connecter une app CalDAV",
       "thunderbird": "Thunderbird",
       "other": "Autre app CalDAV",
-      "remindersOnly": "Les connexions CalDAV n’exposent que Rappels (pas Notes, Calendrier ni Contacts). Les comptes CalDAV externes ajoutés à Skykeep sont exclus.",
       "serverHeading": "Serveur CalDAV local",
       "url": "URL du serveur",
       "username": "Nom d’utilisateur",
@@ -2502,15 +2501,13 @@
       "status": "État",
       "running": "Actif sur cet ordinateur",
       "stopped": "Arrêté",
-      "loopbackNote": "Écoute uniquement sur 127.0.0.1 et refuse les requêtes cross-origin. Chaque app connectée a son propre mot de passe.",
       "invalidPort": "Choisissez un port entre 1024 et 65535.",
       "tb1": "Dans Thunderbird, ouvrez Agenda, cliquez sur « Nouvel agenda… » puis choisissez « Sur le réseau ».",
       "tb2": "Saisissez le nom d’utilisateur et l’URL du serveur ci-dessus, choisissez l’authentification de base puis collez le mot de passe lorsque cela vous est demandé.",
       "tb3": "Sélectionnez les listes de rappels à afficher dans Thunderbird.",
       "other1": "Ouvrez les réglages de compte CalDAV de votre app.",
       "other2": "Saisissez l’URL du serveur, le nom d’utilisateur et le mot de passe à usage unique ci-dessus.",
-      "other3": "Actualisez le compte pour charger vos listes de rappels.",
-      "waitingHint": "Actualisez ou synchronisez ensuite dans {app} pour établir la connexion."
+      "other3": "Actualisez le compte pour charger vos listes de rappels."
     },
     "said": {
       "undoneBeforeSent": "Annulé avant l’envoi : iCloud ne l’a jamais reçu.",

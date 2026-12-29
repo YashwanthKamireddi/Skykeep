@@ -225,7 +225,6 @@ function DavAddSheet({
   };
   const trimmed = name.trim();
   const ready = app !== null && Boolean(trimmed);
-  const appCalled = app === "thunderbird" ? t("connections.dav.thunderbird") : trimmed;
 
   const connect = async () => {
     setBusy(true);
@@ -519,7 +518,6 @@ function DavAddSheet({
                         ? t("connections.addSheet.connected", { name: made.connection.name })
                         : t("connections.addSheet.waiting", { name: made.connection.name })}
                     </span>
-                    {!connected && <span className="connect-field-hint">{t("connections.dav.waitingHint", { app: appCalled })}</span>}
                   </span>
                 </div>
               </div>
