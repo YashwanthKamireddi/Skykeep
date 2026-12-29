@@ -2345,6 +2345,10 @@ async fn startup(
         if crate::session_lapsed(response.status()) {
             return Err(Error::ReauthRequired);
         }
+        // Busy, as for the first page: never counted against the change waiting on this read.
+        if response.status().as_u16() == 429 || response.status().is_server_error() {
+            return Err(Error::Busy(None));
+        }
         if !response.status().is_success() {
             return Err(Error::Protocol(format!(
                 "Apple stopped part-way through the address book ({}), so it was not stored short.",

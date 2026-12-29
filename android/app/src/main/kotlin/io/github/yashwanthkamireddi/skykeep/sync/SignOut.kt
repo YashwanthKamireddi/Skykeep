@@ -130,8 +130,9 @@ object SignOut {
     val gone = AccountManager.get(context).removeAccountExplicitly(account)
     // What belonged to the account's session goes with it, Keep a Copy or not: photo backup's
     // choice and place (the next account never uploads this phone's photos unless it turns
-    // backup on itself), and the reminders said or still due.
-    for (prefs in listOf("sync-outcome", "photo-backup")) {
+    // backup on itself), Keep Copies on This Phone (nor has its photos copied into this phone's
+    // gallery), and the reminders said or still due.
+    for (prefs in listOf("sync-outcome", "photo-backup", "keep-copies")) {
       context.getSharedPreferences(prefs, Context.MODE_PRIVATE).edit().clear().commit()
     }
     ReminderAlerts.stop(context)
@@ -168,7 +169,7 @@ object SignOut {
     for (dir in listOf("photos", "drive", "share", "send", "backup", "drive-upload", "drive-thumbs", "drive-parts", "note-pictures")) {
       java.io.File(context.cacheDir, dir).deleteRecursively()
     }
-    for (prefs in listOf("sync-outcome", "photo-backup")) {
+    for (prefs in listOf("sync-outcome", "photo-backup", "keep-copies")) {
       context.getSharedPreferences(prefs, Context.MODE_PRIVATE).edit().clear().commit()
     }
     io.github.yashwanthkamireddi.skykeep.widgets.WidgetUpdates.scheduleReminders(context)

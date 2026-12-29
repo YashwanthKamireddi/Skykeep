@@ -152,6 +152,14 @@ pub fn record_note_save(
                     .filter(|c| c.service == NOTES && c.record == guid && c.kind == "save")
                     .filter_map(|c| Some((c.id, serde_json::from_str(&c.payload).ok()?)))
                     .collect();
+                // Only while what is typed over still holds them: once a pass has put Apple's
+                // newer text in their place, this save has none of the refused words, and they
+                // stay refused, for Try Again, rather than be let go of with it.
+                let holds_them = refused.last().is_some_and(|(_, last)| {
+                    base.as_deref().or(stored.as_deref()) == Some(last.body.as_str())
+                        || stored.as_deref() == Some(last.body.as_str())
+                });
+                let refused = if holds_them { refused } else { Vec::new() };
                 // Nothing waiting: the library holds what Apple holds, the base when the
                 // editor did not say.
                 let (base, base_runs) = match (refused.first(), refused.last()) {

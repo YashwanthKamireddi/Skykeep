@@ -592,6 +592,10 @@ async fn drain_calendar(app: &AppHandle) -> Outcome {
     )
     .await;
     tell_refused(app, CALENDAR, &report);
+    if !report.refused.is_empty() {
+        // Apple's version read back over the one it refused.
+        crate::push::again_in("calendar", std::time::Duration::from_secs(1));
+    }
     report.outcome
 }
 
@@ -891,7 +895,8 @@ pub async fn outbox_resend(id: i64, app: AppHandle, data: State<'_, Data>) -> Re
 /// A refused change let go of: Apple's version stands.
 #[tauri::command]
 pub async fn outbox_discard(id: i64, app: AppHandle, data: State<'_, Data>) -> Result<(), String> {
-    data.0
+    let queue = data
+        .0
         .lock()
         .await
         .atomically(|l| {
@@ -924,9 +929,16 @@ pub async fn outbox_discard(id: i64, app: AppHandle, data: State<'_, Data>) -> R
             {
                 crate::dav_cards::lay_account(l, account)?;
             }
-            Ok::<_, quince_core::Error>(())
+            quince_sync::queue::let_go(l, queue.as_deref())?;
+            Ok::<_, quince_core::Error>(queue)
         })
         .map_err(|e| e.to_string())?;
+    // Apple's version, read now rather than at the next pass.
+    for service in [REMINDERS, NOTES, CALENDAR] {
+        if queue.as_deref() == Some(service) {
+            crate::push::again_in(service, std::time::Duration::ZERO);
+        }
+    }
     // Every screen reads again, Calendar's among them, by this one word.
     let _ = app.emit(CHANGED, ());
     Ok(())
@@ -1493,6 +1505,25 @@ mod tests {
         let save: quince_sync::notes::NoteSave = serde_json::from_str(&waiting[0].payload).unwrap();
         assert_eq!(save.base.as_deref(), Some("One"));
         assert_eq!(save.body, "One\nTwo\nThree\nFour");
+    }
+
+    /// Apple's newer text put in place of a refused save's: typing on in it never lets go of the
+    /// refused words, which nothing else holds any more.
+    #[test]
+    fn a_refused_saves_words_outlive_apples_newer_text() {
+        let mut lib = Library::in_memory().unwrap();
+        note(&mut lib, "N", "One");
+        record_note_save(&mut lib, "N", "One\nMine", None, None, None).unwrap();
+        let p = lib.outbox_take(NOTES).unwrap().unwrap();
+        lib.outbox_refuse(p.id, "changed in the same place")
+            .unwrap();
+        note(&mut lib, "N", "One\nTheirs");
+        let shown = Some("One\nTheirs".to_string());
+        record_note_save(&mut lib, "N", "One\nTheirs too", shown, None, None).unwrap();
+        assert_eq!(lib.outbox_refused().unwrap().len(), 1);
+        let waiting = lib.outbox_pending(NOTES).unwrap();
+        let save: quince_sync::notes::NoteSave = serde_json::from_str(&waiting[0].payload).unwrap();
+        assert_eq!(save.base.as_deref(), Some("One\nTheirs"));
     }
 
     /// A note edited here keeps its time edited while the save waits: a pass bringing Apple's

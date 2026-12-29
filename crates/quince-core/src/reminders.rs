@@ -903,6 +903,16 @@ impl Library {
             .flatten())
     }
 
+    /// The next pass of `service` reads all of it, not only what changed: what Skykeep shows is
+    /// no longer what Apple holds, for a change Apple turned down is no change there.
+    pub fn read_whole_next(&self, service: &str) -> Result<()> {
+        self.conn.execute(
+            "UPDATE sync_state SET token = NULL WHERE service = ?1",
+            params![service],
+        )?;
+        Ok(())
+    }
+
     /// Replace the set of lists, dropping any Apple no longer reports.
     pub fn put_reminder_lists(&mut self, lists: &[ReminderList]) -> Result<()> {
         let tx = self.conn.savepoint()?;

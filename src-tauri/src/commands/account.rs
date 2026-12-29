@@ -38,7 +38,7 @@ pub(crate) async fn account_unsent(
     Ok(Unsent {
         changes,
         photos,
-        files: mount::unsent_files(&state_dir(&app)),
+        files: mount::unsent_files(&state_dir(&app), false),
         local: mount::local_only_files(&state_dir(&app)),
     })
 }

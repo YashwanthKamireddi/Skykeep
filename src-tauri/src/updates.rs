@@ -931,7 +931,7 @@ async fn unsent(app: &AppHandle) -> (usize, usize, usize) {
             library.unfinished_uploads().map_or(1, |u| u.len()),
         )
     };
-    let files = crate::mount::unsent_files(&crate::state::state_dir(app));
+    let files = crate::mount::unsent_files(&crate::state::state_dir(app), true);
     (changes, uploads, files)
 }
 

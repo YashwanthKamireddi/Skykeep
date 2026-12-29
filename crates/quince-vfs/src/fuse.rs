@@ -165,6 +165,10 @@ impl Listing {
     }
 }
 
+/// The largest file a program's close waits on the disk for: a longer one's bytes are written
+/// out behind the program, as its last handle goes.
+const FINISHED_AT_CLOSE: u64 = 32 * 1024 * 1024;
+
 /// The most folders whose listings are kept at once.
 const KEPT_LISTINGS: usize = 256;
 
@@ -2686,11 +2690,18 @@ impl Filesystem for DriveFs {
             if let Err(e) = written {
                 return reply.error(disk(e));
             }
-            inner.with_pending(ino.0, |p| {
+            let again = inner.with_pending(ino.0, |p| {
                 p.dirty = true;
                 p.generation += 1;
                 p.modified = SystemTime::now();
+                // Taken as finished when a copy of the handle was closed (`flush`): it is not.
+                let again = p.open > 0 && !p.writing;
+                p.writing |= again;
+                again
             });
+            if again == Some(true) {
+                w.save();
+            }
             reply.written(u32::try_from(data.len()).unwrap_or(u32::MAX));
         })
     }
@@ -2698,12 +2709,30 @@ impl Filesystem for DriveFs {
     fn flush(
         &self,
         _req: &Request,
-        _ino: INodeNo,
+        ino: INodeNo,
         _fh: FileHandle,
         _lock: LockOwner,
         reply: ReplyEmpty,
     ) {
         guarded(|| {
+            // The program's close waits for this and not for `release`, which comes a moment
+            // later: stopped in between, a whole file read as cut off part way and was never
+            // sent. So a small one, open nowhere else, is written down as finished here.
+            let inner = &self.0;
+            if let Some(w) = &inner.writes {
+                let small = |p: &Pending| {
+                    std::fs::metadata(w.staging(ino.0, &p.name))
+                        .is_ok_and(|m| m.len() <= FINISHED_AT_CLOSE)
+                };
+                let whole = |p: &Pending| p.open == 1 && p.dirty && p.writing && !p.cut_off();
+                if inner.pending(ino.0).is_some_and(|p| whole(&p) && small(&p)) {
+                    // Its bytes on the disk before the journal names them as ready to go.
+                    w.flush_bytes(ino.0);
+                    if inner.with_pending(ino.0, |p| p.writing = false).is_some() {
+                        w.save();
+                    }
+                }
+            }
             reply.ok();
         })
     }
@@ -2748,19 +2777,19 @@ impl Filesystem for DriveFs {
                     return None;
                 }
                 // The last program let go: all it wrote is there (`Pending::writing`).
-                p.writing = false;
-                Some(p.dirty || p.sending || p.sender)
+                let noted = !std::mem::take(&mut p.writing);
+                Some((p.dirty || p.sending || p.sender, noted))
             });
             match last {
-                Some(Some(true)) => {
-                    if let Some(w) = &inner.writes {
+                Some(Some((true, noted))) => {
+                    if let Some(w) = inner.writes.as_ref().filter(|_| !noted) {
                         // Its bytes on the disk before the journal names them as ready to go.
                         w.flush_bytes(ino.0);
                         w.save();
                     }
                     Inner::schedule(inner, ino.0, writes::SETTLE);
                 }
-                Some(Some(false)) => {
+                Some(Some((false, _))) => {
                     if let Some(w) = &inner.writes {
                         w.items
                             .lock()

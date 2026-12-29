@@ -30,6 +30,7 @@ import java.io.File
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import uniffi.quince_mobile.PBackup
 
@@ -282,13 +283,19 @@ object SendToIphone {
    * again when it is back, but the file being uploaded then can't be stopped mid-way, so the
    * new run waits for it: otherwise both take the same file, and the one that finds it already
    * gone said "couldn't be uploaded" about a photo that went (seen on a Wi-Fi blip).
+   *
+   * Answers whether to go again: the network went, or `stopped`, with files still waiting. A
+   * share's are kept then, as nobody is there to share them again.
    */
-  fun send(context: Context, batch: File, tag: String?, progress: (Int, Int) -> Unit = { _, _ -> }) =
-    synchronized(running.computeIfAbsent(batch.name) { Any() }) { sendNow(context, batch, tag, progress) }
+  fun send(context: Context, batch: File, tag: String?, stopped: () -> Boolean = { false }, progress: (Int, Int) -> Unit = { _, _ -> }): Boolean =
+    synchronized(running.computeIfAbsent(batch.name) { Any() }) { sendNow(context, batch, tag, stopped, progress) }
+
+  private fun online(context: Context) =
+    context.getSystemService(android.net.ConnectivityManager::class.java).activeNetwork != null
 
   private val running = ConcurrentHashMap<String, Any>()
 
-  private fun sendNow(context: Context, batch: File, tag: String?, progress: (Int, Int) -> Unit) {
+  private fun sendNow(context: Context, batch: File, tag: String?, stopped: () -> Boolean, progress: (Int, Int) -> Unit): Boolean {
     val engine = Engine.account(context)
     val drive = isDrive(batch)
     val upload = isUpload(batch) || drive
@@ -302,14 +309,14 @@ object SendToIphone {
         )
         ended(batch).createNewFile()
         tell(context, context.getString(R.string.share_nothing_uploaded), detail = if (drive) null else context.getString(R.string.share_nothing_uploaded_detail))
-        return
+        return false
       }
       tell(context, context.getString(R.string.share_nothing_sent), detail = context.getString(R.string.share_nothing_sent_detail))
       batch.deleteRecursively()
-      return
+      return false
     }
     // Let go of already (OK on its card): nothing is left to send or tell.
-    if (!batch.isDirectory) return
+    if (!batch.isDirectory) return false
     if (upload) {
       // Going again (Try Again, or Android restarting the job once the network is back): no
       // longer ended, so Photos shows it uploading and never lets it go while it goes.
@@ -322,7 +329,8 @@ object SendToIphone {
     // A Drive upload's folder as Apple lists it (name, lower case, to size), read once per run.
     var taken: MutableMap<String, Long>? = null
     todo.forEachIndexed { i, file ->
-      if (!batch.isDirectory) return
+      if (!batch.isDirectory) return false
+      if (stopped()) return true
       progress(i, todo.size)
       val name = file.name
       // A key of its own per batch and place: sent again after a restart, Photos takes it as
@@ -364,12 +372,13 @@ object SendToIphone {
         }
       } catch (e: Exception) {
         if (!e.fromEngine()) throw e
+        if (!upload && (stopped() || !online(context))) return true
         // An upload keeps the file to try again, under the same key (a photo Apple named on this
         // try is found then, never sent twice); a share has no one there to try again.
         if (upload) "R\t$current: ${e.reason(context.getString(R.string.share_reason_not_uploaded))}" else "F\t$current: ${e.reason(context.getString(R.string.share_reason_not_sent))}"
       }
       // Let go of while this file went: nothing is left to tell.
-      if (runCatching { log.appendText(line + "\n") }.isFailure) return
+      if (runCatching { log.appendText(line + "\n") }.isFailure) return false
       if (!line.startsWith("R\t")) file.parentFile?.deleteRecursively()
     }
     val lines = lines(batch)
@@ -402,6 +411,7 @@ object SendToIphone {
         detail = context.getString(R.string.share_where_then_reason, where, failed.first()),
       )
     }
+    return false
   }
 
   private fun channel(context: Context): NotificationManager {
@@ -460,13 +470,14 @@ class SendJob : JobService() {
     val drive = name.startsWith(SendToIphone.DRIVE)
     setNotification(params, SendToIphone.SENDING_ID, SendToIphone.sending(this, 0, 0, upload, drive), JOB_END_NOTIFICATION_POLICY_REMOVE)
     running[params.jobId] = Work.scope.launch {
+      var again = false
       try {
-        SendToIphone.send(applicationContext, batch, params.extras.getString("tag")) { done, total ->
+        again = SendToIphone.send(applicationContext, batch, params.extras.getString("tag"), { !isActive }) { done, total ->
           runCatching { setNotification(params, SendToIphone.SENDING_ID, SendToIphone.sending(this@SendJob, done, total, upload, drive), JOB_END_NOTIFICATION_POLICY_REMOVE) }
         }
       } finally {
         running.remove(params.jobId)
-        jobFinished(params, false)
+        jobFinished(params, again)
       }
     }
     return true
@@ -486,10 +497,10 @@ class SendWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     val name = inputData.getString("batch") ?: return Result.success()
     val batch = File(SendToIphone.batches(applicationContext), name)
     runCatching { setForeground(getForegroundInfo()) }
-    SendToIphone.send(applicationContext, batch, inputData.getString("tag")) { done, total ->
+    val again = SendToIphone.send(applicationContext, batch, inputData.getString("tag"), { isStopped }) { done, total ->
       runCatching { setForegroundAsync(info(done, total)) }
     }
-    return Result.success()
+    return if (again) Result.retry() else Result.success()
   }
 
   private fun info(done: Int, total: Int) =

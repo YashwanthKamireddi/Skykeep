@@ -61,11 +61,10 @@ fn resend(l: &mut Library, id: i64) -> quince_core::Result<bool> {
 fn discard(l: &mut Library, id: i64) -> quince_core::Result<()> {
     use quince_sync::photos;
     l.atomically(|l| {
-        let photo = l
-            .outbox_refused_one(id)?
-            .is_some_and(|r| r.change.service == photos::PHOTOS);
+        let service = l.outbox_refused_one(id)?.map(|r| r.change.service);
         l.outbox_discard(id)?;
-        if photo {
+        quince_sync::queue::let_go(l, service.as_deref())?;
+        if service.as_deref() == Some(photos::PHOTOS) {
             photos::replay(l)?;
         }
         Ok(())
