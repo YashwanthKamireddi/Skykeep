@@ -243,8 +243,6 @@
     "whatSkykeepTalksTo": "Koneksi Skykeep",
     "apple": "Apple",
     "appleReachDesc": "dan setiap alamat di bawahnya, untuk iCloud Anda. Koneksi ini tidak dapat menjangkau apa pun selain itu.",
-    "iphoneIcons": "Ikon App dan Sampul iPhone",
-    "iphoneIconsReachDesc": "App Store Apple, untuk ikon setiap app iPhone yang notifikasinya tiba di sini, dan sampul dari apa yang diputar iPhone. Hanya pengenal app serta judul, artis, dan album lagu yang dikirim, tidak ada apa pun tentang Anda.",
     "calendarAccounts": "Akun Kalender",
     "calendarSubscriptions": "Langganan Kalender",
     "updates": "Pembaruan",
@@ -293,7 +291,6 @@
     "appleAccount": "Akun Apple",
     "reachIcloud": "iCloud",
     "reachGithub": "GitHub",
-    "reachAppStore": "App Store",
     "serverCountOne": "{count} server",
     "serverCountMany": "{count} server",
     "yourData": "Data Anda",
@@ -2502,49 +2499,6 @@
       "removed": "Koneksi itu telah dihapus.",
       "partly": "Sebagian diurungkan. {reason}"
     }
-  },
-  "phone": {
-    "title": "iPhone",
-    "show": "Tampilkan Notifikasi iPhone",
-    "pair": "Pasangkan iPhone…",
-    "cancel": "Batal",
-    "unsupported": "Segera hadir di sistem ini.",
-    "code": "Pastikan iPhone Anda menampilkan {code}, lalu pilih Pasangkan di sini dan di iPhone.",
-    "confirm": "Pasangkan",
-    "status": {
-      "noBluetooth": "Bluetooth mati, atau komputer ini tidak memilikinya.",
-      "notPaired": "Belum ada iPhone yang dipasangkan.",
-      "pairing": "Di iPhone, buka Pengaturan › Bluetooth dan biarkan terbuka.",
-      "away": "Tidak di dekat sini. Notifikasi datang lagi saat kembali dalam jangkauan.",
-      "connecting": "Menghubungkan…",
-      "needsSharing": "Di iPhone, buka Pengaturan › Bluetooth, ketuk ⓘ di samping komputer ini, lalu nyalakan Bagikan Notifikasi Sistem.",
-      "live": "Notifikasi masuk",
-      "recovering": "Mengatur ulang Bluetooth…"
-    },
-    "snapConnect": "Skykeep dari Snap Store memerlukan izin untuk memakai Bluetooth. Jalankan ini sekali di terminal, lalu nyalakan lagi:",
-    "apps": {
-      "title": "Izinkan pemberitahuan dari",
-      "none": "App di iPhone Anda muncul di sini setelah mengirim pemberitahuan.",
-      "try": "Coba: minta Siri di iPhone menyetel timer 5 detik. Setiap app muncul di sini setelah mengirim pemberitahuan."
-    },
-    "previews": "Tampilkan Pratinjau",
-    "replyHint": "Balas pesan langsung dari pemberitahuannya. Pertama kali, di iPhone buka Pengaturan › Bluetooth, ketuk ⓘ di samping komputer ini, lalu nyalakan Tampilkan Pemberitahuan."
-  },
-  "reply": {
-    "to": "Balas {name}",
-    "placeholder": "Pesan",
-    "send": "Kirim",
-    "sending": "Mengirim dari iPhone Anda…",
-    "hint": "Dikirim dari iPhone Anda. Enter untuk mengirim, Shift-Enter untuk baris baru.",
-    "notAllowed": "iPhone Anda belum mengizinkan komputer ini mengirim pesan. Di iPhone, buka Pengaturan › Bluetooth, ketuk ⓘ di samping komputer ini, lalu nyalakan Tampilkan Pemberitahuan.",
-    "unknownSender": "Tidak bisa dipastikan pesan ini dari siapa, jadi tidak ada yang dikirim. Balas di iPhone.",
-    "notPaired": "iPhone Anda tidak dipasangkan dengan komputer ini.",
-    "off": "Pemberitahuan iPhone mati di Skykeep.",
-    "gone": "Pesan ini sudah tidak ada.",
-    "timeout": "iPhone Anda tidak menjawab. Pastikan ada di dekat Anda dengan Bluetooth menyala.",
-    "unsupported": "Membalas belum tersedia di sistem ini.",
-    "failed": "Tidak bisa mengirim: {why}",
-    "maybeSent": "iPhone Anda tidak mengonfirmasinya, tapi mungkin sudah mengirimnya. Periksa Pesan di iPhone sebelum mengirim lagi."
   },
   "empty": {
     "noResults": "Tidak Ada Hasil",

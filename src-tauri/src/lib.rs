@@ -52,13 +52,6 @@ mod migrate;
 mod mount;
 mod mount_photos;
 mod outbox;
-mod phone;
-#[cfg(target_os = "linux")]
-mod phone_icons;
-#[cfg(target_os = "linux")]
-mod phone_media;
-#[cfg(target_os = "linux")]
-mod phone_reply;
 mod photo_cache;
 mod photos;
 #[cfg(windows)]
@@ -406,17 +399,6 @@ macro_rules! with_commands {
                 commands::reminder_details::reminder_section_rename,
                 commands::reminder_details::reminder_section_delete,
                 commands::reminder_details::reminder_sections_order,
-                phone::phone_view,
-                phone::phone_set_enabled,
-                phone::phone_apps,
-                phone::phone_set_previews,
-                phone::phone_reply_info,
-                phone::phone_reply_send,
-                phone::phone_reply_close,
-                phone::phone_app_set_allowed,
-                phone::phone_pair,
-                phone::phone_confirm_pair,
-                phone::phone_cancel_pair,
                 commands::reminder_details::reminder_section_move,
                 commands::drive::drive_sync_folder,
                 commands::drive::drive_children,
@@ -1090,8 +1072,6 @@ pub fn run(context: fn() -> tauri::Context<tauri::Wry>) {
             }
             alerts::spawn(app.handle().clone());
             alerts::spawn_events(app.handle().clone());
-            // The iPhone's notifications, when the person turned them on (phone.rs).
-            phone::resume(app.handle());
             backup::init(app.handle());
             #[cfg(windows)]
             {

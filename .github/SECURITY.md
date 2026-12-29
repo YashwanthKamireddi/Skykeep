@@ -26,11 +26,6 @@ and GitHub's release servers for Skykeep's own updates:
   choose **Update and Restart**; a `.deb` or `.rpm` copy only says there is one, and you install
   it from the Releases page yourself. The Android app looks for one through
   `api.github.com`, on opening and at most once a day.
-- `itunes.apple.com` and `*.mzstatic.com` — Apple's App Store lookup and image servers, on Linux
-  and only while iPhone notifications are on (Settings ▸ iPhone, off until you turn it on): the
-  icon of an app whose notification arrives, and the cover of what the iPhone plays. The app's
-  identifier, or the song's title, artist and album, is sent, with this computer's region where
-  the U.S. store doesn't have it, and nothing else (`src-tauri/src/phone_icons.rs`).
 
 Each of these is reached by a connection that can reach its own hosts and nothing else,
 enforced in code rather than promised:

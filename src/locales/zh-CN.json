@@ -243,8 +243,6 @@
     "whatSkykeepTalksTo": "Skykeep 的网络连接",
     "apple": "Apple",
     "appleReachDesc": "及其旗下所有地址，用于您的 iCloud。这些连接无法访问其他任何内容。",
-    "iphoneIcons": "iPhone App 图标与封面",
-    "iphoneIconsReachDesc": "Apple 的 App Store，用于获取通知会到达这里的每个 iPhone App 的图标，以及 iPhone 正在播放内容的封面。只发送 App 的标识符以及歌曲的标题、艺人和专辑，不发送任何关于你的信息。",
     "calendarAccounts": "日历账户",
     "calendarSubscriptions": "日历订阅",
     "updates": "更新",
@@ -293,7 +291,6 @@
     "appleAccount": "Apple 账户",
     "reachIcloud": "iCloud",
     "reachGithub": "GitHub",
-    "reachAppStore": "App Store",
     "serverCountOne": "{count} 台服务器",
     "serverCountMany": "{count} 台服务器",
     "yourData": "你的数据",
@@ -2502,49 +2499,6 @@
       "removed": "该连接已被移除。",
       "partly": "已部分撤销。{reason}"
     }
-  },
-  "phone": {
-    "title": "iPhone",
-    "show": "显示 iPhone 通知",
-    "pair": "配对 iPhone…",
-    "cancel": "取消",
-    "unsupported": "即将支持此系统。",
-    "code": "确认你的 iPhone 显示 {code}，然后在这里和 iPhone 上选择“配对”。",
-    "confirm": "配对",
-    "status": {
-      "noBluetooth": "蓝牙已关闭，或这台电脑没有蓝牙。",
-      "notPaired": "尚未配对 iPhone。",
-      "pairing": "在 iPhone 上打开“设置 › 蓝牙”并保持打开。",
-      "away": "不在附近。回到范围内后通知会再次送达。",
-      "connecting": "正在连接…",
-      "needsSharing": "在 iPhone 上打开“设置 › 蓝牙”，轻点这台电脑旁的 ⓘ，然后打开“共享系统通知”。",
-      "live": "正在接收通知",
-      "recovering": "正在重置蓝牙…"
-    },
-    "snapConnect": "来自 Snap Store 的 Skykeep 需要使用蓝牙的权限。请在终端中运行一次以下命令，然后重新打开此选项：",
-    "apps": {
-      "title": "允许以下 App 发送通知",
-      "none": "iPhone 上的 App 发送通知后会显示在这里。",
-      "try": "试试看：让 iPhone 上的 Siri 设置一个 5 秒的计时器。每个 App 发送通知后都会显示在这里。"
-    },
-    "previews": "显示预览",
-    "replyHint": "直接在通知中回复信息。首次使用时，请在 iPhone 上打开“设置 › 蓝牙”，轻点这台电脑旁的 ⓘ，然后打开“显示通知”。"
-  },
-  "reply": {
-    "to": "回复 {name}",
-    "placeholder": "信息",
-    "send": "发送",
-    "sending": "正在从 iPhone 发送…",
-    "hint": "从你的 iPhone 发送。按 Enter 发送，Shift-Enter 换行。",
-    "notAllowed": "你的 iPhone 尚未允许这台电脑发送信息。请在 iPhone 上打开“设置 › 蓝牙”，轻点这台电脑旁的 ⓘ，然后打开“显示通知”。",
-    "unknownSender": "无法确定发件人，因此未发送任何内容。请在 iPhone 上回复。",
-    "notPaired": "你的 iPhone 未与这台电脑配对。",
-    "off": "Skykeep 中的 iPhone 通知已关闭。",
-    "gone": "这条信息已不在这里。",
-    "timeout": "你的 iPhone 没有响应。请确认它在附近且蓝牙已打开。",
-    "unsupported": "此系统暂不支持回复。",
-    "failed": "无法发送：{why}",
-    "maybeSent": "你的 iPhone 没有确认，但可能已经发送。再次发送前，请先在 iPhone 上查看“信息”。"
   },
   "empty": {
     "noResults": "无结果",

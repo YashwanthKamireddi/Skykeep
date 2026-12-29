@@ -173,11 +173,11 @@ pub enum Error {
     /// [`Error::Moved`] met after a code: signed in again there, and Apple sent a new code.
     #[error("Apple keeps this Apple Account on your region's iCloud servers, and has sent a new code for them. Enter the new code.")]
     CodeAgain,
-    // A bare 503 can also mean Apple changed its sign-in requirements (#631): which step met
-    // it is in [`Error::detail`], for a report.
+    // A bare 503 can also mean Apple changed its sign-in requirements (#631). Which step met it
+    // is said too: whoever can't sign in sends a picture of the screen, not a report (#855).
     // "Check for a Skykeep update" was a dead end where Skykeep can't check (a package
     // manager's copy): said as what the person can do wherever it came from.
-    #[error("Apple’s sign-in service is unavailable. Try again later. If this continues, Apple may have changed how sign-in works: install the newest Skykeep.")]
+    #[error("Apple’s sign-in service is unavailable. Try again later. If this continues, Apple may have changed how sign-in works: install the newest Skykeep (503, {stage}).")]
     SignInUnavailable { stage: &'static str },
     #[error(
         "Apple asked to wait before signing in again. Try again in 10 minutes: trying \

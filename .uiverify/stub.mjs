@@ -1594,8 +1594,7 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
         case "time_format_set":  (window.__timeFormatSet ??= []).push(args.choice); return null;
         // LC_TIME, LANG (appearance.rs): null leaves the engine's own language.
         case "network_reach": return { accounts: window.__reachAccounts ?? [], apple: ["apple.com", "icloud.com", "icloud-content.com"], subscribed: window.__reachSubscribed ?? [],
-          updates: (window.__update?.install ?? "here") === "here" ? ["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"] : [],
-          iphone: window.__reachIphone ?? [] };
+          updates: (window.__update?.install ?? "here") === "here" ? ["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"] : [] };
         // Skykeep's own updates (updates.rs). A test sets `window.__update` (an offer, an install
         // kind); Update and Restart plays the download, then the wait (`__updateHold`: "changes"
         // or "typing", lifted by setting it null), then installing. `__updateFail` fails the download.
@@ -1768,31 +1767,6 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
         case "plugin:window|set_title": (window.__titles ??= []).push(args.value); return null;
         case "plugin:window|close": (window.__closed ??= []).push(args.label); return null;
         // Connections, as connections.rs answers (see `connRows` above).
-        // The iPhone (phone.rs): its view as a suite sets it in window.__phone.
-        case "phone_view":
-          return window.__phone ?? { supported: true, enabled: false, status: "", name: null, battery: null, code: null, snap: false, previews: true };
-        case "phone_set_enabled":
-          window.__phone = { ...(window.__phone ?? { supported: true, status: "notPaired", name: null, battery: null, code: null }), enabled: Boolean(args.on) };
-          return window.__phone;
-        case "phone_apps": return window.__phoneApps ?? [];
-        case "phone_set_previews":
-          window.__phone = { ...(window.__phone ?? {}), previews: Boolean(args.on) };
-          return window.__phone;
-        case "phone_forget": return null;
-        case "phone_bluetooth_on": return null;
-        case "phone_reply_info": return window.__replyView ?? { from: "Asha Rao", said: "Are we still on for dinner tonight?", face: null };
-        case "phone_reply_send": if (window.__replyFail) throw window.__replyFail; return null;
-        case "phone_reply_close": return null;
-        case "phone_app_set_allowed":
-          window.__phoneApps = (window.__phoneApps ?? []).map((a) => a.id === args.id ? { ...a, allowed: Boolean(args.allowed) } : a);
-          return window.__phoneApps;
-        case "phone_inbox_set_enabled":
-          window.__phone = { ...(window.__phone ?? { supported: true, enabled: false, status: "", name: null, battery: null, code: null, snap: false, inboxFolder: "To this computer" }), inbox: Boolean(args.on) };
-          return window.__phone;
-        case "phone_pair":
-        case "phone_confirm_pair":
-        case "phone_cancel_pair":
-          return null;
         case "connections_list":
           (window.__connCalls ??= []).push([cmd, args]);
           if (window.__connListFails) throw window.__connListFails;

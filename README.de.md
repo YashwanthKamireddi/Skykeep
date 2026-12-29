@@ -6,7 +6,7 @@
 
 <p align="center"><strong>Die iCloud deines iPhone, auf Windows, Linux und Android.</strong><br>Notizen, Erinnerungen, Kalender, Kontakte, iCloud Drive und Fotos als native Apps, auf deinem Gerät gespeichert und in beide Richtungen mit deinem iPhone, iPad und Mac synchronisiert.</p>
 
-<p align="center"><a href="README.md">English</a> · <a href="README.es.md">Español</a> · <strong>Deutsch</strong> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a></p>
+<p align="center"><a href="README.md">English</a> · <a href="README.es.md">Español</a> · <strong>Deutsch</strong> · <a href="README.id.md">Bahasa Indonesia</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a></p>
 
 <p align="center">
   <a href="ARCHITECTURE.md"><img src="https://img.shields.io/badge/built_with-Rust-2f9bff?style=flat-square&labelColor=1c1c1e&color=2f9bff&logo=rust&logoColor=white" alt="Mit Rust gebaut"></a>

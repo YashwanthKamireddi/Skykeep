@@ -243,8 +243,6 @@
     "whatSkykeepTalksTo": "Les services contactés par Skykeep",
     "apple": "Apple",
     "appleReachDesc": "et toutes leurs adresses secondaires, pour votre iCloud. Ces connexions ne peuvent joindre aucun autre service.",
-    "iphoneIcons": "Icônes et pochettes de l’iPhone",
-    "iphoneIconsReachDesc": "L’App Store d’Apple, pour l’icône de chaque app de l’iPhone dont les notifications arrivent ici, et la pochette de ce que joue l’iPhone. Seuls l’identifiant de l’app et le titre, l’artiste et l’album du morceau sont envoyés, rien sur vous.",
     "calendarAccounts": "Comptes de calendrier",
     "calendarSubscriptions": "Abonnements aux calendriers",
     "updates": "Mises à jour",
@@ -293,7 +291,6 @@
     "appleAccount": "Compte Apple",
     "reachIcloud": "iCloud",
     "reachGithub": "GitHub",
-    "reachAppStore": "App Store",
     "serverCountOne": "{count} serveur",
     "serverCountMany": "{count} serveurs",
     "yourData": "Vos données",
@@ -2502,49 +2499,6 @@
       "removed": "Cette connexion a été supprimée.",
       "partly": "Annulé en partie. {reason}"
     }
-  },
-  "phone": {
-    "title": "iPhone",
-    "show": "Afficher les notifications de l’iPhone",
-    "pair": "Jumeler un iPhone…",
-    "cancel": "Annuler",
-    "unsupported": "Bientôt disponible sur ce système.",
-    "code": "Vérifiez que votre iPhone affiche {code}, puis choisissez Jumeler ici et sur l’iPhone.",
-    "confirm": "Jumeler",
-    "status": {
-      "noBluetooth": "Le Bluetooth est désactivé ou cet ordinateur n’en a pas.",
-      "notPaired": "Aucun iPhone jumelé.",
-      "pairing": "Sur votre iPhone, ouvrez Réglages › Bluetooth et laissez-le ouvert.",
-      "away": "Pas à proximité. Les notifications reviendront dès qu’il sera à portée.",
-      "connecting": "Connexion…",
-      "needsSharing": "Sur votre iPhone, ouvrez Réglages › Bluetooth, touchez ⓘ à côté de cet ordinateur et activez Partager les notifications système.",
-      "live": "Notifications reçues",
-      "recovering": "Réinitialisation du Bluetooth…"
-    },
-    "snapConnect": "Skykeep installé depuis le Snap Store a besoin de l’autorisation d’utiliser le Bluetooth. Exécutez ceci une fois dans un terminal, puis réactivez cette option :",
-    "apps": {
-      "title": "Autoriser les notifications de",
-      "none": "Les apps de votre iPhone apparaissent ici dès qu’elles ont envoyé une notification.",
-      "try": "Essayez : demandez à Siri sur l’iPhone un minuteur de 5 secondes. Chaque app apparaît ici dès qu’elle a envoyé une notification."
-    },
-    "previews": "Afficher les aperçus",
-    "replyHint": "Répondez à un message depuis sa notification. La première fois, sur l’iPhone, ouvrez Réglages › Bluetooth, touchez ⓘ à côté de cet ordinateur et activez Afficher les notifications."
-  },
-  "reply": {
-    "to": "Répondre à {name}",
-    "placeholder": "Message",
-    "send": "Envoyer",
-    "sending": "Envoi depuis votre iPhone…",
-    "hint": "Envoyé depuis votre iPhone. Entrée pour envoyer, Maj-Entrée pour une nouvelle ligne.",
-    "notAllowed": "Votre iPhone n’autorise pas encore cet ordinateur à envoyer des messages. Sur l’iPhone, ouvrez Réglages › Bluetooth, touchez ⓘ à côté de cet ordinateur et activez Afficher les notifications.",
-    "unknownSender": "Impossible de savoir avec certitude de qui il vient : rien n’a été envoyé. Répondez sur l’iPhone.",
-    "notPaired": "Votre iPhone n’est pas jumelé à cet ordinateur.",
-    "off": "Les notifications de l’iPhone sont désactivées dans Skykeep.",
-    "gone": "Ce message n’est plus là.",
-    "timeout": "Votre iPhone n’a pas répondu. Vérifiez qu’il est à proximité, Bluetooth activé.",
-    "unsupported": "Répondre n’est pas encore disponible sur ce système.",
-    "failed": "Envoi impossible : {why}",
-    "maybeSent": "Votre iPhone ne l’a pas confirmé, mais il l’a peut-être envoyé. Vérifiez Messages sur l’iPhone avant de le renvoyer."
   },
   "empty": {
     "noResults": "Aucun résultat",
