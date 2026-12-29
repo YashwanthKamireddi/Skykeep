@@ -18,7 +18,7 @@ import { copyText } from "../lib/clipboard";
 import { onWindows } from "../lib/platform";
 import { useI18n, type Key } from "../lib/i18n";
 import { useInUse } from "../lib/inUse";
-import { SERVICES, connectionsApi, levelsFor, meaningOf, type Connection, type Level, type Service, type Setup } from "../lib/connections";
+import { DAV_LEVELS, SERVICES, connectionsApi, levelsFor, meaningOf, type Connection, type DavSetup, type DavStatus, type Level, type Service, type Setup } from "../lib/connections";
 import { said } from "../lib/connectionWords";
 
 type AppId = "claudeCode" | "claudeDesktop" | "codex" | "cursor" | "gemini" | "lmStudio" | "vscode" | "other";
@@ -129,6 +129,412 @@ function CodeBlock({
 }
 
 export function AddSheet({
+  kind = "mcp",
+  initialName,
+  connections,
+  onClose,
+}: {
+  /** Which door the new connection uses: MCP for AI apps, loopback CalDAV for Reminders apps. */
+  kind?: "mcp" | "dav";
+  /** A name to start from (Add Again, for a removed app still trying its old setup). */
+  initialName?: string;
+  /** The connections as the pane last read them: the new one's first use shows there. */
+  connections: Connection[];
+  onClose: () => void;
+}) {
+  if (kind === "dav") {
+    return <DavAddSheet initialName={initialName} connections={connections} onClose={onClose} />;
+  }
+  return <McpAddSheet initialName={initialName} connections={connections} onClose={onClose} />;
+}
+
+type DavAppId = "thunderbird" | "other";
+
+function CopyMini({
+  text,
+  copied,
+  copyLabel,
+  copiedLabel,
+  onCopied,
+}: {
+  text: string;
+  copied: boolean;
+  copyLabel: string;
+  copiedLabel: string;
+  onCopied: (done: boolean) => void;
+}) {
+  return (
+    <button
+      type="button"
+      className={`connect-copy-button${copied ? " is-done" : ""}`}
+      onClick={() => void copyText(text).then(onCopied)}
+    >
+      {copied ? <Check {...icon("sm")} aria-hidden="true" /> : <Copy {...icon("sm")} aria-hidden="true" />}
+      <span>{copied ? copiedLabel : copyLabel}</span>
+    </button>
+  );
+}
+
+function DavAddSheet({
+  initialName,
+  connections,
+  onClose,
+}: {
+  initialName?: string;
+  connections: Connection[];
+  onClose: () => void;
+}) {
+  const { t, appName } = useI18n();
+  const sheetRef = useRef<HTMLDivElement | null>(null);
+  const titleRef = useRef<HTMLHeadingElement | null>(null);
+  useModalFocus(sheetRef);
+  const [step, setStep] = useState<Step>("app");
+  const [app, setApp] = useState<DavAppId | null>(null);
+  const [name, setName] = useState(initialName ?? "");
+  const named = useRef(Boolean(initialName));
+  const [level, setLevel] = useState<Level>("read");
+  const [made, setMade] = useState<{ connection: Connection; dav: DavSetup; failed: string | null } | null>(null);
+  const [davUrl, setDavUrl] = useState("");
+  const [portDraft, setPortDraft] = useState("");
+  const [portError, setPortError] = useState<string | null>(null);
+  const [portBusy, setPortBusy] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [copiedField, setCopiedField] = useState<"url" | "user" | "pass" | null>(null);
+  const inUse = useInUse();
+
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    titleRef.current?.focus({ preventScroll: true });
+  }, [step]);
+  useEffect(() => {
+    if (!copiedField) return undefined;
+    const id = window.setTimeout(() => setCopiedField(null), 2000);
+    return () => window.clearTimeout(id);
+  }, [copiedField]);
+
+  const choices: DavAppId[] = ["thunderbird", "other"];
+  const labelOf = (id: DavAppId) => (id === "thunderbird" ? t("connections.dav.thunderbird") : t("connections.dav.other"));
+  const choose = (id: DavAppId) => {
+    setApp(id);
+    if (!named.current) setName(id === "thunderbird" ? t("connections.dav.thunderbird") : "");
+  };
+  const trimmed = name.trim();
+  const ready = app !== null && Boolean(trimmed);
+
+  const connect = async () => {
+    setBusy(true);
+    setProblem(null);
+    let added: { connection: Connection; setup: Setup | null; dav: DavSetup | null };
+    try {
+      added = await connectionsApi.add(trimmed, "dav");
+    } catch (e) {
+      setProblem(said(e));
+      setBusy(false);
+      return;
+    }
+    if (!added.dav) {
+      setProblem(t("connections.said.notRunning"));
+      setBusy(false);
+      return;
+    }
+    let failed: string | null = null;
+    if (level !== "off") {
+      try {
+        await connectionsApi.setLevel(added.connection.id, "reminders", level);
+      } catch (e) {
+        failed = said(e);
+      }
+    }
+    setMade({ connection: added.connection, dav: added.dav, failed });
+    setDavUrl(added.dav.url);
+    setPortDraft(String(added.dav.port));
+    setPortError(added.dav.error ? said(added.dav.error) : null);
+    setBusy(false);
+    setStep("setup");
+  };
+
+  const applyPort = async () => {
+    const parsed = Number(portDraft.trim());
+    if (!Number.isInteger(parsed) || parsed < 1024 || parsed > 65535) {
+      setPortError(t("connections.dav.invalidPort"));
+      return;
+    }
+    setPortBusy(true);
+    setPortError(null);
+    let next: DavStatus | null = null;
+    try {
+      next = await connectionsApi.setDavPort(parsed);
+    } catch (e) {
+      setPortError(said(e));
+    }
+    if (next) {
+      setDavUrl(next.url);
+      setPortDraft(String(next.port));
+      setPortError(next.error ? said(next.error) : null);
+    }
+    setPortBusy(false);
+  };
+
+  const onAppKey = (e: React.KeyboardEvent) => {
+    const by = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+    if (!by) return;
+    e.preventDefault();
+    const at = choices.findIndex((id) => id === app);
+    const next = at < 0 ? choices[by > 0 ? 0 : choices.length - 1] : choices[(at + by + choices.length) % choices.length];
+    choose(next);
+    sheetRef.current?.querySelector<HTMLElement>(`[data-app="${next}"]`)?.focus();
+  };
+
+  const id = made?.connection.id;
+  const connected = Boolean(
+    id && (inUse.some((a) => a.clientId === id) || connections.some((c) => c.id === id && c.lastUsedAt !== null)),
+  );
+  const service = appName("reminders") ?? "reminders";
+  const steps: [Key, Key, Key] =
+    app === "thunderbird"
+      ? ["connections.dav.tb1", "connections.dav.tb2", "connections.dav.tb3"]
+      : ["connections.dav.other1", "connections.dav.other2", "connections.dav.other3"];
+  const onCopied = (field: "url" | "user" | "pass") => (done: boolean) => {
+    if (done) setCopiedField(field);
+    else setProblem(t("connections.addSheet.copyFailed"));
+  };
+
+  return (
+    <Portal>
+      <div className="modal-veil" onClick={step === "setup" ? undefined : onClose}>
+        <div
+          ref={sheetRef}
+          className="modal-sheet connect-add"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="connect-add-title"
+          onClick={(e) => e.stopPropagation()}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              e.stopPropagation();
+              onClose();
+            }
+          }}
+        >
+          {step === "app" && (
+            <>
+              <h2 id="connect-add-title" ref={titleRef} tabIndex={-1}>
+                {t("connections.dav.addTitle")}
+              </h2>
+              <div className="connect-add-body">
+                <div className="settings-group connect-apps" role="radiogroup" aria-labelledby="connect-add-title" onKeyDown={onAppKey}>
+                  {choices.map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      role="radio"
+                      data-app={c}
+                      aria-checked={app === c}
+                      tabIndex={app === c || (app === null && c === choices[0]) ? 0 : -1}
+                      autoFocus={app === null ? c === choices[0] : app === c}
+                      className="settings-row connect-app"
+                      onClick={() => choose(c)}
+                    >
+                      <span className="settings-label">{labelOf(c)}</span>
+                      <Check {...icon("md")} className="connect-check" aria-hidden="true" />
+                    </button>
+                  ))}
+                </div>
+                {(app === "other" || initialName) && (
+                  <div className="connect-field">
+                    <label className="connect-field-label" htmlFor="connect-add-name">
+                      {t("connections.addSheet.name")}
+                    </label>
+                    <input
+                      id="connect-add-name"
+                      aria-describedby="connect-add-name-hint"
+                      className="field"
+                      value={name}
+                      maxLength={60}
+                      spellCheck={false}
+                      placeholder={t("connections.addSheet.namePlaceholder")}
+                      onChange={(e) => {
+                        named.current = true;
+                        setName(e.target.value);
+                      }}
+                      autoFocus
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && ready) setStep("access");
+                      }}
+                    />
+                    <span id="connect-add-name-hint" className="connect-field-hint">
+                      {t("connections.addSheet.nameHint")}
+                    </span>
+                  </div>
+                )}
+              </div>
+              <div className="sheet-actions">
+                <button className="quiet" onClick={onClose}>
+                  {t("common.cancel")}
+                </button>
+                <button className="primary" disabled={!ready} onClick={() => setStep("access")}>
+                  {t("connections.addSheet.continue")}
+                </button>
+              </div>
+            </>
+          )}
+          {step === "access" && (
+            <>
+              <h2 id="connect-add-title" ref={titleRef} tabIndex={-1}>
+                {t("connections.addSheet.accessTitle", { name: trimmed })}
+              </h2>
+              <div className="connect-add-body">
+                <div className="settings-group">
+                  <div className="settings-row">
+                    <img className="prefs-app-icon" src={SERVICE_ICONS.reminders} alt="" draggable={false} />
+                    <span className="settings-label settings-stack">
+                      {service}
+                      <span className="settings-hint">
+                        {t(`connections.meaning.${level}`, { things: t("connections.things.reminders") })}
+                      </span>
+                    </span>
+                    <Picker
+                      className="connect-level"
+                      label={t("connections.accessFor", { service })}
+                      value={level}
+                      options={DAV_LEVELS.map((l) => ({ value: l, label: t(`connections.level.${l}`) }))}
+                      onChange={(v) => setLevel(v as Level)}
+                    />
+                  </div>
+                </div>
+                {problem && (
+                  <p className="connect-problem" role="alert">
+                    {problem}
+                  </p>
+                )}
+              </div>
+              <div className="sheet-actions">
+                <button className="quiet" onClick={() => setStep("app")} disabled={busy}>
+                  {t("connections.addSheet.back")}
+                </button>
+                <button className="primary" disabled={busy} onClick={() => void connect()}>
+                  {t("connections.addSheet.connect")}
+                </button>
+              </div>
+            </>
+          )}
+          {step === "setup" && made && app && (
+            <>
+              <h2 id="connect-add-title" ref={titleRef} tabIndex={-1}>
+                {t("connections.addSheet.setupTitle", { name: made.connection.name })}
+              </h2>
+              <div className="connect-add-body">
+                {portError && (
+                  <p className="connect-problem" role="alert">
+                    {portError}
+                  </p>
+                )}
+                <div className="settings-group">
+                  <div className="settings-row connect-dav-row">
+                    <span className="settings-label settings-stack">
+                      {t("connections.dav.url")}
+                      <span className="connect-dav-value">{davUrl}</span>
+                    </span>
+                    <CopyMini
+                      text={davUrl}
+                      copied={copiedField === "url"}
+                      copyLabel={t("connections.addSheet.copy")}
+                      copiedLabel={t("connections.addSheet.copied")}
+                      onCopied={onCopied("url")}
+                    />
+                  </div>
+                  <div className="settings-row connect-dav-row">
+                    <span className="settings-label settings-stack">
+                      {t("connections.dav.username")}
+                      <span className="connect-dav-value">{made.dav.username}</span>
+                    </span>
+                    <CopyMini
+                      text={made.dav.username}
+                      copied={copiedField === "user"}
+                      copyLabel={t("connections.addSheet.copy")}
+                      copiedLabel={t("connections.addSheet.copied")}
+                      onCopied={onCopied("user")}
+                    />
+                  </div>
+                  <div className="settings-row connect-dav-row">
+                    <span className="settings-label settings-stack">
+                      {t("connections.dav.password")}
+                      <span className="connect-dav-value">{maskKey(made.dav.password)}</span>
+                    </span>
+                    <CopyMini
+                      text={made.dav.password}
+                      copied={copiedField === "pass"}
+                      copyLabel={t("connections.addSheet.copy")}
+                      copiedLabel={t("connections.addSheet.copied")}
+                      onCopied={onCopied("pass")}
+                    />
+                  </div>
+                  <div className="settings-row connect-dav-row">
+                    <label className="settings-label" htmlFor="connect-dav-add-port">
+                      {t("connections.dav.port")}
+                    </label>
+                    <input
+                      id="connect-dav-add-port"
+                      type="number"
+                      min={1024}
+                      max={65535}
+                      className="field connect-port-field"
+                      value={portDraft}
+                      onChange={(e) => setPortDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") void applyPort();
+                      }}
+                    />
+                    <button type="button" className="quiet" disabled={portBusy} onClick={() => void applyPort()}>
+                      {t("connections.dav.savePort")}
+                    </button>
+                  </div>
+                </div>
+                <span className="connect-field-hint">{t("connections.addSheet.oneTime")}</span>
+                <ol className="connect-steps">
+                  {steps.map((key) => (
+                    <li key={key}>{t(key)}</li>
+                  ))}
+                </ol>
+                {(made.failed || problem) && (
+                  <p className="connect-problem" role="alert">
+                    {made.failed ? t("connections.addSheet.levelsFailed", { reason: made.failed, name: made.connection.name }) : problem}
+                  </p>
+                )}
+                <div className={`connect-wait${connected ? " is-done" : ""}`} role="status">
+                  {connected ? (
+                    <CircleCheck {...icon("md")} aria-hidden="true" className="connect-done-glyph" />
+                  ) : (
+                    <Spinner small />
+                  )}
+                  <span className="connect-wait-text">
+                    <span>
+                      {connected
+                        ? t("connections.addSheet.connected", { name: made.connection.name })
+                        : t("connections.addSheet.waiting", { name: made.connection.name })}
+                    </span>
+                  </span>
+                </div>
+              </div>
+              <div className="sheet-actions">
+                <button className="primary" onClick={onClose}>
+                  {t("common.done")}
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    </Portal>
+  );
+}
+
+function McpAddSheet({
   initialName,
   connections,
   onClose,
@@ -184,11 +590,16 @@ export function AddSheet({
   const connect = async () => {
     setBusy(true);
     setProblem(null);
-    let added: { connection: Connection; setup: Setup };
+    let added: { connection: Connection; setup: Setup | null; dav: DavSetup | null };
     try {
-      added = await connectionsApi.add(trimmed);
+      added = await connectionsApi.add(trimmed, "mcp");
     } catch (e) {
       setProblem(said(e));
+      setBusy(false);
+      return;
+    }
+    if (!added.setup) {
+      setProblem(t("connections.said.notRunning"));
       setBusy(false);
       return;
     }
@@ -202,7 +613,7 @@ export function AddSheet({
         if (failed === null) failed = said(e);
       }
     }
-    setMade({ ...added, failed });
+    setMade({ connection: added.connection, setup: added.setup, failed });
     setBusy(false);
     setStep("setup");
   };

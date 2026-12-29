@@ -2195,7 +2195,8 @@
     "title": "Connexions",
     "empty": "Aucune app connectée",
     "add": "Ajouter une app…",
-    "footer": "Skykeep s’ouvre en arrière-plan quand une app connectée en a besoin.",
+    "addDav": "Ajouter une app CalDAV…",
+    "footer": "Skykeep s’ouvre en arrière-plan quand une app d’IA connectée en a besoin.",
     "waitingHeading": "En attente de votre réponse",
     "review": "Examiner",
     "appsHeading": "Apps",
@@ -2487,6 +2488,27 @@
       },
       "why": "{name} a lu {what}. Un texte écrit par quelqu’un d’autre pourrait orienter {name}. Autoriser cette modification ?"
     },
+    "dav": {
+      "addTitle": "Connecter une app CalDAV",
+      "thunderbird": "Thunderbird",
+      "other": "Autre app CalDAV",
+      "serverHeading": "Serveur CalDAV local",
+      "url": "URL du serveur",
+      "username": "Nom d’utilisateur",
+      "password": "Mot de passe",
+      "port": "Port",
+      "savePort": "Enregistrer",
+      "status": "État",
+      "running": "Actif sur cet ordinateur",
+      "stopped": "Arrêté",
+      "invalidPort": "Choisissez un port entre 1024 et 65535.",
+      "tb1": "Dans Thunderbird, ouvrez Agenda, cliquez sur « Nouvel agenda… » puis choisissez « Sur le réseau ».",
+      "tb2": "Saisissez le nom d’utilisateur et l’URL du serveur ci-dessus, choisissez l’authentification de base puis collez le mot de passe lorsque cela vous est demandé.",
+      "tb3": "Sélectionnez les listes de rappels à afficher dans Thunderbird.",
+      "other1": "Ouvrez les réglages de compte CalDAV de votre app.",
+      "other2": "Saisissez l’URL du serveur, le nom d’utilisateur et le mot de passe à usage unique ci-dessus.",
+      "other3": "Actualisez le compte pour charger vos listes de rappels."
+    },
     "said": {
       "undoneBeforeSent": "Annulé avant l’envoi : iCloud ne l’a jamais reçu.",
       "undoneOnItsWay": "Annulé : la modification inverse est en route vers iCloud.",
@@ -2508,7 +2530,13 @@
       "notWaiting": "Cette demande n’attend plus : elle a reçu une réponse, a expiré ou l’app l’a arrêtée.",
       "nameLength": "Une connexion a besoin d’un nom de 1 à 60 caractères.",
       "removed": "Cette connexion a été supprimée.",
-      "partly": "Annulé en partie. {reason}"
+      "partly": "Annulé en partie. {reason}",
+      "davOnly": "Pour l’instant, seules les apps d’IA et les apps CalDAV peuvent être connectées.",
+      "davRemindersOnly": "Les connexions CalDAV n’accèdent qu’aux rappels.",
+      "davReadOnly": "Les connexions CalDAV sont en lecture seule pour l’instant.",
+      "davPortRange": "Choisissez un port entre 1024 et 65535.",
+      "davPortInUse": "Le port {port} est déjà utilisé par un autre programme. Choisissez un autre port.",
+      "davListenFailed": "Impossible d’écouter sur le port {port} : {reason}"
     }
   },
   "empty": {

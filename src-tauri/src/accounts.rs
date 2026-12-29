@@ -73,9 +73,15 @@ pub(crate) async fn claim_library(app: &tauri::AppHandle, client: &Client) -> Re
     if known.as_deref().is_some_and(|k| k != tag) {
         connections::account_changing().await;
     }
-    let mut library = data.0.lock().await;
-    let dir = state_dir(app);
-    claim_as(&mut library, &dir, &tag, &AppHandover(&data.0)).await
+    let result = {
+        let mut library = data.0.lock().await;
+        let dir = state_dir(app);
+        claim_as(&mut library, &dir, &tag, &AppHandover(&data.0)).await
+    };
+    if result.is_ok() {
+        connections::account_changed(app).await;
+    }
+    result
 }
 
 /// The waits between tries of a claim: a little over four seconds in all.

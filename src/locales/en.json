@@ -2195,7 +2195,8 @@
     "title": "Connections",
     "empty": "No apps connected",
     "add": "Add App…",
-    "footer": "Skykeep opens in the background when a connected app needs it.",
+    "addDav": "Add CalDAV App…",
+    "footer": "Skykeep opens in the background when a connected AI app needs it.",
     "waitingHeading": "Waiting for You",
     "review": "Review",
     "appsHeading": "Apps",
@@ -2487,6 +2488,27 @@
       },
       "why": "{name} read {what}. Text someone else wrote could steer {name}. Allow this change?"
     },
+    "dav": {
+      "addTitle": "Connect a CalDAV App",
+      "thunderbird": "Thunderbird",
+      "other": "Other CalDAV App",
+      "serverHeading": "Local CalDAV Server",
+      "url": "Server URL",
+      "username": "Username",
+      "password": "Password",
+      "port": "Port",
+      "savePort": "Save",
+      "status": "Status",
+      "running": "Running on this computer",
+      "stopped": "Stopped",
+      "invalidPort": "Choose a port between 1024 and 65535.",
+      "tb1": "In Thunderbird, open Calendar, then click New Calendar… and choose On the Network.",
+      "tb2": "Enter the username and server URL above, then choose Basic authentication and paste the password when prompted.",
+      "tb3": "Select the Reminders task lists you want to show in Thunderbird.",
+      "other1": "Open your app's CalDAV account settings.",
+      "other2": "Enter the server URL, username and one-time password above.",
+      "other3": "Refresh the account to load your reminder lists."
+    },
     "said": {
       "undoneBeforeSent": "Undone before it was sent: iCloud never had it.",
       "undoneOnItsWay": "Undone: the opposite change is on its way to iCloud.",
@@ -2508,7 +2530,13 @@
       "notWaiting": "This request is no longer waiting: it was answered, it timed out, or the app stopped it.",
       "nameLength": "A connection needs a name of 1 to 60 characters.",
       "removed": "That connection was removed.",
-      "partly": "Partly undone. {reason}"
+      "partly": "Partly undone. {reason}",
+      "davOnly": "Only AI apps and CalDAV apps can be connected so far.",
+      "davRemindersOnly": "CalDAV connections only access Reminders.",
+      "davReadOnly": "CalDAV connections are read-only for now.",
+      "davPortRange": "Choose a port between 1024 and 65535.",
+      "davPortInUse": "Port {port} is already in use by another program. Choose another port.",
+      "davListenFailed": "Could not listen on port {port}: {reason}"
     }
   },
   "empty": {

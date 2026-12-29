@@ -4462,8 +4462,10 @@ dependencies = [
 name = "quince-connect"
 version = "0.4.1"
 dependencies = [
+ "base64 0.22.1",
  "jiff 0.2.46",
  "libc",
+ "quick-xml 0.42.0",
  "quince-core",
  "quince-icloud",
  "quince-sync",

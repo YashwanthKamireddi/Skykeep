@@ -2195,7 +2195,8 @@
     "title": "连接",
     "empty": "没有已连接的应用",
     "add": "添加应用…",
-    "footer": "已连接的应用需要时，Skykeep 会在后台打开。",
+    "addDav": "添加 CalDAV 应用…",
+    "footer": "已连接的 AI 应用需要时，Skykeep 会在后台打开。",
     "waitingHeading": "等待你处理",
     "review": "查看",
     "appsHeading": "应用",
@@ -2487,6 +2488,27 @@
       },
       "why": "{name} 读取了{what}。他人写下的文字可能会左右 {name}。允许这项更改吗？"
     },
+    "dav": {
+      "addTitle": "连接 CalDAV 应用",
+      "thunderbird": "Thunderbird",
+      "other": "其他 CalDAV 应用",
+      "serverHeading": "本地 CalDAV 服务",
+      "url": "服务器 URL",
+      "username": "用户名",
+      "password": "密码",
+      "port": "端口",
+      "savePort": "保存",
+      "status": "状态",
+      "running": "正在此电脑上运行",
+      "stopped": "已停止",
+      "invalidPort": "请选择 1024 到 65535 之间的端口。",
+      "tb1": "在 Thunderbird 中打开“日历”，点击“新建日历…”，选择“在网络上”。",
+      "tb2": "填入上面的用户名和服务器 URL，选择基本认证，在提示时粘贴密码。",
+      "tb3": "勾选你想在 Thunderbird 中显示的提醒事项列表。",
+      "other1": "打开该应用的 CalDAV 账户设置。",
+      "other2": "填入上面的服务器 URL、用户名和一次性密码。",
+      "other3": "刷新账户以加载你的提醒事项列表。"
+    },
     "said": {
       "undoneBeforeSent": "已在发送前撤销：iCloud 从未收到它。",
       "undoneOnItsWay": "已撤销：相反的更改正在发送到 iCloud。",
@@ -2508,7 +2530,13 @@
       "notWaiting": "此请求已不再等待：它已被回应、已超时，或已被应用停止。",
       "nameLength": "连接名称需要 1 到 60 个字符。",
       "removed": "该连接已被移除。",
-      "partly": "已部分撤销。{reason}"
+      "partly": "已部分撤销。{reason}",
+      "davOnly": "目前仅支持连接 AI 应用和 CalDAV 应用。",
+      "davRemindersOnly": "CalDAV 连接仅可访问提醒事项。",
+      "davReadOnly": "CalDAV 连接目前仅支持只读。",
+      "davPortRange": "请选择 1024 到 65535 之间的端口。",
+      "davPortInUse": "端口 {port} 已被其他程序占用，请选择其他端口。",
+      "davListenFailed": "无法在端口 {port} 上监听：{reason}"
     }
   },
   "empty": {

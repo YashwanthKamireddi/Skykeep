@@ -2195,7 +2195,8 @@
     "title": "Conexiones",
     "empty": "No hay apps conectadas",
     "add": "Añadir app…",
-    "footer": "Skykeep se abre en segundo plano cuando una app conectada lo necesita.",
+    "addDav": "Añadir app CalDAV…",
+    "footer": "Skykeep se abre en segundo plano cuando una app de IA conectada lo necesita.",
     "waitingHeading": "Esperan tu respuesta",
     "review": "Revisar",
     "appsHeading": "Apps",
@@ -2487,6 +2488,27 @@
       },
       "why": "{name} leyó {what}. Un texto escrito por otra persona podría dirigir a {name}. ¿Permitir este cambio?"
     },
+    "dav": {
+      "addTitle": "Conectar una app CalDAV",
+      "thunderbird": "Thunderbird",
+      "other": "Otra app CalDAV",
+      "serverHeading": "Servidor CalDAV local",
+      "url": "URL del servidor",
+      "username": "Usuario",
+      "password": "Contraseña",
+      "port": "Puerto",
+      "savePort": "Guardar",
+      "status": "Estado",
+      "running": "En ejecución en este ordenador",
+      "stopped": "Detenido",
+      "invalidPort": "Elige un puerto entre 1024 y 65535.",
+      "tb1": "En Thunderbird, abre Calendario, haz clic en «Nuevo calendario…» y elige «En la red».",
+      "tb2": "Introduce el usuario y la URL del servidor de arriba, elige autenticación básica y pega la contraseña cuando se te pida.",
+      "tb3": "Selecciona las listas de recordatorios que quieras mostrar en Thunderbird.",
+      "other1": "Abre los ajustes de cuenta CalDAV de tu app.",
+      "other2": "Introduce la URL del servidor, el usuario y la contraseña de un solo uso de arriba.",
+      "other3": "Actualiza la cuenta para cargar tus listas de recordatorios."
+    },
     "said": {
       "undoneBeforeSent": "Deshecho antes de enviarse: iCloud nunca lo tuvo.",
       "undoneOnItsWay": "Deshecho: el cambio contrario va de camino a iCloud.",
@@ -2508,7 +2530,13 @@
       "notWaiting": "Esta solicitud ya no está esperando: se respondió, caducó o la app la detuvo.",
       "nameLength": "Una conexión necesita un nombre de 1 a 60 caracteres.",
       "removed": "Esa conexión se eliminó.",
-      "partly": "Deshecho en parte. {reason}"
+      "partly": "Deshecho en parte. {reason}",
+      "davOnly": "Por ahora solo se pueden conectar apps de IA y apps CalDAV.",
+      "davRemindersOnly": "Las conexiones CalDAV solo acceden a Recordatorios.",
+      "davReadOnly": "Por ahora, las conexiones CalDAV son de solo lectura.",
+      "davPortRange": "Elige un puerto entre 1024 y 65535.",
+      "davPortInUse": "El puerto {port} ya está en uso por otro programa. Elige otro puerto.",
+      "davListenFailed": "No se pudo escuchar en el puerto {port}: {reason}"
     }
   },
   "empty": {
