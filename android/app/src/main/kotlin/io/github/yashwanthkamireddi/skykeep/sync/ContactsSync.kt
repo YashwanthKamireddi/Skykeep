@@ -3,6 +3,7 @@ package io.github.yashwanthkamireddi.skykeep.sync
 import android.accounts.Account
 import android.content.ContentProviderOperation
 import android.content.ContentResolver
+import android.content.OperationApplicationException
 import android.net.Uri
 import android.provider.ContactsContract
 import android.provider.ContactsContract.CommonDataKinds.Email
@@ -133,7 +134,12 @@ object ContactsSync {
 
   // --- Sending ---------------------------------------------------------------------------------
 
-  private data class Change(val rawId: Long, val change: PhoneCard)
+  /** A changed card, and the count of its changes (VERSION) as it was read to be sent. */
+  private data class Change(val rawId: Long, val change: PhoneCard, val version: Long)
+
+  private fun version(cr: ContentResolver, rawId: Long): Long =
+    cr.query(android.content.ContentUris.withAppendedId(RawContacts.CONTENT_URI, rawId), arrayOf(RawContacts.VERSION), null, null, null)
+      ?.use { c -> if (c.moveToFirst()) c.getLong(0) else null } ?: -1
 
   private fun upload(
     cr: ContentResolver, account: Account, confirmed: Boolean,
@@ -167,14 +173,14 @@ object ContactsSync {
           deleted && source == null -> dropped += rawId
           // Made here and deleted before iCloud said it had it: deleted there too, if it got
           // there (the engine finds no card and takes it as done otherwise).
-          deleted && made -> changes += Change(rawId, PhoneCard(ChangeKind.DELETE, source!!, null, null, null))
+          deleted && made -> changes += Change(rawId, version = version(cr, rawId), change = PhoneCard(ChangeKind.DELETE, source!!, null, null, null))
           // Made here, its first send not answered yet (unreachable, refused for now, or the
           // process gone between choosing its id and sending): handed over again as the same new
           // card. Without its mark it read as a card this phone knew nothing of, and was
           // rewritten from iCloud, which didn't have it: deleted.
-          made -> changes += Change(rawId, PhoneCard(ChangeKind.CREATE, source!!, readPerson(cr, rawId, source, null, listIds), null, photoEdit(cr, rawId, null)))
+          made -> changes += Change(rawId, version = version(cr, rawId), change = PhoneCard(ChangeKind.CREATE, source!!, readPerson(cr, rawId, source, null, listIds), null, photoEdit(cr, rawId, null)))
           base == null && source != null -> unknown += rawId
-          deleted -> changes += Change(rawId, PhoneCard(ChangeKind.DELETE, source!!, null, base, null))
+          deleted -> changes += Change(rawId, version = version(cr, rawId), change = PhoneCard(ChangeKind.DELETE, source!!, null, base, null))
           source == null -> {
             // New on this phone: its id chosen now and kept, so a send repeated after a lost
             // answer finds the card made rather than making a second.
@@ -184,9 +190,11 @@ object ContactsSync {
               android.content.ContentValues().apply { put(RawContacts.SOURCE_ID, guid); put(RawContacts.SYNC2, MADE_HERE) },
               "${RawContacts._ID}=?", arrayOf(rawId.toString()),
             )
-            changes += Change(rawId, PhoneCard(ChangeKind.CREATE, guid, readPerson(cr, rawId, guid, null, listIds), null, photoEdit(cr, rawId, null)))
+            changes += Change(rawId, version = version(cr, rawId), change = PhoneCard(ChangeKind.CREATE, guid, readPerson(cr, rawId, guid, null, listIds), null, photoEdit(cr, rawId, null)))
           }
           else -> {
+            // Counted before it is read: a change made in between is a change since.
+            val version = version(cr, rawId)
             val person = readPerson(cr, rawId, source, base, listIds)
             val photo = photoEdit(cr, rawId, base)
             // Marked changed with nothing changed: Android marks a card edited for what isn't on
@@ -196,7 +204,7 @@ object ContactsSync {
             // marks cards for nothing (its dirty verifier), the card is compared with the one
             // last synced, and only a real change is sent.
             if (photo == null && person == base) unchanged += rawId
-            else changes += Change(rawId, PhoneCard(ChangeKind.UPDATE, source, person, base, photo))
+            else changes += Change(rawId, version = version, change = PhoneCard(ChangeKind.UPDATE, source, person, base, photo))
           }
         }
       }
@@ -218,7 +226,13 @@ object ContactsSync {
       when (val s = states[c.change.guid]?.state) {
         is SendState.Sent -> {
           sent++
-          if (c.change.kind == ChangeKind.DELETE) removeRow(cr, account, c.rawId) else settled(cr, account, c.rawId)
+          when {
+            c.change.kind == ChangeKind.DELETE -> removeRow(cr, account, c.rawId)
+            version(cr, c.rawId) == c.version -> settled(cr, account, c.rawId)
+            // Edited again while it was being sent: still changed, from what iCloud has now.
+            // Settled, the newer edit was read over with the older one and lost.
+            else -> c.change.person?.let { sentThen(cr, account, c.rawId, it) }
+          }
         }
         // Kept by the engine, in order, and handed over again next time: the row stays changed.
         is SendState.Waiting, null -> later++
@@ -281,6 +295,19 @@ object ContactsSync {
         put(RawContacts.DIRTY, 0)
         putNull(RawContacts.SYNC1)
         if (kept != null) put(RawContacts.SYNC4, kept) else putNull(RawContacts.SYNC4)
+      },
+      "${RawContacts._ID}=?", arrayOf(rawId.toString()),
+    )
+  }
+
+  /** Sent as `person`, and edited since: what iCloud has is its base now, and it stays changed. */
+  private fun sentThen(cr: ContentResolver, account: Account, rawId: Long, person: Person) {
+    cr.update(
+      RawContacts.CONTENT_URI.asAdapter(account),
+      android.content.ContentValues().apply {
+        put(RawContacts.SYNC2, personJson(person))
+        put(RawContacts.DIRTY, 1)
+        putNull(RawContacts.SYNC4)
       },
       "${RawContacts._ID}=?", arrayOf(rawId.toString()),
     )
@@ -551,12 +578,31 @@ object ContactsSync {
       }
     }
     var added = 0; var updated = 0; var unchanged = 0
-    val ops = ArrayList<ContentProviderOperation>()
+    // Each card's operations, given where in the batch they start.
+    val cards = ArrayList<(Int) -> List<ContentProviderOperation>>()
+    var count = 0
     // Pictures' bytes in the batch: a batch crosses to Android's Contacts in one binder call,
     // which takes about 1 MB, and 300 cards' pictures made one of 4.5 MB that crashed the sync
     // (10 Nov). So a batch is cut by size as well as by count.
     var bytes = 0
-    fun flush() { if (ops.isNotEmpty()) { cr.applyBatch(ContactsContract.AUTHORITY, ops); ops.clear() }; bytes = 0 }
+    fun apply(some: List<(Int) -> List<ContentProviderOperation>>) {
+      val ops = ArrayList<ContentProviderOperation>()
+      for (c in some) ops += c(ops.size)
+      cr.applyBatch(ContactsContract.AUTHORITY, ops)
+    }
+    // A card edited here since the cards were read stops its batch ([unchanged]): the others are
+    // then written one by one, and that one is left for its edit to go to iCloud first.
+    fun flush() {
+      try { if (cards.isNotEmpty()) apply(cards) } catch (_: OperationApplicationException) {
+        for (c in cards) try { apply(listOf(c)) } catch (_: OperationApplicationException) {}
+      }
+      cards.clear(); count = 0; bytes = 0
+    }
+    /** Holds only while the card has no edit waiting: checked as the batch is written, not before. */
+    fun unchanged(id: Long) = ContentProviderOperation.newAssertQuery(RawContacts.CONTENT_URI.asAdapter(account))
+      .withSelection("${RawContacts._ID}=? AND ${RawContacts.DIRTY}=0 AND ${RawContacts.DELETED}=0", arrayOf(id.toString()))
+      .withExpectedCount(1).build()
+    fun add(size: Int, card: (Int) -> List<ContentProviderOperation>) { cards += card; count += size }
 
     for (p in people) {
       val have = local.remove(p.guid)
@@ -574,11 +620,10 @@ object ContactsSync {
       val keepPicture = have != null && have.format == FORMAT && have.photoKey != null && have.photoKey == p.photo?.key
       val picture = if (keepPicture) null else p.photo?.let(photo)
       val written = if (keepPicture || picture != null) p else p.copy(photo = null)
-      if (ops.size > 300 || bytes + (picture?.size ?: 0) > BATCH_BYTES) flush()
+      if (count > 300 || bytes + (picture?.size ?: 0) > BATCH_BYTES) flush()
       bytes += picture?.size ?: 0
-      val start = ops.size
       if (have == null) {
-        ops += ContentProviderOperation.newInsert(RawContacts.CONTENT_URI.asAdapter(account))
+        val row = ContentProviderOperation.newInsert(RawContacts.CONTENT_URI.asAdapter(account))
           .withValue(RawContacts.ACCOUNT_NAME, account.name)
           .withValue(RawContacts.ACCOUNT_TYPE, account.type)
           .withValue(RawContacts.SOURCE_ID, p.guid)
@@ -587,10 +632,11 @@ object ContactsSync {
           .withValue(RawContacts.SYNC4, null)
           .withValue(RawContacts.SYNC3, FORMAT)
           .build()
-        rows(p, account, picture).forEach { ops += it.withValueBackReference(Data.RAW_CONTACT_ID, start).build() }
+        val data = rows(p, account, picture)
+        add(1 + data.size) { start -> listOf(row) + data.map { it.withValueBackReference(Data.RAW_CONTACT_ID, start).build() } }
         added++
       } else {
-        ops += ContentProviderOperation.newUpdate(RawContacts.CONTENT_URI.asAdapter(account))
+        val row = ContentProviderOperation.newUpdate(RawContacts.CONTENT_URI.asAdapter(account))
           .withSelection("${RawContacts._ID}=?", arrayOf(have.id.toString()))
           .withValue(RawContacts.SYNC1, p.etag)
           .withValue(RawContacts.SYNC2, personJson(written))
@@ -599,13 +645,14 @@ object ContactsSync {
           .build()
         // Every row rewritten from iCloud's card, but a picture that hasn't changed stays as it
         // is: fetched again on every edit to a card, a book of faces would cost a download each.
-        ops += ContentProviderOperation.newDelete(Data.CONTENT_URI.asAdapter(account))
+        val old = ContentProviderOperation.newDelete(Data.CONTENT_URI.asAdapter(account))
           .withSelection(
             if (keepPicture) "${Data.RAW_CONTACT_ID}=? AND ${Data.MIMETYPE}!=?" else "${Data.RAW_CONTACT_ID}=?",
             if (keepPicture) arrayOf(have.id.toString(), Photo.CONTENT_ITEM_TYPE) else arrayOf(have.id.toString()),
           )
           .build()
-        rows(p, account, picture).forEach { ops += it.withValue(Data.RAW_CONTACT_ID, have.id).build() }
+        val new = listOf(unchanged(have.id), row, old) + rows(p, account, picture).map { it.withValue(Data.RAW_CONTACT_ID, have.id).build() }
+        add(new.size) { new }
         updated++
       }
     }
@@ -614,10 +661,11 @@ object ContactsSync {
     val massive = gone.size > MASS_REMOVAL && gone.size * 10 > (people.size + gone.size)
     val removing = if (massive && !allowMassRemoval) emptyList() else gone
     for (id in removing + extra) {
-      if (ops.size > 300) flush()
-      ops += ContentProviderOperation.newDelete(RawContacts.CONTENT_URI.asAdapter(account))
-        .withSelection("${RawContacts._ID}=?", arrayOf(id.toString()))
+      if (count > 300) flush()
+      val gone = ContentProviderOperation.newDelete(RawContacts.CONTENT_URI.asAdapter(account))
+        .withSelection("${RawContacts._ID}=? AND ${RawContacts.DIRTY}=0", arrayOf(id.toString()))
         .build()
+      add(1) { listOf(gone) }
     }
     flush()
     markPictures(cr, account)

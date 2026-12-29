@@ -205,7 +205,7 @@ pub enum ChangeKind {
 /// `monthly` or `yearly`, every `interval`; on `week_days`, the `position` weekday of the month,
 /// `month_days` or `months`; `count` times, until the day `until`, or for ever. Made from the
 /// phone's own rule by [`read_repeat`], never by hand.
-#[derive(uniffi::Record)]
+#[derive(uniffi::Record, Clone)]
 pub struct Repeat {
     pub freq: String,
     pub interval: i64,
@@ -454,15 +454,17 @@ mod contacts;
 mod drive;
 mod keep;
 mod notes;
+mod occasions;
 mod outbox;
 mod pass;
 mod photos;
 mod reminders;
 mod search;
-pub use calendar::{CalendarSent, EventExtras, EventScope, PhoneEvent};
+pub use calendar::{CalendarSent, EventExtras, EventGuest, EventScope, GuestStatus, PhoneEvent};
 pub use contacts::{AccountProfile, Address, BookRead, PhoneCard, PhoneList, SendState, Settled};
 pub use drive::DItem;
 pub use notes::{NDoc, NFolder, NFormat, NItem, NMark, NSpan, NSync};
+pub use occasions::{Born, Occasion};
 pub use outbox::NotSent;
 pub use pass::{DataAccessNow, DataState, SessionState};
 pub use photos::{
@@ -641,10 +643,26 @@ impl Account {
         runtime().block_on(c.resume()).map_err(failed)
     }
 
-    pub fn sign_in(&self, apple_id: String, password: String) -> Result<SignIn, EngineError> {
+    /// Whether the password is remembered here from the next sign-in on: off erases the one kept.
+    pub fn remember_password(&self, remember: bool) -> Result<(), EngineError> {
+        self.client()
+            .remember_password_choice(remember)
+            .map_err(failed)
+    }
+
+    pub fn remembers_password(&self) -> bool {
+        self.client().remembers_password()
+    }
+
+    pub fn sign_in(
+        &self,
+        apple_id: String,
+        password: String,
+        remember: bool,
+    ) -> Result<SignIn, EngineError> {
         let mut c = self.client();
         match runtime()
-            .block_on(c.sign_in(&apple_id, &password))
+            .block_on(c.sign_in_remembering(&apple_id, &password, remember))
             .map_err(failed)?
         {
             quince_auth::SignInOutcome::Complete => Ok(SignIn::Complete),

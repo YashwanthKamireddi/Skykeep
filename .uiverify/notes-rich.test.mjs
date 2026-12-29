@@ -111,3 +111,12 @@ test("a numbered list nested in another counts on its own, and the outer one car
   // line ends the list; one begun at 5 goes on 6, its nested item from 1.
   assert.deepEqual(listNumbers(lines), [null, 1, 1, 2, 1, 3, 2, null, 5, 6, 1]);
 });
+
+test("a heading keeps its id, and one split in two leaves it with the first", () => {
+  const text = "Plan\nBudget\nrent";
+  const id = "0B1C2D3E-0000-4000-8000-00000000AAAA";
+  const runs = [r(5, { style: STYLE.title }), r(7, { style: STYLE.heading, section: id }), r(4)];
+  assert.deepEqual(fromDoc(toDoc(text, runs)).runs, runs);
+  const split = fromDoc(toDoc("Plan\nBud\nget\nrent", [runs[0], { ...runs[1], length: 8 }, runs[2]])).runs;
+  assert.deepEqual(split.map((x) => x.section ?? null), [null, id, null, null]);
+});

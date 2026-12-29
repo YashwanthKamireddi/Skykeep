@@ -4,7 +4,7 @@
 // no Favorite, Hide, Delete or Remove in its menus or viewer, and Delete does nothing. Photos
 // are added to one you made: from disk inside it, or from the library with Add to Shared Album.
 import { engine } from "./engine.mjs";
-import { SERVICES, installStub, openScreen } from "./stub.mjs";
+import { choices, SERVICES, installStub, openScreen } from "./stub.mjs";
 const b = await engine.launch();
 const ctx = await b.newContext({ viewport: { width: 1280, height: 800 } });
 await ctx.addInitScript(installStub, { screen: "library", services: SERVICES, twoFactor: null });
@@ -103,7 +103,7 @@ await page.waitForTimeout(300);
 ok(JSON.stringify(await page.evaluate(() => window.__photoUploadAlbums?.at(-1))) === '"SharedCollection-W"', "and what is added goes into that album, not only the library");
 // Looked at, never edited.
 await page.locator(".px-tile").first().click({ button: "right" });
-const menu = await page.locator(".row-menu").innerText();
+const menu = (await choices(page, "menuitem")).join("\n");
 ok(/Download/.test(menu) && /Copy/.test(menu) && !/Favorite|Hide|Delete|Remove|Add to Album/.test(menu), `its menu saves and copies, and edits nothing  ${JSON.stringify(menu)}`);
 await page.keyboard.press("Escape");
 await page.locator(".px-tile").first().click();
@@ -131,8 +131,8 @@ const first = page.locator(".px-tile").first();
 const firstId = await first.getAttribute("data-id");
 await first.click({ button: "right" });
 await page.locator(".row-menu [role=menuitem]", { hasText: "Add to Shared Album" }).hover();
-await page.waitForTimeout(200);
-const offered = await page.locator(".row-menu").last().innerText();
+await page.waitForTimeout(500);
+const offered = (await choices(page, "menuitem", page.locator(".row-menu").nth(1))).join("\n");
 ok(/Wallpapers/.test(offered) && !/Family/.test(offered), `it offers the shared albums you made, not ones shared with you  ${JSON.stringify(offered)}`);
 await page.locator(".row-menu [role=menuitem]", { hasText: "Wallpapers" }).click();
 await page.waitForTimeout(300);

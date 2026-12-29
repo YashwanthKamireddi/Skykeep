@@ -37,7 +37,7 @@ await page.locator(".px-tile").first().dblclick();
 await page.waitForTimeout(600);
 await page.keyboard.press("Escape");
 await openScreen(page, "Notes");
-await page.locator(".note-row").first().click().catch(() => {});
+await page.locator(".note-row").first().click({ timeout: 2000 }).catch(() => {});
 await page.waitForTimeout(400);
 // And a page from anywhere else is refused, as it must be.
 await page.evaluate(() => { const i = new Image(); i.src = "https://example.com/x.png"; document.body.append(i); });

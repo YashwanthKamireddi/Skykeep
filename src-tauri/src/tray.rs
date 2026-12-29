@@ -3,10 +3,10 @@
 use crate::apps;
 use crate::quit::shutdown;
 use crate::windows::show_window;
+#[cfg(not(target_os = "linux"))]
+use crate::words;
 #[cfg(target_os = "linux")]
 use crate::{bus, login};
-#[cfg(not(target_os = "linux"))]
-use crate::{phone, words};
 #[cfg(target_os = "linux")]
 use std::sync::atomic::{AtomicBool, Ordering};
 #[cfg(target_os = "linux")]
@@ -260,19 +260,6 @@ mod linux_tray {
             // In the window's language (words.rs); `refresh` lays it out again when that changes.
             use crate::words;
             let mut menu = Vec::new();
-            if let Some(line) = crate::phone::tray_line() {
-                menu.push(
-                    StandardItem {
-                        label: line,
-                        activate: Box::new(|tray: &mut Self| {
-                            tray.on_main(crate::apps::open_skykeep)
-                        }),
-                        ..Default::default()
-                    }
-                    .into(),
-                );
-                menu.push(MenuItem::Separator);
-            }
             menu.extend([
                 item(words::NOTES.get(), |app| crate::apps::open(app, "notes")),
                 item(words::REMINDERS.get(), |app| {
@@ -499,15 +486,7 @@ fn tray_menu<M: Manager<tauri::Wry>>(app: &M) -> tauri::Result<tauri::menu::Menu
     )?;
     let quit = MenuItem::with_id(app, "quit", words::QUIT_SKYKEEP.get(), true, None::<&str>)?;
     let line = PredefinedMenuItem::separator(app)?;
-    let phone_line = PredefinedMenuItem::separator(app)?;
-    // The iPhone, as a Mac's Batteries widget shows it (phone.rs), opening Skykeep.
-    let phone = phone::tray_line()
-        .map(|said| MenuItem::with_id(app, "skykeep", said, true, None::<&str>))
-        .transpose()?;
     let mut items: Vec<&dyn tauri::menu::IsMenuItem<_>> = Vec::new();
-    if let Some(phone) = &phone {
-        items.extend([phone as &dyn tauri::menu::IsMenuItem<_>, &phone_line]);
-    }
     items.extend(
         apps_items
             .iter()
@@ -517,7 +496,7 @@ fn tray_menu<M: Manager<tauri::Wry>>(app: &M) -> tauri::Result<tauri::menu::Menu
     Menu::with_items(app, &items)
 }
 
-/// The tray's menu again: in a new language, or with the iPhone's line changed.
+/// The tray's menu again: in a new language.
 pub(crate) async fn refresh_tray(app: &tauri::AppHandle) {
     #[cfg(target_os = "linux")]
     {

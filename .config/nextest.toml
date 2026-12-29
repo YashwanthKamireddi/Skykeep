@@ -30,6 +30,9 @@ slow-timeout = { period = "120s", terminate-after = 3 }
 # CI: every failure reported, nothing stops early, slow tests named at the end.
 [profile.ci]
 fail-fast = false
+# Two to a core on GitHub's four: most of the run's time is the Drive folder's tests waiting for
+# a save to settle, as a person's would, not computing.
+test-threads = 8
 failure-output = "immediate-final"
 final-status-level = "slow"
 

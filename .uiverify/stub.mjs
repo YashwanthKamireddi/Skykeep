@@ -68,17 +68,17 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
   ];
   const noteList = !notesFixture ? [] : [
     { guid: "n1", folderGuid: "f1", title: "Curtains",
-      snippet: "Bathroom accessories like mirror holder…",
-      body: "Curtains\nBathroom accessories like mirror holder, soap holder, shampoo, clothes hanger\nFan\nwall clock\nBed\nDining table\nTea filter\nKnife\nWashing Machine cover",
+      snippet: "Measure the bay window, then order…",
+      body: "Curtains\nMeasure the bay window, then order the rail, hooks and tiebacks\nFan\nwall clock\nLamp\nPicture frames\nTea towels\nKnife\nDoormat",
       locked: false, editable: true, pinned: false, createdAt: null, modifiedAt: 1788500000, etag: null },
-    { guid: "n2", folderGuid: "f1", title: "🔴 UNIT 1: SOFTWARE TESTING METHODOLOGIES",
-      snippet: "📌 SECTION A: 2-MARK HIGH-YIELD…",
-      body: "🔴 UNIT 1: SOFTWARE TESTING METHODOLOGIES\n\n📌 SECTION A: 2-MARK HIGH-YIELD QUESTIONS\n\nSoftware testing is the process of evaluating a system to find whether it satisfies the specified requirements, and to detect the differences between expected and actual results.",
+    { guid: "n2", folderGuid: "f1", title: "🔴 GARDEN PLAN: WHAT TO PLANT THIS SPRING",
+      snippet: "📌 BED A: SUNNY, ALONG THE FENCE…",
+      body: "🔴 GARDEN PLAN: WHAT TO PLANT THIS SPRING\n\n📌 BED A: SUNNY, ALONG THE FENCE\n\nTomatoes go at the back where the wall keeps them warm, with basil and marigolds in front of them, and the beans climb the fence from the end of April once the nights stay mild.",
       locked: false, editable: true, pinned: true, createdAt: null, modifiedAt: 1787900000, etag: null },
     { guid: "n3", folderGuid: "f1",
-      title: "These sources outline the fundamental principles and methodologies",
-      snippet: "of **Software Testing Methodologies…",
-      body: "These sources outline the fundamental principles and methodologies of **Software Testing Methodologies (CSEN3311)**, emphasizing its evolution from simple debugging to a structured, process-oriented discipline. The material details the **Software Testing Life Cycle (STLC)**, covering essential phases from initial planning and test design to execution and post-implementation review.",
+      title: "The walking route follows the old railway line along the river",
+      snippet: "to **Fern Hollow Station…",
+      body: "The walking route follows the old railway line along the river to **Fern Hollow Station (stop 12)**, turning from a paved path into a narrow track through the woods. Allow three hours with the **long loop (via the mill)**, which passes both bridges, the picnic field and the lookout before it comes back down to the car park.",
       locked: false, editable: true, pinned: false, createdAt: null, modifiedAt: 1787800000, etag: null },
   ];
   const contactList = !contactsFixture ? [] : [
@@ -169,7 +169,7 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
   // service)` (a request arrives) and `__connExpire(id)` (a wait runs out). Answers and
   // refusals are the backend's own words, so the screen is tested against what it will be told.
   const now = () => Math.floor(Date.now() / 1000);
-  const SERVICES_SHOWN = ["notes", "reminders", "calendar", "contacts"];
+  const SERVICES_SHOWN = ["notes", "reminders", "calendar", "contacts", "drive", "photos"];
   const RANK = { off: 0, read: 1, add: 2, full: 3 };
   // quince-connect policy.rs `decide_for_kind`, for the `can` each connection is shown with.
   const decideVerb = (level, verb, ask, kind = "mcp") => {
@@ -936,7 +936,7 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
         // refused until then; a wrong one said so. Every lock and unlock is noted.
         case "photos_unlock_hidden":
           (window.__hiddenCalls ??= []).push("unlock");
-          if (args.password !== "right") throw "That password isn't right.";
+          if (args.password !== "right") throw { kind: "unknown", detail: "That password isn't right." };
           window.__hiddenOpen = true;
           return null;
         case "photos_lock_hidden": (window.__hiddenCalls ??= []).push("lock"); window.__hiddenOpen = false; return null;
@@ -1400,7 +1400,7 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
         case "account_refresh":
           window.__accountRefreshes = (window.__accountRefreshes ?? 0) + 1;
           if (window.__termsAfterRefresh !== undefined) window.__termsNeeded = window.__termsAfterRefresh;
-          return { name: "Asha Rao", email: "asha@example.com", photoContact: null, webAccessAllowed: true, dataProtection: false, termsUpdateNeeded: Boolean(window.__termsNeeded), repairNeeded: Boolean(window.__repairNeeded) };
+          return { name: "Asha Rao", email: "asha@example.com", photoContact: null, webAccessAllowed: window.__webAccess ?? true, dataProtection: false, termsUpdateNeeded: Boolean(window.__termsNeeded), repairNeeded: Boolean(window.__repairNeeded) };
         // Advanced Data Protection's approval: nothing waits on one unless a test says so
         // (`window.__dataAccess`); asking again counts, and answers what the test set next.
         case "data_access_status": return window.__dataAccess ?? { state: "open", services: [], problem: null };
@@ -1594,8 +1594,7 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
         case "time_format_set":  (window.__timeFormatSet ??= []).push(args.choice); return null;
         // LC_TIME, LANG (appearance.rs): null leaves the engine's own language.
         case "network_reach": return { accounts: window.__reachAccounts ?? [], apple: ["apple.com", "icloud.com", "icloud-content.com"], subscribed: window.__reachSubscribed ?? [],
-          updates: (window.__update?.install ?? "here") === "here" ? ["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"] : [],
-          iphone: window.__reachIphone ?? [] };
+          updates: (window.__update?.install ?? "here") === "here" ? ["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"] : [] };
         // Skykeep's own updates (updates.rs). A test sets `window.__update` (an offer, an install
         // kind); Update and Restart plays the download, then the wait (`__updateHold`: "changes"
         // or "typing", lifted by setting it null), then installing. `__updateFail` fails the download.
@@ -1768,30 +1767,6 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
         case "plugin:window|set_title": (window.__titles ??= []).push(args.value); return null;
         case "plugin:window|close": (window.__closed ??= []).push(args.label); return null;
         // Connections, as connections.rs answers (see `connRows` above).
-        // The iPhone (phone.rs): its view as a suite sets it in window.__phone.
-        case "phone_view":
-          return window.__phone ?? { supported: true, enabled: false, status: "", name: null, battery: null, code: null, snap: false, previews: true };
-        case "phone_set_enabled":
-          window.__phone = { ...(window.__phone ?? { supported: true, status: "notPaired", name: null, battery: null, code: null }), enabled: Boolean(args.on) };
-          return window.__phone;
-        case "phone_apps": return window.__phoneApps ?? [];
-        case "phone_set_previews":
-          window.__phone = { ...(window.__phone ?? {}), previews: Boolean(args.on) };
-          return window.__phone;
-        case "phone_forget": return null;
-        case "phone_bluetooth_on": return null;
-        case "phone_reply_info": return window.__replyView ?? { from: "Asha Rao", said: "Are we still on for dinner tonight?", face: null };
-        case "phone_reply_send": if (window.__replyFail) throw window.__replyFail; return null;
-        case "phone_reply_close": return null;
-        case "phone_app_set_allowed":
-          window.__phoneApps = (window.__phoneApps ?? []).map((a) => a.id === args.id ? { ...a, allowed: Boolean(args.allowed) } : a);
-          return window.__phoneApps;
-        case "phone_inbox_set_enabled":
-          window.__phone = { ...(window.__phone ?? { supported: true, enabled: false, status: "", name: null, battery: null, code: null, snap: false, inboxFolder: "To this computer" }), inbox: Boolean(args.on) };
-          return window.__phone;
-        case "phone_pair":
-        case "phone_cancel_pair":
-          return null;
         case "connections_list":
           (window.__connCalls ??= []).push([cmd, args]);
           if (window.__connListFails) throw window.__connListFails;
@@ -1959,6 +1934,18 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
       }
     },
   };
+}
+
+/** What an open menu offers, once it can be read (it is placed, then shown a frame later). */
+export async function choices(page, role = "option", menu = page.locator(".picker-menu, .row-menu")) {
+  // The menu's own: a list on the screen behind it has options too.
+  const all = menu.getByRole(role);
+  for (let tries = 0; tries < 100; tries++) {
+    const said = await all.allInnerTexts();
+    if (said.length && said.every(Boolean)) return said;
+    await new Promise((r) => setTimeout(r, 30));
+  }
+  return all.allInnerTexts();
 }
 
 /**

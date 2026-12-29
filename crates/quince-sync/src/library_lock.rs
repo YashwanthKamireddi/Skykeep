@@ -736,6 +736,10 @@ const MARK_TRIES: u32 = 40;
 /// written yet), never one left behind, until it is this old.
 const MARK_MAKING: std::time::Duration = std::time::Duration::from_secs(5);
 
+/// How long one Skykeep's turn to clear a mark is waited on: clearing takes no time, so a turn
+/// still there after this was left by one that ended while it had it.
+const MARK_TURN: std::time::Duration = std::time::Duration::from_secs(1);
+
 /// How long a mark just made stands before it is counted as held (see [`mark_as`]).
 const MARK_SETTLE: std::time::Duration = std::time::Duration::from_millis(100);
 
@@ -745,12 +749,14 @@ const MARK_SETTLE: std::time::Duration = std::time::Duration::from_millis(100);
 /// whole: written to a file of this process's own and linked into place, which the system
 /// does at once or refuses because one is there (where the disk has no links, created only
 /// if absent and written — and one found empty is waited for, not cleared). A mark left
-/// behind is cleared by renaming it aside under a name of this process's own, which only one
-/// of two can do, and only if it is still the one judged left behind; then the mark is made
-/// again, as any other. Whoever made the mark that stands is the one that runs.
+/// behind is cleared by one Skykeep at a time, and only if it is still the one judged left
+/// behind ([`clear_left_behind`]); then the mark is made again, as any other. Whoever made the
+/// mark that stands is the one that runs.
 fn mark_as(dir: &Path, me: u32, running: impl Fn(u32) -> bool) -> std::io::Result<Option<Hold>> {
     std::fs::create_dir_all(dir)?;
     let path = dir.join("skykeep.pid");
+    // Another's turn to clear, and since when it has been the same one.
+    let mut turn: Option<(Vec<u8>, std::time::Instant)> = None;
     for attempt in 0..MARK_TRIES {
         if attempt > 0 {
             std::thread::sleep(std::time::Duration::from_millis(
@@ -758,9 +764,8 @@ fn mark_as(dir: &Path, me: u32, running: impl Fn(u32) -> bool) -> std::io::Resul
             ));
         }
         if place_mark(dir, &path, me)? {
-            // Ours once it has stood a moment: another clearing a mark left behind at this
-            // same instant may have renamed ours aside, and puts it back or finds another in
-            // its place — so the one still there after the moment is the one that runs.
+            // Ours once it has stood a moment: the one still there after it is the one that runs,
+            // even where another took a turn to clear for one left behind.
             std::thread::sleep(MARK_SETTLE);
             if marked_by(&path) == Some(me) {
                 return Ok(Some(Hold::Marked(path)));
@@ -785,7 +790,7 @@ fn mark_as(dir: &Path, me: u32, running: impl Fn(u32) -> bool) -> std::io::Resul
                     path.display()
                 )))
             }
-            Some(_) => clear_left_behind(dir, &path, me, &found)?,
+            Some(_) => clear_left_behind(dir, &path, me, &found, &mut turn)?,
             // Being made: wait for it, unless it has stood empty far longer than that takes.
             None => {
                 let age = std::fs::metadata(&path)
@@ -793,7 +798,7 @@ fn mark_as(dir: &Path, me: u32, running: impl Fn(u32) -> bool) -> std::io::Resul
                     .ok()
                     .and_then(|t| t.elapsed().ok());
                 if age.is_some_and(|a| a > MARK_MAKING) {
-                    clear_left_behind(dir, &path, me, &found)?;
+                    clear_left_behind(dir, &path, me, &found, &mut turn)?;
                 }
             }
         }
@@ -807,6 +812,8 @@ fn mark_as(dir: &Path, me: u32, running: impl Fn(u32) -> bool) -> std::io::Resul
 fn place_mark(dir: &Path, path: &Path, me: u32) -> std::io::Result<bool> {
     use std::io::Write;
     let own = dir.join(format!("skykeep.pid.{me}"));
+    // Its turn to clear is made this way too, and never under the same name at once: one
+    // process makes one thing at a time.
     let written = (|| {
         let mut file = std::fs::OpenOptions::new()
             .write(true)
@@ -839,28 +846,42 @@ fn place_mark(dir: &Path, path: &Path, me: u32) -> std::io::Result<bool> {
     }
 }
 
-/// Clear a mark judged left behind — holding `judged` — by renaming it aside: of two doing
-/// this at once, one renames it and the other finds it gone. Renamed aside but holding
-/// something else (made new by another Skykeep in between), it is put back.
-fn clear_left_behind(dir: &Path, path: &Path, me: u32, judged: &[u8]) -> std::io::Result<()> {
-    let aside = dir.join(format!("skykeep.pid.{me}.left"));
-    match std::fs::rename(path, &aside) {
-        Ok(()) => {}
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-        Err(e) => return Err(e),
-    }
-    if std::fs::read(&aside).ok().as_deref() != Some(judged) {
-        // Someone's new mark: back where it was, unless yet another stands there now.
-        let _ = std::fs::hard_link(&aside, path).or_else(|_| {
-            if path.exists() {
-                Ok(())
-            } else {
-                std::fs::rename(&aside, path)
+/// Clear a mark judged left behind, holding `judged`, in this process's turn: one Skykeep clears
+/// at a time (`skykeep.pid.clearing`, made as a mark is), and looks at the mark again once it is
+/// its turn. So a mark another has made since is never touched. Moved aside to be looked at and
+/// put back, as it was, a third Skykeep could make its own in between, and two ran on one library.
+///
+/// Another's turn is left to it; `turn` remembers which and since when, and one that outlasts
+/// [`MARK_TURN`] is let go of.
+fn clear_left_behind(
+    dir: &Path,
+    path: &Path,
+    me: u32,
+    judged: &[u8],
+    turn: &mut Option<(Vec<u8>, std::time::Instant)>,
+) -> std::io::Result<()> {
+    let clearing = dir.join("skykeep.pid.clearing");
+    if !place_mark(dir, &clearing, me)? {
+        let theirs = std::fs::read(&clearing).unwrap_or_default();
+        match turn {
+            Some((whose, since)) if *whose == theirs => {
+                if since.elapsed() > MARK_TURN {
+                    let _ = std::fs::remove_file(&clearing);
+                    *turn = None;
+                }
             }
-        });
+            _ => *turn = Some((theirs, std::time::Instant::now())),
+        }
+        return Ok(());
     }
-    let _ = std::fs::remove_file(&aside);
-    Ok(())
+    *turn = None;
+    let cleared = if std::fs::read(path).ok().as_deref() == Some(judged) {
+        std::fs::remove_file(path)
+    } else {
+        Ok(())
+    };
+    let _ = std::fs::remove_file(&clearing);
+    cleared
 }
 
 fn marked_by(path: &Path) -> Option<u32> {
@@ -990,6 +1011,56 @@ mod hold_tests {
                 .collect();
             assert_eq!(left.len(), 1, "round {round}: nothing else left: {left:?}");
         }
+    }
+
+    /// One held up between judging a mark left behind and clearing it, while another cleared it
+    /// and made its own: the mark that now stands is never moved, not even for a moment. Moved
+    /// aside and put back, a third could make its own in between, and two ran on one library.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_late_start_never_moves_the_mark_that_stands() {
+        use std::os::unix::fs::MetadataExt;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("skykeep.pid");
+        std::fs::write(&path, "4194999").unwrap();
+        std::thread::scope(|s| {
+            let late = s.spawn(|| {
+                mark_as(dir.path(), 1, |pid| {
+                    if pid == 4_194_999 {
+                        std::thread::sleep(std::time::Duration::from_millis(500));
+                    }
+                    pid == 2
+                })
+                .unwrap()
+            });
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            let held = mark_as(dir.path(), 2, |_| false).unwrap();
+            assert!(held.is_some());
+            // Renaming or linking a file changes this, whatever name it ends under.
+            let stood = |m: std::fs::Metadata| (m.ino(), m.ctime(), m.ctime_nsec());
+            let before = stood(std::fs::metadata(&path).unwrap());
+            assert!(late.join().unwrap().is_none(), "another Skykeep has it");
+            assert_eq!(
+                stood(std::fs::metadata(&path).unwrap()),
+                before,
+                "left alone"
+            );
+            drop(held);
+        });
+    }
+
+    /// A Skykeep that ended while clearing left its turn behind: the next start gets past it.
+    #[test]
+    fn a_turn_to_clear_left_behind_does_not_keep_skykeep_out() {
+        if !cfg!(target_os = "linux") {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("skykeep.pid"), "4194999").unwrap();
+        std::fs::write(dir.path().join("skykeep.pid.clearing"), "4194998").unwrap();
+        let held = mark_as(dir.path(), 7, |_| false).unwrap();
+        assert!(held.is_some());
+        assert!(!dir.path().join("skykeep.pid.clearing").exists());
     }
 
     /// A mark with nothing in it yet is another Skykeep's, made a moment ago and about to say

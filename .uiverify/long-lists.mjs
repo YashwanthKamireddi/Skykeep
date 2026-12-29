@@ -52,7 +52,7 @@ const say = (what, n, { took, worst }) => {
   ok(worst < BUDGET, `${what} with ${n.toLocaleString("en")} rows within ${BUDGET} ms (${worst.toFixed(0)} ms)`);
 };
 
-const b = await engine.launch();
+const b = await engine.launch({ realTime: true });
 
 async function open(n, fixture, extra) {
   const ctx = await b.newContext({ viewport: { width: 1280, height: 800 } });

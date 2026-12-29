@@ -55,15 +55,17 @@ sealed interface Key : NavKey {
   /** An event open, at one of its occurrences ([begin] to [end], milliseconds). */
   @Serializable data class CalendarEvent(val id: Long, val begin: Long, val end: Long) : Key
   /**
-   * An event being edited ([id]), or a new one (`id` null) on the day [day] (epoch day), at
-   * [hour] when one was chosen; [begin] is the occurrence edited. `ask` keeps two new ones apart.
+   * An event being edited ([id]), or a new one (`id` null) on the day [day] (epoch day), [from]
+   * and [to] its minutes when they were chosen; [begin] is the occurrence edited. [copy] makes a new one like it. `ask` keeps two new ones apart.
    */
-  @Serializable data class EventEdit(val id: Long? = null, val day: Long = 0, val hour: Int? = null, val begin: Long = 0, val ask: Long = 0) : Key
+  @Serializable data class EventEdit(val id: Long? = null, val day: Long = 0, val from: Int? = null, val to: Int? = null, val begin: Long = 0, val copy: Boolean = false, val ask: Long = 0) : Key
 
   /** Contacts: everyone, by name. */
   @Serializable data object ContactsHome : Key
-  /** A contact's card, by its row (`rawId` null: a new one, being made). `ask` keeps two new ones apart. */
-  @Serializable data class Contact(val rawId: Long?, val ask: Long = 0) : Key
+  /** A contact's card, by its row. */
+  @Serializable data class Contact(val rawId: Long) : Key
+  /** A card being edited, or a new one (`rawId` null) going in the list [group] it was made from. `ask` keeps two new ones apart. */
+  @Serializable data class ContactEdit(val rawId: Long? = null, val group: Long? = null, val ask: Long = 0) : Key
 
   /** iCloud Drive's top. */
   @Serializable data object DriveHome : Key
@@ -114,6 +116,6 @@ internal fun Key.app(): Palette.App? = when (this) {
   Key.PhotosHome, Key.PhotosCollections, is Key.PhotosPlace -> Palette.App.Photos
   Key.DriveHome, is Key.DriveFolder -> Palette.App.Drive
   Key.CalendarHome, is Key.CalendarEvent, is Key.EventEdit -> Palette.App.Calendar
-  Key.ContactsHome, is Key.Contact -> Palette.App.Contacts
+  Key.ContactsHome, is Key.Contact, is Key.ContactEdit -> Palette.App.Contacts
   else -> null
 }

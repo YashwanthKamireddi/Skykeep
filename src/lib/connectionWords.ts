@@ -4,7 +4,7 @@
  */
 import { messageOf } from "./ipc.ts";
 import { t, type Key, type Words } from "./i18n.ts";
-import type { About, Act, Action, ActivityLine, Approval, Others, Words as LineWords } from "./connections.ts";
+import type { About, Act, Action, ActivityLine, Approval, Fact, Others, Words as LineWords } from "./connections.ts";
 
 /**
  * What the backend says in English and the screen says in the reader's language: its answers
@@ -28,6 +28,15 @@ const SAID: Record<string, Key> = {
   "This repeating reminder has moved on to its next date, and that can't be taken back from here.":
     "connections.said.repeatingMoved",
   "The note has changed since, and the added text is no longer at its end.": "connections.said.noteChanged",
+  "What was changed again since stays as it is now.": "connections.said.changedAgain",
+  "iCloud already has this change, and Skykeep can't take it back.":
+    "connections.said.sentForGood",
+  "This isn't there any more, so there is nothing to change back.":
+    "connections.said.goneSince",
+  "This reminder is already back.": "connections.said.alreadyBack",
+  "The list this was in is gone, so it can't be brought back.": "connections.said.listGone",
+  "This event can't be changed back from here: it has guests now, or its calendar can't be changed.":
+    "connections.said.eventHeld",
   "Connections aren't running yet. Try again in a moment.": "connections.said.notRunning",
   "This request is no longer waiting: it was answered, it timed out, or the AI app stopped it.": "connections.said.notWaiting",
   "A connection needs a name of 1 to 60 characters.": "connections.said.nameLength",
@@ -77,6 +86,14 @@ const WANTS: Record<Act, [Key, Key]> = {
   noteAdd: ["connections.words.act.noteAdd", "connections.words.act.noteAdd"],
   noteAppend: ["connections.words.act.noteAppend", "connections.words.act.noteAppend"],
   eventAdd: ["connections.words.act.eventAdd", "connections.words.act.eventAdd"],
+  reminderUpdate: ["connections.words.act.reminderUpdateOne", "connections.words.act.reminderUpdateMany"],
+  reminderDelete: ["connections.words.act.reminderDeleteOne", "connections.words.act.reminderDeleteMany"],
+  eventUpdate: ["connections.words.act.eventUpdate", "connections.words.act.eventUpdate"],
+  eventUpdateFuture: ["connections.words.act.eventUpdateFuture", "connections.words.act.eventUpdateFuture"],
+  eventUpdateAll: ["connections.words.act.eventUpdateAll", "connections.words.act.eventUpdateAll"],
+  eventDelete: ["connections.words.act.eventDelete", "connections.words.act.eventDelete"],
+  eventDeleteFuture: ["connections.words.act.eventDeleteFuture", "connections.words.act.eventDeleteFuture"],
+  eventDeleteAll: ["connections.words.act.eventDeleteAll", "connections.words.act.eventDeleteAll"],
 };
 const DID: Record<Act, [Key, Key]> = {
   reminderAdd: ["connections.words.did.reminderAddOne", "connections.words.did.reminderAddMany"],
@@ -85,20 +102,34 @@ const DID: Record<Act, [Key, Key]> = {
   noteAdd: ["connections.words.did.noteAdd", "connections.words.did.noteAdd"],
   noteAppend: ["connections.words.did.noteAppend", "connections.words.did.noteAppend"],
   eventAdd: ["connections.words.did.eventAdd", "connections.words.did.eventAdd"],
+  reminderUpdate: ["connections.words.did.reminderUpdateOne", "connections.words.did.reminderUpdateMany"],
+  reminderDelete: ["connections.words.did.reminderDeleteOne", "connections.words.did.reminderDeleteMany"],
+  eventUpdate: ["connections.words.did.eventUpdate", "connections.words.did.eventUpdate"],
+  eventUpdateFuture: ["connections.words.did.eventUpdateFuture", "connections.words.did.eventUpdateFuture"],
+  eventUpdateAll: ["connections.words.did.eventUpdateAll", "connections.words.did.eventUpdateAll"],
+  eventDelete: ["connections.words.did.eventDelete", "connections.words.did.eventDelete"],
+  eventDeleteFuture: ["connections.words.did.eventDeleteFuture", "connections.words.did.eventDeleteFuture"],
+  eventDeleteAll: ["connections.words.did.eventDeleteAll", "connections.words.did.eventDeleteAll"],
 };
 const READ: Record<NonNullable<Extract<LineWords, { key: "read" }>["noun"]>, [Key, Key]> = {
   note: ["connections.words.read.noteOne", "connections.words.read.noteMany"],
   reminder: ["connections.words.read.reminderOne", "connections.words.read.reminderMany"],
   event: ["connections.words.read.eventOne", "connections.words.read.eventMany"],
   contact: ["connections.words.read.contactOne", "connections.words.read.contactMany"],
+  file: ["connections.words.read.fileOne", "connections.words.read.fileMany"],
+  photo: ["connections.words.read.photoOne", "connections.words.read.photoMany"],
 };
-const OTHERS: Record<Others["from"] | "noteSharedBy", Key> = {
+const OTHERS: Record<Others["from"] | "noteSharedBy" | "fileSharedBy", Key> = {
   note: "connections.words.others.note",
   noteShared: "connections.words.others.noteShared",
   noteSharedBy: "connections.words.others.noteSharedBy",
   reminder: "connections.words.others.reminder",
   eventTheirs: "connections.words.others.eventTheirs",
   eventInvite: "connections.words.others.eventInvite",
+  file: "connections.words.others.file",
+  fileShared: "connections.words.others.fileShared",
+  fileSharedBy: "connections.words.others.fileSharedBy",
+  photo: "connections.words.others.photo",
 };
 
 /** A change's facts, ready for its words. One item is said by its title, several by count. */
@@ -119,27 +150,65 @@ export function cardTitle(w: Words, a: Approval): string {
   return action ? w.t("connections.words.wants", { name: a.clientName, action }) : a.title;
 }
 
-/** The line under an item on the card: when it is due, its list, how much text it adds, or
- *  when the event is. */
-export function aboutSaid(w: Words, item: { detail: string | null; about?: About | null }): string | null {
-  const { t, plural, dateText, rangeText } = w;
+/** A day or a time. A day's reminder is kept at that day's midnight UTC: the day is read there. */
+function daySaid({ dateText }: Words, at: number, allDay: boolean): string {
+  const date = new Date(at * 1000);
+  return allDay ? dateText(date, { dateStyle: "medium", timeZone: "UTC" }) : dateText(date, { dateStyle: "medium", timeStyle: "short" });
+}
+
+/** When an event is. Whole days run to the midnight after the last one, which is not a day of
+ *  the event. */
+function spanSaid({ t, rangeText }: Words, a: { start: number; end: number; allDay: boolean }): string {
+  return a.allDay
+    ? t("connections.words.allDay", { date: rangeText(new Date(a.start * 1000), new Date((a.end - 1) * 1000), { dateStyle: "medium" }) })
+    : rangeText(new Date(a.start * 1000), new Date(a.end * 1000), { dateStyle: "medium", timeStyle: "short" });
+}
+
+/** What a field holds, before a change or after it. */
+function factSaid(w: Words, f: Fact): string {
+  const { t } = w;
+  switch (f.key) {
+    case "text":
+      return quoted(w, f.text);
+    case "day":
+      return daySaid(w, f.at, f.allDay);
+    case "span":
+      return spanSaid(w, f);
+    case "flag":
+      return t(f.on ? "connections.words.fact.on" : "connections.words.fact.off");
+    case "priority":
+      return t(`connections.words.priority.${f.level}`);
+    default:
+      return t("connections.words.fact.none");
+  }
+}
+
+/** The lines under an item on the card: when it is due, its list, how much text it adds, when
+ *  the event is, or, for an update, each field from what it is to what it will be. */
+export function aboutSaid(w: Words, item: { detail: string | null; about?: About | null }): string[] {
+  const { t } = w;
+  const a = item.about;
+  if (a?.key === "changes") {
+    return a.changes.map((c) => t("connections.words.change", { field: t(`connections.words.field.${c.field}`), from: factSaid(w, c.from), to: factSaid(w, c.to) }));
+  }
+  const line = lineAbout(w, item);
+  return line ? [line] : [];
+}
+
+function lineAbout(w: Words, item: { detail: string | null; about?: About | null }): string | null {
+  const { t, plural } = w;
   const a = item.about;
   switch (a?.key) {
-    case "due": {
-      const at = new Date(a.at * 1000);
-      // A day's reminder is kept at that day's midnight UTC: the day is read there.
-      const date = a.allDay ? dateText(at, { dateStyle: "medium", timeZone: "UTC" }) : dateText(at, { dateStyle: "medium", timeStyle: "short" });
-      return t("connections.words.due", { date });
-    }
+    case "due":
+      return t("connections.words.due", { date: daySaid(w, a.at, a.allDay) });
+    case "goes":
+      return a.subtasks > 0 ? t(`connections.words.goes${plural(a.subtasks)}`, { place: a.place, count: counted(w, a.subtasks) }) : a.place;
     case "inList":
       return a.place;
     case "adds":
       return t(`connections.words.adds${plural(a.characters)}`, { count: counted(w, a.characters) });
     case "when":
-      // Whole days run to the midnight after the last one, which is not a day of the event.
-      return a.allDay
-        ? t("connections.words.allDay", { date: rangeText(new Date(a.start * 1000), new Date((a.end - 1) * 1000), { dateStyle: "medium" }) })
-        : rangeText(new Date(a.start * 1000), new Date(a.end * 1000), { dateStyle: "medium", timeStyle: "short" });
+      return spanSaid(w, a);
     default:
       return item.detail;
   }
@@ -149,7 +218,8 @@ export function aboutSaid(w: Words, item: { detail: string | null; about?: About
 export function whySaid(w: Words, a: Approval): string | null {
   const { t } = w;
   const o = a.others;
-  const key = o && OTHERS[o.from === "noteShared" && o.owner ? "noteSharedBy" : o.from];
+  const from = o && ((o.from === "noteShared" || o.from === "fileShared") && o.owner ? (`${o.from}By` as const) : o.from);
+  const key = from && OTHERS[from];
   if (!o || !key) return a.why;
   const what = t(key, { title: quoted(w, o.title), owner: o.owner ?? "" });
   return t("connections.words.why", { name: a.clientName, what });
@@ -178,9 +248,9 @@ export function forAWhileSaid({ t, plural }: Words, a: Approval): string | null 
   return f ? t(`connections.card.forAWhile${plural(f.minutes)}`, { place: f.place, count: f.minutes }) : a.allowForAWhile;
 }
 
-/** What can't be taken back once the change syncs. */
+/** Whether the change can be taken back, where that is worth knowing before allowing it. */
 export function consequenceSaid({ t }: Words, a: Approval): string | null {
-  return a.consequenceKey === "noRecentlyDeleted" ? t("connections.card.noRecentlyDeleted") : a.consequence;
+  return a.consequenceKey ? t(`connections.card.${a.consequenceKey}`) : a.consequence;
 }
 
 /** A line of Activity, the app named as `name`: "Claude added “Milk” to Groceries". */

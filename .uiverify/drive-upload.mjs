@@ -1,4 +1,4 @@
-import { openScreen } from "./stub.mjs";
+import { choices, openScreen } from "./stub.mjs";
 // Uploading from Drive: each file named, with its own progress, and a verdict per file.
 //
 // "Uploading…" on the button said nothing about which of forty photos had gone. The tray must
@@ -67,7 +67,7 @@ const ok = (pass, yes, no) => {
 };
 
 await page.getByRole("button", { name: "Upload", exact: true }).click();
-const items = await page.getByRole("menuitem").allInnerTexts();
+const items = await choices(page, "menuitem", page.getByRole("menu"));
 ok(
   JSON.stringify(items) === JSON.stringify(["Files", "Folder"]),
   "Upload offers files or a whole folder",

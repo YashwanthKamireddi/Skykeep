@@ -3,10 +3,6 @@
 use crate::commands::auth::refreshed_some;
 use crate::commands::calendar_feeds::Feeds;
 use crate::commands::contacts::warm_contact_photos;
-#[cfg(target_os = "linux")]
-use crate::phone;
-#[cfg(target_os = "linux")]
-use crate::phone_icons;
 use crate::state::{Auth, Data, UiResult, SYNCED};
 use crate::tray::refresh_tray;
 use crate::{alerts, dav, outbox, photos, push, refresh, updates, words};
@@ -88,10 +84,18 @@ pub(crate) async fn sync_app_set(
     app.emit(SYNCED, refresh::status_changed(&data.0, &[]).await)
         .ok();
     if !on {
+        // A Free Up run underway stops after the batch being checked: nothing more of a
+        // switched-off app leaves iCloud.
+        if service == "photos" || service == "drive" {
+            quince_backup::free_up::stop();
+        }
         return Ok(());
     }
     outbox::kick();
     push::wake();
+    if service == "drive" {
+        quince_vfs::retry_now();
+    }
     if service == "photos" {
         photos::work(app.clone());
         photos::keep_ahead(app.clone());
@@ -117,24 +121,13 @@ pub(crate) async fn sync_app_set(
 /// only for an account kept there), the host of each calendar
 /// subscribed to, which only its own client can reach, and GitHub's release servers, which
 /// only the updater's client can reach (`quince_auth::releases::RELEASE_HOSTS`) — listed only
-/// for a copy that updates itself, since no other ever contacts them. And while the iPhone is
-/// on, the App Store's lookup and Apple's image servers, for its apps' icons (phone_icons.rs).
+/// for a copy that updates itself, since no other ever contacts them.
 #[derive(serde::Serialize)]
 pub(crate) struct Reach {
     accounts: Vec<String>,
     apple: Vec<&'static str>,
     subscribed: Vec<String>,
     updates: Vec<&'static str>,
-    iphone: Vec<&'static str>,
-}
-
-/// The hosts reached for the iPhone's apps' icons, while the iPhone is on.
-fn iphone_reach() -> Vec<&'static str> {
-    #[cfg(target_os = "linux")]
-    if phone::phone_view().enabled {
-        return phone_icons::HOSTS.to_vec();
-    }
-    Vec::new()
 }
 
 #[tauri::command]
@@ -169,7 +162,6 @@ pub(crate) async fn network_reach(
         } else {
             Vec::new()
         },
-        iphone: iphone_reach(),
     })
 }
 

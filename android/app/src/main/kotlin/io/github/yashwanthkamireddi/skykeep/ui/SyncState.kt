@@ -56,6 +56,14 @@ fun syncOne(account: Account, authority: String) {
   ContentResolver.requestSync(account, authority, now)
 }
 
+/**
+ * What was just changed here in the phone's own Contacts or Calendar goes to iCloud now, as a note
+ * does: Android alone would send it when it next suits it, minutes later. Not with its sync off.
+ */
+fun sendChanges(account: Account, authority: String) {
+  if (ContentResolver.getSyncAutomatically(account, authority)) syncOne(account, authority)
+}
+
 /** What the screens show about syncing, as it is now: a new one for each change, never changed in place. */
 @Immutable
 data class SyncView(
@@ -69,6 +77,8 @@ data class SyncView(
   val active: Set<String> = emptySet(),
   /** The iCloud apps switched off, which don't sync at all (ICLOUD_APPS). */
   val off: Set<String> = emptySet(),
+  /** Contacts or Calendar with its switch off: nothing goes or comes on its own, only when asked for. */
+  val onlyAsked: Set<String> = emptySet(),
 )
 
 /**
@@ -87,11 +97,12 @@ fun rememberSyncView(account: Account?, asked: Long): SyncView {
     // A service that doesn't sync here (Contacts or Calendar without access), or an iCloud app
     // switched off, never answers.
     val off = account?.let { a -> ICLOUD_APPS.filter { switchedOff(a, it) }.toSet() }.orEmpty()
+    val onlyAsked = account?.let { a -> (AUTHORITIES - ICLOUD_APPS.toSet()).filter { !ContentResolver.getSyncAutomatically(a, it) }.toSet() }.orEmpty()
     val due = (account?.let { syncedHere(it) } ?: AUTHORITIES) - off
     val waiting = asked > 0 && System.currentTimeMillis() - asked < 120_000 &&
       due.any { (last[it]?.at ?: 0) < asked }
     val active = if (account == null) emptySet() else AUTHORITIES.filter { ContentResolver.isSyncActive(account, it) || it in working }.toSet()
-    return SyncView(waiting || active.isNotEmpty(), last, AUTHORITIES.sumOf { Outcome.held(context, it) }, active, off)
+    return SyncView(waiting || active.isNotEmpty(), last, AUTHORITIES.sumOf { Outcome.held(context, it) }, active, off, onlyAsked)
   }
   var view by remember(account, asked) { mutableStateOf(read()) }
   androidx.compose.runtime.LaunchedEffect(Unit) {

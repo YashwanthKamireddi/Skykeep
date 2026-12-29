@@ -2,7 +2,7 @@
 // confirm, through the same commands the apps use (event_save, contacts_import). The quick
 // capture window is one field: Enter makes the reminder or note and the window closes.
 import { engine } from "./engine.mjs";
-import { SERVICES, installStub } from "./stub.mjs";
+import { choices, installStub, SERVICES } from "./stub.mjs";
 
 // Against `npx vite preview --port 4173 --strictPort`; BASE points elsewhere when that port is taken.
 const BASE = process.env.URL ?? process.env.BASE ?? "http://localhost:4173";
@@ -93,7 +93,7 @@ async function page(url, arrivals, stub = {}) {
 
   // Choose another calendar, then add.
   await picker.click();
-  const offered = (await p.getByRole("option").allInnerTexts()).map((t) => t.replace("✓", "").trim());
+  const offered = (await choices(p)).map((t) => t.replace("✓", "").trim());
   ok(!offered.some((t) => /Holidays|Birthdays/.test(t)) && offered.length > 1, `only calendars that take events are offered  ${JSON.stringify(offered)}`);
   const option = p.getByRole("option", { selected: false }).first();
   const chosen = (await option.innerText()).replace("✓", "").trim();

@@ -98,7 +98,7 @@ ok(named?.drivewsid === PLAN && named?.name === "Semester Plan 3.pdf", `named â€
 await settled().catch(() => {});
 
 // Duplicate and a paste where it was copied: the same name rule, "Notes copy.txt" then "copy 2".
-await page.locator(".drive-rows").click({ position: { x: 5, y: 5 } }).catch(() => {});
+await page.locator(".drive-rows").click({ position: { x: 5, y: 5 }, timeout: 2000 }).catch(() => {});
 await page.keyboard.press("Control+ArrowUp");
 await row("Notes").waitFor();
 await row("Notes").click();

@@ -139,6 +139,8 @@ internal fun serviceStatus(shell: Shell, authority: String, now: Long): Pair<Str
     authority in shell.sync.off -> stringResource(R.string.main_sync_off) to Tone.Calm
     authority in shell.sync.active -> stringResource(R.string.main_syncing) to Tone.Calm
     last == null && shell.sync.busy -> stringResource(R.string.main_setting_up) to Tone.Calm
+    // Its switch off, what is here is as old as the last sync asked for: never "Up to date".
+    authority in shell.sync.onlyAsked && last?.ok != false -> stringResource(R.string.main_sync_off) to Tone.Calm
     last == null -> stringResource(R.string.main_not_synced_yet) to Tone.Calm
     // Advanced Data Protection: waiting on the person, not failing.
     last.paused -> stringResource(R.string.main_waiting_for_your_approval) to Tone.Caution

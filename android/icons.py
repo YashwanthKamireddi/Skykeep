@@ -26,6 +26,8 @@ MAP = {  # drawable: Lucide icon
   "ic_list_checks": "list-checks", "ic_list_ordered": "list-ordered",
   "ic_indent": "list-indent-increase", "ic_outdent": "list-indent-decrease",
   "ic_phone": "phone", "ic_message": "message-circle", "ic_mail": "mail",
+  "ic_view_week": "columns-4", "ic_view_days": "columns-3", "ic_view_day": "rectangle-vertical", "ic_view_year": "layout-grid",
+  "ic_place": "map-pin", "ic_copy": "copy", "ic_bell": "bell", "ic_repeat": "repeat",
   "ic_add_field": "circle-plus", "ic_remove_field": "circle-minus", "ic_users": "users",
 }
 # Drawn filled as well as stroked: a favourite's heart, set apart from the outline.

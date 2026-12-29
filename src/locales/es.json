@@ -1,5 +1,6 @@
 {
   "common": {
+    "capsLockOn": "Bloq Mayús está activado",
     "cancel": "Cancelar",
     "done": "OK",
     "delete": "Eliminar",
@@ -60,7 +61,15 @@
     "didntUpdate": "No se ha actualizado",
     "off": "Sincronización desactivada",
     "turnOn": "Activar",
-    "photosPreparing": "Apple aún está preparando tu fototeca. Aparecerá aquí cuando esté lista."
+    "photosPreparing": "Apple aún está preparando tu fototeca. Aparecerá aquí cuando esté lista.",
+    "offIn": {
+      "photos": "Fotos está desactivado en Ajustes › Apps que usan iCloud.",
+      "drive": "iCloud Drive está desactivado en Ajustes › Apps que usan iCloud.",
+      "notes": "Notas está desactivado en Ajustes › Apps que usan iCloud.",
+      "reminders": "Recordatorios está desactivado en Ajustes › Apps que usan iCloud.",
+      "contacts": "Contactos está desactivado en Ajustes › Apps que usan iCloud.",
+      "calendar": "Calendarios está desactivado en Ajustes › Apps que usan iCloud."
+    }
   },
   "settings": {
     "yourAppleAccount": "Tu cuenta de Apple",
@@ -153,6 +162,13 @@
     "exportCancelled": "Exportación cancelada. No ha quedado nada a medias.",
     "exportedTo": "Exportado a {folder}",
     "thisComputer": "Este ordenador",
+    "keepAll": "Conservar todos los archivos en este ordenador",
+    "keepAllChecking": "Comprobando qué descargar…",
+    "keepAllDownloading": "{done} de {total} descargados",
+    "keepAllShort": "Se necesitan {size} más de espacio libre",
+    "keepAllFailedOne": "{count} archivo aún no se ha podido descargar",
+    "keepAllFailedMany": "{count} archivos aún no se han podido descargar",
+    "keepAllDone": "{size} en este ordenador",
     "driveFolder": "Carpeta de Drive",
     "driveUpToDate": "Actualizado · {path}",
     "driveFilesWaitingOne": "1 archivo en espera — {failure}",
@@ -234,8 +250,6 @@
     "whatSkykeepTalksTo": "Con qué se conecta Skykeep",
     "apple": "Apple",
     "appleReachDesc": "y todas las direcciones que dependen de ellos, para tu iCloud. Estas conexiones no pueden llegar a nada más.",
-    "iphoneIcons": "Iconos y portadas del iPhone",
-    "iphoneIconsReachDesc": "El App Store de Apple, para el icono de cada app del iPhone cuyas notificaciones llegan aquí y la portada de lo que reproduce el iPhone. Solo se envían el identificador de la app y el título, artista y álbum de la canción, nada sobre ti.",
     "calendarAccounts": "Cuentas de calendario",
     "calendarSubscriptions": "Suscripciones a calendarios",
     "updates": "Actualizaciones",
@@ -284,13 +298,14 @@
     "appleAccount": "Cuenta de Apple",
     "reachIcloud": "iCloud",
     "reachGithub": "GitHub",
-    "reachAppStore": "App Store",
     "serverCountOne": "{count} servidor",
     "serverCountMany": "{count} servidores",
     "yourData": "Tus datos",
     "onThisComputer": "En este ordenador",
     "applePassword": "Contraseña de la cuenta de Apple",
     "neverSent": "Nunca se envía",
+    "rememberPassword": "Recordar contraseña",
+    "passwordDetailNotKept": "Skykeep demuestra a Apple que la conoces sin enviarla. No se guarda en este ordenador.",
     "passwordDetail": "Skykeep demuestra a Apple que la conoces sin enviarla, y la guarda con tu sesión en el llavero del sistema.",
     "analytics": "Análisis",
     "skykeepServers": "Servidores de Skykeep",
@@ -307,12 +322,13 @@
     "signingIn": "Iniciando sesión",
     "notNow": "Ahora no",
     "tryAgainIn": "Inténtalo de nuevo en {wait}s",
+    "rememberPassword": "Recordar contraseña",
     "passwordAssurance": "Tu contraseña nunca sale de este ordenador.",
     "independence": "Skykeep es independiente y no está hecho por Apple.",
     "privacySummary": "Cómo protege Skykeep tu privacidad",
     "accountOrPasswordIncorrect": "La cuenta de Apple o la contraseña no son correctas. Revisa ambas y vuelve a intentarlo.",
     "privacyDetail1Title": "Privado por diseño.",
-    "privacyDetail1Text": "Tu contraseña nunca sale de este ordenador. Skykeep demuestra que la conoces sin enviarla y guarda tu sesión en el llavero del sistema. Sin cuenta de Skykeep y sin analíticas: tu iCloud solo viaja entre este ordenador y Apple.",
+    "privacyDetail1Text": "Tu contraseña nunca sale de este ordenador. Skykeep demuestra que la conoces sin enviarla y guarda tu contraseña y tu sesión en el llavero del sistema. Sin cuenta de Skykeep y sin analíticas: tu iCloud solo viaja entre este ordenador y Apple.",
     "privacyDetail2Title": "La contraseña completa de tu cuenta de Apple.",
     "privacyDetail2Text": "Una contraseña específica para apps solo abre el correo, los contactos y los calendarios a otras apps. Notas, Recordatorios, Drive y Fotos solo se abren con un inicio de sesión completo con tu código de verificación en dos pasos, el mismo que usa icloud.com.",
     "privacyDetail3Title": "Cuentas personales de Apple.",
@@ -397,7 +413,7 @@
     "tryAgain": "Reintentar",
     "webAccessOffTitle": "Tus datos de iCloud se mantienen fuera de la web",
     "webAccessOffDesc1": "Tu cuenta de Apple usa la protección de datos avanzada con “Acceder a los datos de iCloud en la web” desactivado, así que Apple no deja que ninguna app fuera de tus dispositivos, incluido Skykeep, lea tu iCloud.",
-    "webAccessOffDesc2": "Para usar Skykeep, actívalo: en tu iPhone, abre <b>Ajustes</b>, toca tu nombre, luego <b>iCloud</b>, y activa <b>Acceder a los datos de iCloud en la web</b>. Después vuelve a iniciar sesión en Skykeep.",
+    "webAccessOffDesc2": "Para usar Skykeep, actívalo: en tu iPhone, abre <b>Ajustes</b>, toca tu nombre, luego <b>iCloud</b>, y activa <b>Acceder a los datos de iCloud en la web</b>. Luego haz clic en Reintentar.",
     "emptyServices": "Apple aún no ha ofrecido Recordatorios, Notas, iCloud Drive, Calendario ni Contactos a esta cuenta.",
     "signinBrowserActionTerms": "Inicia sesión en <b>icloud.com</b> en tu navegador, sigue lo que te pida y acepta las condiciones. Luego haz clic en Reintentar."
   },
@@ -544,6 +560,7 @@
     "linkPlaceholder": "Escribe o pega un enlace",
     "linkText": "Texto",
     "linkTextPlaceholder": "Texto que se mostrará (opcional)",
+    "linkToSection": "Enlazar a una sección",
     "linkWrong": "Ese no es un enlace que Notas pueda abrir. Prueba con una dirección web o de correo electrónico.",
     "opening": "Abriendo",
     "openInDefaultApp": "Abrir en la app predeterminada",
@@ -590,7 +607,8 @@
     "openInWindow": "Abrir nota en una ventana nueva",
     "showFoldersIn": "Mostrar las carpetas de {name}",
     "hideFoldersIn": "Ocultar las carpetas de {name}",
-    "movedNamed": "Se ha movido “{name}” a “Recién eliminado”"
+    "movedNamed": "Se ha movido “{name}” a “Recién eliminado”",
+    "pinLockedElsewhere": "Fija esta nota bloqueada en tu iPhone, iPad o Mac."
   },
   "photos": {
     "title": "Título",
@@ -2218,16 +2236,22 @@
     "meaning": {
       "off": "No puede ver ni cambiar nada aquí.",
       "read": "Puede ver tus {things}. No puede añadir, cambiar ni eliminar.",
+      "readDrive": "Puede encontrar tus archivos y leer los de texto. No puede añadir, cambiar ni eliminar.",
+      "readPhotos": "Puede encontrar tus fotos por fecha, nombre o álbum. Nunca ve las imágenes. No puede añadir, cambiar ni eliminar.",
       "add": "Puede ver tus {things} y añadir más. No puede cambiar ni eliminar.",
-      "full": "Puede ver, añadir y cambiar. Pregunta antes de eliminar."
+      "full": "Puede ver, añadir y cambiar. Pregunta antes de eliminar.",
+      "fullNotes": "Puede ver tus notas, añadir más y añadirles texto. No puede eliminar.",
+      "fullCalendar": "Puede ver, añadir y cambiar. Pregunta antes de eliminar. Nunca cambia un evento con invitados."
     },
     "things": {
       "notes": "notas",
       "reminders": "recordatorios",
       "calendar": "eventos",
-      "contacts": "contactos"
+      "contacts": "contactos",
+      "drive": "archivos",
+      "photos": "fotos"
     },
-    "lockedNotes": "Las notas bloqueadas nunca se incluyen.",
+    "lockedNotes": "Las notas bloqueadas y las fotos ocultas nunca se incluyen.",
     "askHeading": "Preguntar antes",
     "askChanges": "Antes de añadir o cambiar algo",
     "askAfterOthers": "Después de leer algo que otros pueden editar",
@@ -2353,7 +2377,8 @@
       "sharedNoteWithMany": "La nota {title} está compartida con {count} personas: lo que se escriba ahí lo verán todas ellas.",
       "sharedNoteOthers": "La nota {title} está compartida con otras personas: lo que se escriba ahí lo verán todos con quienes se comparte.",
       "publishedNote": "La nota {title} está publicada: cualquiera que tenga su enlace puede ver lo que se escriba ahí.",
-      "noRecentlyDeleted": "Recordatorios no tiene Eliminados recientemente. Una vez sincronizado, no se puede recuperar.",
+      "undoInActivity": "Puedes deshacer esto en Actividad durante 30 días.",
+      "cantUndo": "Una vez sincronizado, no se puede deshacer.",
       "expired": "No hubo respuesta a tiempo, así que se denegó. No cambió nada."
     },
     "words": {
@@ -2369,7 +2394,17 @@
         "reminderUncompleteMany": "marcar {count} recordatorios como no completados",
         "noteAdd": "añadir una nota a {place}",
         "noteAppend": "añadir texto a la nota {title}",
-        "eventAdd": "añadir un evento a {place}"
+        "eventAdd": "añadir un evento a {place}",
+        "reminderUpdateOne": "cambiar el recordatorio {title}",
+        "reminderUpdateMany": "cambiar {count} recordatorios",
+        "reminderDeleteOne": "eliminar el recordatorio {title}",
+        "reminderDeleteMany": "eliminar {count} recordatorios",
+        "eventUpdate": "cambiar el evento {title}",
+        "eventUpdateFuture": "cambiar el evento {title} y todos los futuros",
+        "eventUpdateAll": "cambiar todos los eventos de la serie {title}",
+        "eventDelete": "eliminar el evento {title}",
+        "eventDeleteFuture": "eliminar el evento {title} y todos los futuros",
+        "eventDeleteAll": "eliminar todos los eventos de la serie {title}"
       },
       "did": {
         "reminderAddOne": "{name} añadió {title} a {place}",
@@ -2380,7 +2415,17 @@
         "reminderUncompleteMany": "{name} marcó {count} recordatorios como no completados",
         "noteAdd": "{name} añadió la nota {title} a {place}",
         "noteAppend": "{name} añadió texto a la nota {title}",
-        "eventAdd": "{name} añadió el evento {title} a {place}"
+        "eventAdd": "{name} añadió el evento {title} a {place}",
+        "reminderUpdateOne": "{name} cambió el recordatorio {title}",
+        "reminderUpdateMany": "{name} cambió {count} recordatorios",
+        "reminderDeleteOne": "{name} eliminó el recordatorio {title}",
+        "reminderDeleteMany": "{name} eliminó {count} recordatorios",
+        "eventUpdate": "{name} cambió el evento {title}",
+        "eventUpdateFuture": "{name} cambió el evento {title} y todos los futuros",
+        "eventUpdateAll": "{name} cambió todos los eventos de la serie {title}",
+        "eventDelete": "{name} eliminó el evento {title}",
+        "eventDeleteFuture": "{name} eliminó el evento {title} y todos los futuros",
+        "eventDeleteAll": "{name} eliminó todos los eventos de la serie {title}"
       },
       "read": {
         "noteOne": "{name} leyó {count} nota",
@@ -2391,6 +2436,10 @@
         "eventMany": "{name} leyó {count} eventos",
         "contactOne": "{name} leyó {count} contacto",
         "contactMany": "{name} leyó {count} contactos",
+        "fileOne": "{name} leyó {count} archivo",
+        "fileMany": "{name} leyó {count} archivos",
+        "photoOne": "{name} leyó {count} foto",
+        "photoMany": "{name} leyó {count} fotos",
         "title": "{name} leyó {title}"
       },
       "triedRead": "{name} intentó leer {service}",
@@ -2400,13 +2449,42 @@
       "allDay": "{date}, todo el día",
       "addsOne": "Añade {count} carácter",
       "addsMany": "Añade {count} caracteres",
+      "goesOne": "{place}. Su subtarea se elimina con él.",
+      "goesMany": "{place}. Sus {count} subtareas se eliminan con él.",
+      "change": "{field}: {from} → {to}",
+      "field": {
+        "title": "Título",
+        "notes": "Notas",
+        "due": "Vence",
+        "flag": "Indicador",
+        "priority": "Prioridad",
+        "list": "Lista",
+        "when": "Hora",
+        "location": "Lugar",
+        "calendar": "Calendario"
+      },
+      "fact": {
+        "none": "Nada",
+        "on": "Activado",
+        "off": "Desactivado"
+      },
+      "priority": {
+        "none": "Ninguna",
+        "low": "Baja",
+        "medium": "Media",
+        "high": "Alta"
+      },
       "others": {
         "note": "{title}, una nota que puede estar compartida con otras personas",
         "noteShared": "{title}, una nota que alguien compartió contigo",
         "noteSharedBy": "{title}, una nota que {owner} compartió contigo",
         "reminder": "{title}, un recordatorio de una lista que puede estar compartida con otras personas",
         "eventTheirs": "{title}, un evento de un calendario que lleva otra persona",
-        "eventInvite": "{title}, un evento que puede ser una invitación de otra persona"
+        "eventInvite": "{title}, un evento que puede ser una invitación de otra persona",
+        "file": "{title}, un archivo que puede contener texto de otra persona",
+        "fileShared": "{title}, que alguien compartió contigo en Drive",
+        "fileSharedBy": "{title}, que {owner} compartió contigo en Drive",
+        "photo": "{title}, una foto de tu fototeca compartida"
       },
       "why": "{name} leyó {what}. Un texto escrito por otra persona podría dirigir a {name}. ¿Permitir este cambio?"
     },
@@ -2445,6 +2523,12 @@
       "changedSince": "Se cambió después de añadirse, así que Deshacer no lo eliminará: se llevaría también los cambios posteriores.",
       "repeatingMoved": "Este recordatorio periódico ya pasó a su siguiente fecha, y eso no se puede deshacer desde aquí.",
       "noteChanged": "La nota ha cambiado desde entonces y el texto añadido ya no está al final.",
+      "changedAgain": "Lo que se volvió a cambiar después se queda como está ahora.",
+      "sentForGood": "iCloud ya tiene este cambio y Skykeep no puede deshacerlo.",
+      "goneSince": "Esto ya no está, así que no hay nada que volver a cambiar.",
+      "alreadyBack": "Este recordatorio ya está de vuelta.",
+      "listGone": "La lista en la que estaba ya no existe, así que no se puede recuperar.",
+      "eventHeld": "Este evento no se puede volver a cambiar desde aquí: ahora tiene invitados o su calendario no se puede cambiar.",
       "notRunning": "Las conexiones aún no están en marcha. Vuelve a intentarlo en un momento.",
       "notWaiting": "Esta solicitud ya no está esperando: se respondió, caducó o la app la detuvo.",
       "nameLength": "Una conexión necesita un nombre de 1 a 60 caracteres.",
@@ -2457,48 +2541,6 @@
       "davPortInUse": "El puerto {port} ya está en uso por otro programa. Elige otro puerto.",
       "davListenFailed": "No se pudo escuchar en el puerto {port}: {reason}"
     }
-  },
-  "phone": {
-    "title": "iPhone",
-    "show": "Mostrar notificaciones del iPhone",
-    "pair": "Enlazar iPhone…",
-    "cancel": "Cancelar",
-    "unsupported": "Llegará pronto a este sistema.",
-    "code": "Comprueba que tu iPhone muestra {code} y toca Enlazar en el iPhone.",
-    "status": {
-      "noBluetooth": "El Bluetooth está desactivado o este ordenador no tiene.",
-      "notPaired": "Aún no hay ningún iPhone enlazado.",
-      "pairing": "En tu iPhone, abre Ajustes › Bluetooth y déjalo abierto.",
-      "away": "No está cerca. Las notificaciones volverán cuando esté al alcance.",
-      "connecting": "Conectando…",
-      "needsSharing": "En tu iPhone, abre Ajustes › Bluetooth, toca ⓘ junto a este ordenador y activa Compartir notificaciones del sistema.",
-      "live": "Llegan notificaciones",
-      "recovering": "Restableciendo el Bluetooth…"
-    },
-    "snapConnect": "Skykeep de la Snap Store necesita permiso para usar el Bluetooth. Ejecuta esto una vez en un terminal y vuelve a activarlo:",
-    "apps": {
-      "title": "Permitir notificaciones de",
-      "none": "Las apps del iPhone aparecen aquí cuando envían una notificación.",
-      "try": "Pruébalo: pide a Siri en el iPhone un temporizador de 5 segundos. Cada app aparece aquí cuando envía una notificación."
-    },
-    "previews": "Mostrar previsualizaciones",
-    "replyHint": "Responde a un mensaje desde su notificación. La primera vez, en el iPhone abre Ajustes › Bluetooth, toca ⓘ junto a este ordenador y activa Mostrar notificaciones."
-  },
-  "reply": {
-    "to": "Responder a {name}",
-    "placeholder": "Mensaje",
-    "send": "Enviar",
-    "sending": "Enviando desde tu iPhone…",
-    "hint": "Se envía desde tu iPhone. Intro para enviar, Mayús-Intro para una línea nueva.",
-    "notAllowed": "Tu iPhone aún no permite que este ordenador envíe mensajes. En el iPhone, abre Ajustes › Bluetooth, toca ⓘ junto a este ordenador y activa Mostrar notificaciones.",
-    "unknownSender": "No se pudo saber con seguridad de quién es, así que no se envió nada. Responde en el iPhone.",
-    "notPaired": "Tu iPhone no está enlazado con este ordenador.",
-    "off": "Las notificaciones del iPhone están desactivadas en Skykeep.",
-    "gone": "Este mensaje ya no está aquí.",
-    "timeout": "Tu iPhone no respondió. Comprueba que esté cerca con el Bluetooth activado.",
-    "unsupported": "Responder aún no está disponible en este sistema.",
-    "failed": "No se pudo enviar: {why}",
-    "maybeSent": "Tu iPhone no lo confirmó, pero puede que lo haya enviado. Revisa Mensajes en el iPhone antes de volver a enviarlo."
   },
   "empty": {
     "noResults": "Sin resultados",

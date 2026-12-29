@@ -41,7 +41,9 @@ for (const value of VALUES) {
   await ctx.addInitScript(([keys, v]) => { for (const k of keys) window.localStorage.setItem(k, v); }, [KEYS, value]);
   await ctx.addInitScript(installStub, fixtures);
   const urls = [["main", "/"], ...APPS.map((a) => [a, `/?app=${a}`]), ["capture reminder", "/?capture=reminder"], ["capture note", "/?capture=note"]];
-  for (const [name, path] of urls) {
+  // Side by side, as they are open on a desktop, and closed together: they share one clock
+  // (engine.mjs), and one closing as another moved it on failed the other.
+  await Promise.all(urls.map(async ([name, path]) => {
     const page = await ctx.newPage();
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
@@ -49,8 +51,7 @@ for (const value of VALUES) {
     const drawn = await draws(page);
     const failed = await page.locator(".screen-failed").count();
     ok(drawn && !errors.length && !failed, `${JSON.stringify(value)} → ${name}: draws${errors.length ? ` (threw: ${errors[0]})` : ""}${failed ? " (a screen failed)" : ""}${drawn ? "" : " (blank)"}`);
-    await page.close();
-  }
+  }));
   await ctx.close();
 }
 await b.close();

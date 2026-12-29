@@ -397,6 +397,12 @@ pub async fn run(
                         );
                     }
                 }
+                Outcome::WontFit(_) => fail(
+                    &mut report,
+                    photo,
+                    &at,
+                    "It\u{2019}s too large for this drive\u{2019}s format, or the drive doesn\u{2019}t allow its name.",
+                ),
                 Outcome::Skipped => fail(
                     &mut report,
                     photo,

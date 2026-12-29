@@ -52,6 +52,11 @@ object CalendarSync {
 
   /** The circuit breaker: more than this many events at once, and a tenth of them, waits. */
   private const val MASS = 25
+  /** No edit made here waits on the row. Android leaves the mark empty, not 0, on a row the sync
+   * itself put in: asked for 0, nothing iCloud changed later ever reached it. */
+  private const val UNEDITED = "${Events.DIRTY} IS NOT 1"
+  /** So few events going at once are the person's own doing, however many days each had. */
+  private const val FEW = 3
 
   /** An event made on this phone and not yet known to be in iCloud (SYNC_DATA5). */
   private const val MADE_HERE = "made-here"
@@ -63,9 +68,46 @@ object CalendarSync {
    */
   private const val FORMAT = "4"
 
-  /** The span read: a month back and a year ahead, both days included, in the phone's zone. */
+  /**
+   * The span every sync reads: a month back and a year ahead, both days included, in the phone's
+   * zone. No wider: Apple answers 28 days at a time, two requests each, so this is already some
+   * thirty requests an hour, and a year more would double them for months rarely looked at. A
+   * month outside it is read when it is looked at ([readFar]).
+   */
   fun span(today: LocalDate = LocalDate.now()): Pair<String, String> =
     today.minusMonths(1).toString() to today.plusMonths(12).toString()
+
+  /** The days outside the span read since the last sync, and whose account's. */
+  private var far: Pair<Account, Set<LocalDate>>? = null
+
+  /** A sync ran: a month outside the span is read again when next looked at. */
+  fun forgetFar() = synchronized(this) { far = null }
+
+  /**
+   * The days from `from` to `to` outside the span and not read since the last sync, each run
+   * before and after the span read with `read` and written in as a sync writes the span: matched
+   * by Apple's id against every row, one changed here left alone, and only what began in the days
+   * read taken as gone. A failed read throws before anything is written.
+   */
+  fun readFar(cr: ContentResolver, account: Account, from: LocalDate, to: LocalDate, today: LocalDate = LocalDate.now(), read: (String, String) -> CalendarWindow) {
+    val (first, last) = span(today).let { (a, b) -> LocalDate.parse(a) to LocalDate.parse(b) }
+    val had = synchronized(this) { far?.takeIf { it.first == account }?.second.orEmpty() }
+    val missing = generateSequence(from) { it.plusDays(1) }.takeWhile { it <= to }.filter { (it < first || it > last) && it !in had }.toList()
+    for (run in missing.partition { it < first }.toList()) {
+      if (run.isEmpty()) continue
+      val (start, end) = run.first().toString() to run.last().toString()
+      sync(cr, account, read(start, end), start, end, confirmed = false)
+      synchronized(this) { far = account to (far?.takeIf { it.first == account }?.second.orEmpty() + run) }
+    }
+  }
+
+  /** Whether a change made on this phone waits to be sent. */
+  fun waiting(cr: ContentResolver, account: Account): Boolean =
+    cr.query(
+      Events.CONTENT_URI.asAdapter(account), arrayOf(Events._ID),
+      "${Events.ACCOUNT_TYPE}=? AND ${Events.ACCOUNT_NAME}=? AND (${Events.DIRTY}=1 OR ${Events.DELETED}=1)",
+      arrayOf(account.type, account.name), null,
+    )?.use { it.count > 0 } ?: false
 
   private fun Uri.asAdapter(a: Account) = buildUpon()
     .appendQueryParameter(CalendarContract.CALLER_IS_SYNCADAPTER, "true")
@@ -94,7 +136,22 @@ object CalendarSync {
 
   // --- Sending ---------------------------------------------------------------------------------
 
-  private data class Change(val rowId: Long, val change: PhoneEvent)
+  /** A changed event, and what the person can change of it ([asRead]) as it was read to be sent. */
+  private data class Change(val rowId: Long, val change: PhoneEvent, val read: List<String?>)
+
+  /** Where [asRead]'s columns are in the query [upload] reads the changed events with. */
+  private val READ_AT = listOf(4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 3, 15)
+
+  private fun asRead(cr: ContentResolver, rowId: Long): List<String?> {
+    val columns = arrayOf(
+      Events.CALENDAR_ID, Events.TITLE, Events.EVENT_LOCATION, Events.DESCRIPTION, Events.DTSTART, Events.DTEND,
+      Events.DURATION, Events.ALL_DAY, Events.EVENT_TIMEZONE, Events.RRULE, Events.DELETED,
+      // Alerts, a repeat or the scope set in Skykeep's Calendar.
+      Events.SYNC_DATA6,
+    )
+    return cr.query(android.content.ContentUris.withAppendedId(Events.CONTENT_URI, rowId), columns, null, null, null)
+      ?.use { c -> if (c.moveToFirst()) columns.indices.map(c::getString) else null } ?: emptyList()
+  }
 
   private fun upload(cr: ContentResolver, account: Account, confirmed: Boolean, words: Resources, send: (List<PhoneEvent>) -> CalendarSent): Pair<Sent, List<Ev>> {
     // Android's calendar row id → Apple's calendar id.
@@ -129,17 +186,17 @@ object CalendarSync {
         val made = c.getString(14) == MADE_HERE
         // What an edit in Skykeep's Calendar set beyond the columns: alerts, a repeat, the scope.
         val extras = EventExtras.parse(c.getString(15))
-        val scope = if (extras.future) EventScope.FUTURE else null
+        val scope = if (extras.future == true) EventScope.FUTURE else null
         val calendar = guidOf[c.getLong(4)]
         fun ev(guid: String) = Ev(
           guid = guid, calendarGuid = calendar ?: "", title = c.getString(5) ?: "",
           location = c.getString(6)?.takeIf { it.isNotBlank() }, startsAt = 0, endsAt = 0,
           allDay = c.getInt(11) != 0, timezone = c.getString(12), notes = c.getString(7)?.takeIf { it.isNotBlank() },
-          // The link has no place on the phone: as the base had it.
+          // The link has no place in the row: as the base had it (one set here goes beside, in extras).
           url = base?.url, etag = base?.etag,
         ).let { e -> times(e, c.getLong(8), if (c.isNull(9)) null else c.getLong(9), c.getString(10)) }
         fun change(kind: ChangeKind, guid: String, event: Ev?, was: Ev?, repeat: uniffi.quince_mobile.Repeat? = null, repeatChanged: Boolean = false, alerts: List<Int>? = extras.alerts) =
-          Change(rowId, PhoneEvent(kind, guid, event, was, repeat, baseHasUrl, alerts?.map { it.toLong() }, repeatChanged, scope))
+          Change(rowId, PhoneEvent(kind, guid, event, was, repeat, baseHasUrl, alerts?.map { it.toLong() }, repeatChanged, scope, extras.url, extras.free), READ_AT.map(c::getString))
         /** A new event sent as `guid`: its repeat read the way the engine reads an .ics rule. */
         fun create(guid: String) {
           val read = c.getString(13)?.takeIf { it.isNotBlank() }?.let { rule ->
@@ -206,7 +263,13 @@ object CalendarSync {
       when (val s = states[c.change.guid]?.state) {
         is SendState.Sent -> {
           sent++
-          if (c.change.kind == ChangeKind.DELETE) removeRow(cr, account, c.rowId) else settled(cr, account, c.rowId)
+          when {
+            c.change.kind == ChangeKind.DELETE -> removeRow(cr, account, c.rowId)
+            asRead(cr, c.rowId) == c.read -> settled(cr, account, c.rowId)
+            // Edited again while it was being sent: still changed, from what iCloud has now.
+            // Settled, the newer edit was read over with the older one and lost.
+            else -> c.change.event?.let { sentThen(cr, account, c.rowId, it) }
+          }
         }
         // Kept by the engine, in order, and handed over again next time: the row stays changed.
         is SendState.Waiting, null -> later++
@@ -260,6 +323,20 @@ object CalendarSync {
         putNull(Events.SYNC_DATA1)
         putNull(Events.SYNC_DATA6)
         if (kept != null) put(Events.SYNC_DATA4, kept) else putNull(Events.SYNC_DATA4)
+      },
+      "${Events._ID}=?", arrayOf(rowId.toString()),
+    )
+  }
+
+  /** Sent as `event`, and edited since: what iCloud has is its base now, and it stays changed. */
+  private fun sentThen(cr: ContentResolver, account: Account, rowId: Long, event: Ev) {
+    cr.update(
+      Events.CONTENT_URI.asAdapter(account),
+      ContentValues().apply {
+        put(Events.SYNC_DATA2, evJson(event))
+        putNull(Events.SYNC_DATA5)
+        putNull(Events.SYNC_DATA4)
+        put(Events.DIRTY, 1)
       },
       "${Events._ID}=?", arrayOf(rowId.toString()),
     )
@@ -369,19 +446,24 @@ object CalendarSync {
       } else {
         updated++
         ContentProviderOperation.newUpdate(Events.CONTENT_URI.asAdapter(account))
-          .withSelection("${Events._ID}=?", arrayOf(have.id.toString())).withValues(values).build()
+          // Not over an edit made here since the rows were read: that goes to iCloud first.
+          .withSelection("${Events._ID}=? AND $UNEDITED", arrayOf(have.id.toString())).withValues(values).build()
       }
       if (alerts != null) ops += alertOps(account, have?.id, if (have == null) at else null, alerts)
     }
     // Gone from iCloud: those in the span that iCloud did not send (never one waiting to be
     // sent). Outside it, left alone. Far fewer than here at once is held until confirmed.
-    val gone = local.values.filter { !it.pending && inSpan(it) }.map { it.id }
-    val massive = gone.size > MASS && gone.size * 10 > (window.events.size + gone.size)
+    val going = local.filterValues { !it.pending && inSpan(it) }
+    val gone = going.values.map { it.id }
+    // One repeating event is a row for each of its days: a weekly one moved or deleted is fifty
+    // rows and one change, not an answer with most of the calendar missing.
+    val massive = gone.size > MASS && gone.size * 10 > (window.events.size + gone.size) &&
+      going.keys.distinctBy { it.substringBefore("__") }.size > FEW
     val removing = if (massive && !confirmed) emptyList() else gone
     for (id in removing + extra) {
       if (ops.size > 300) flush()
       ops += ContentProviderOperation.newDelete(Events.CONTENT_URI.asAdapter(account))
-        .withSelection("${Events._ID}=?", arrayOf(id.toString())).build()
+        .withSelection("${Events._ID}=? AND $UNEDITED", arrayOf(id.toString())).build()
     }
     flush()
     return Result(ids.size, added, updated, removing.size + extra.size, unchanged, gone.size - removing.size)
@@ -396,29 +478,11 @@ object CalendarSync {
     )?.use { c -> while (c.moveToNext()) c.getString(1)?.let { have[it] = c.getLong(0) } }
     val out = HashMap<String, Long>()
     for (k in wanted) {
-      val values = ContentValues().apply {
-        put(Calendars.CALENDAR_DISPLAY_NAME, k.title)
-        put(Calendars.CALENDAR_COLOR, k.colour?.let { runCatching { Color.parseColor(it) }.getOrNull() } ?: Color.rgb(0x1E, 0x88, 0xE5))
-        // Editable here where iCloud lets it be; a subscription or a calendar shared read-only
-        // stays read-only.
-        put(Calendars.CALENDAR_ACCESS_LEVEL, if (k.writable) Calendars.CAL_ACCESS_OWNER else Calendars.CAL_ACCESS_READ)
-        put(Calendars.SYNC_EVENTS, 1)
-      }
       val id = have.remove(k.guid)
       if (id != null) {
-        cr.update(Calendars.CONTENT_URI.asAdapter(account), values, "${Calendars._ID}=?", arrayOf(id.toString()))
+        cr.update(Calendars.CONTENT_URI.asAdapter(account), values(k), "${Calendars._ID}=?", arrayOf(id.toString()))
         out[k.guid] = id
-      } else {
-        values.put(Calendars.ACCOUNT_NAME, account.name)
-        values.put(Calendars.ACCOUNT_TYPE, account.type)
-        values.put(Calendars.NAME, k.guid)
-        values.put(Calendars._SYNC_ID, k.guid)
-        values.put(Calendars.OWNER_ACCOUNT, account.name)
-        // Shown when it first arrives; after that, shown or hidden as the person chose here.
-        values.put(Calendars.VISIBLE, 1)
-        values.put(Calendars.CALENDAR_TIME_ZONE, TimeZone.getDefault().id)
-        cr.insert(Calendars.CONTENT_URI.asAdapter(account), values)?.lastPathSegment?.toLongOrNull()?.let { out[k.guid] = it }
-      }
+      } else addCalendar(cr, account, k)?.let { out[k.guid] = it }
     }
     // A calendar gone from iCloud goes, its events with it.
     for (id in have.values) {
@@ -426,6 +490,28 @@ object CalendarSync {
     }
     return out
   }
+
+  private fun values(k: Cal) = ContentValues().apply {
+    put(Calendars.CALENDAR_DISPLAY_NAME, k.title)
+    put(Calendars.CALENDAR_COLOR, k.colour?.let { runCatching { Color.parseColor(it) }.getOrNull() } ?: Color.rgb(0x1E, 0x88, 0xE5))
+    // Editable here where iCloud lets it be; a subscription or a calendar shared read-only
+    // stays read-only.
+    put(Calendars.CALENDAR_ACCESS_LEVEL, if (k.writable) Calendars.CAL_ACCESS_OWNER else Calendars.CAL_ACCESS_READ)
+    put(Calendars.SYNC_EVENTS, 1)
+  }
+
+  /** iCloud's calendar [k], new on this phone: its row. */
+  internal fun addCalendar(cr: ContentResolver, account: Account, k: Cal): Long? =
+    cr.insert(Calendars.CONTENT_URI.asAdapter(account), values(k).apply {
+      put(Calendars.ACCOUNT_NAME, account.name)
+      put(Calendars.ACCOUNT_TYPE, account.type)
+      put(Calendars.NAME, k.guid)
+      put(Calendars._SYNC_ID, k.guid)
+      put(Calendars.OWNER_ACCOUNT, account.name)
+      // Shown when it first arrives; after that, shown or hidden as the person chose here.
+      put(Calendars.VISIBLE, 1)
+      put(Calendars.CALENDAR_TIME_ZONE, TimeZone.getDefault().id)
+    })?.lastPathSegment?.toLongOrNull()
 
   private fun values(e: Ev, calendarId: Long) = ContentValues().apply {
     put(Events.CALENDAR_ID, calendarId)

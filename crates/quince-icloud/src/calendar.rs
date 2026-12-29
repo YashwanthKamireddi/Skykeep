@@ -5,7 +5,7 @@
 
 use crate::{zones, Error, Result};
 use jiff::{civil, tz::TimeZone};
-use quince_core::calendar::{Calendar, Event};
+use quince_core::calendar::{instant_of, wall_clock, Calendar, Event};
 use quince_core::sharing::Sharing;
 use serde_json::Value;
 
@@ -431,6 +431,28 @@ pub struct Snapshot {
     /// event's from its day's midnight, negative after it), where the answer said them all. An
     /// event missing here is one whose alerts the answer didn't carry; an empty list is none.
     pub alerts: std::collections::HashMap<String, Vec<i64>>,
+    /// Whether each event has guests, by its id. A day's list says it with the event's
+    /// `organizer`, which one without guests has none of (docs/icloud-web/calendar.md).
+    pub guests: std::collections::HashMap<String, bool>,
+}
+
+/// Whether each event of a body has guests: it names an organizer, or someone invited.
+fn guests_said(body: &Value) -> std::collections::HashMap<String, bool> {
+    let some = |v: Option<&Value>| match v {
+        None | Some(Value::Null | Value::Bool(false)) => false,
+        Some(Value::String(s)) => !s.trim().is_empty(),
+        Some(Value::Array(a)) => !a.is_empty(),
+        Some(_) => true,
+    };
+    body.get("Event")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|e| {
+            let has = some(e.get("organizer")) || some(e.get("invitees"));
+            Some((string(e, "guid")?, has))
+        })
+        .collect()
 }
 
 /// Each event's alerts in a `/ca/startup` or `/ca/events` body: the event names its alerts by id
@@ -517,6 +539,7 @@ pub fn parse_snapshot(body: &Value) -> Snapshot {
         covers: None,
         sharing,
         alerts: alerts_from(body),
+        guests: guests_said(body),
     }
 }
 
@@ -832,6 +855,54 @@ pub fn guests_from(body: &Value, event_guid: &str) -> Vec<Guest> {
         })
     });
     guests
+}
+
+/// What an event's detail shows, as Apple holds it: a one-off with nothing set when Apple no
+/// longer has the event.
+#[derive(Debug, Default)]
+pub struct Details {
+    pub repeat: Option<EventRepeat>,
+    /// Minutes before the start, `0` at its time.
+    pub alerts: Vec<i64>,
+    pub url: Option<String>,
+    /// Shows as free rather than busy.
+    pub free: bool,
+    pub guests: Vec<Guest>,
+    pub attachments: Vec<Attachment>,
+}
+
+/// [`Details`] of `event_guid` from an `eventdetail` body.
+fn details_from(body: &Value, event_guid: &str) -> Details {
+    let event = event_of(body);
+    Details {
+        repeat: repeat_in(body, event_guid),
+        alerts: alerts_in(body, event_guid),
+        url: event.as_ref().and_then(|e| string(e, "url")),
+        free: event.as_ref().is_some_and(shows_free),
+        guests: guests_from(body, event_guid),
+        attachments: attachments_from(body, event_guid),
+    }
+}
+
+/// How `event_guid` repeats in an `eventdetail` body, or `None` for a one-off.
+fn repeat_in(body: &Value, event_guid: &str) -> Option<EventRepeat> {
+    body.get("Recurrence")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .find(|r| belongs_to(r, event_guid))
+        .and_then(repeat_from_apple)
+}
+
+/// The alerts of `event_guid` in an `eventdetail` body, in minutes before its start.
+fn alerts_in(body: &Value, event_guid: &str) -> Vec<i64> {
+    body.get("Alarm")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|a| belongs_to(a, event_guid))
+        .filter_map(|a| minutes_of(a.get("measurement")?))
+        .collect()
 }
 
 /// An answer to an invitation, as Calendar gives one: Accept, Maybe or Decline.
@@ -1259,6 +1330,32 @@ fn write_repeat(object: &mut Value, rule: &EventRepeat) {
     }
 }
 
+/// All Future Events of a series' first is the whole series, as icloud.com sends it. Sent as
+/// "future", Apple split the series after its first day and left that one where it was: moved, it
+/// stayed behind, and deleted, it came back.
+fn from_first(scope: Option<Scope>, held: Option<&Value>) -> Option<Scope> {
+    let first = held.is_some_and(|e| e.get("recurrenceMaster") == Some(&Value::Bool(true)));
+    if scope == Some(Scope::Future) && first {
+        Some(Scope::All)
+    } else {
+        scope
+    }
+}
+
+/// Apple's `Recurrence` object for a series whose start went from the day `was` to `now`,
+/// everything else in it as Apple holds it.
+fn moved_repeat(mut object: Value, was: civil::Date, now: civil::Date) -> Result<Value> {
+    if was == now {
+        return Ok(object);
+    }
+    let Some(held) = repeat_from_apple(&object) else {
+        return Ok(object);
+    };
+    let to = crate::rrule::moved(&held, was, now).map_err(Error::Refused)?;
+    write_repeat(&mut object, &to);
+    Ok(object)
+}
+
 /// An edit made here, laid over the event as another device has since left it — what a save
 /// refused as a conflict is saved as instead, the way Calendar settles two edits.
 ///
@@ -1457,43 +1554,60 @@ impl<'a> CalendarClient<'a> {
             None => self.event_detail_body(event, &day).await?,
         };
         let existing = detail.as_ref().and_then(event_of);
+        let scope = from_first(scope, existing.as_ref());
         // For the whole series from one of its occurrences, the series keeps its own dates —
         // icloud.com sends the master's start and end — moved by however far this occurrence
         // was moved here, so dragging Tuesday's 10:00 to 11:00 moves every one to 11:00.
+        let held_dates = existing.as_ref().map(|found| {
+            dates_zone(
+                found
+                    .get("allDay")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false),
+                found.get("tz").and_then(Value::as_str),
+            )
+        });
+        let held_date = |name: &str| -> Result<Option<i64>> {
+            let (Some(found), Some(dates)) = (existing.as_ref(), held_dates.as_ref()) else {
+                return Ok(None);
+            };
+            found
+                .get(name)
+                .filter(|d| !d.is_null())
+                .map(|d| parse_apple_date(d, dates.as_deref()))
+                .transpose()
+        };
         let shifted;
+        // Where the series, or the part of it changed, began before this.
+        let mut began = None;
         let event = match (scope, existing.as_ref()) {
             (Some(Scope::All), Some(found))
                 if occurrence && found.get("recurrenceMaster") != Some(&Value::Bool(true)) =>
             {
-                let dates = dates_zone(event.all_day, event.timezone.as_deref());
-                let was = found
-                    .get("startDate")
-                    .map(|d| parse_apple_date(d, dates.as_deref()))
-                    .transpose()?;
-                let master_start = found
-                    .get("masterStartDate")
-                    .map(|d| parse_apple_date(d, dates.as_deref()))
-                    .transpose()?;
-                let master_end = found
-                    .get("masterEndDate")
-                    .map(|d| parse_apple_date(d, dates.as_deref()))
-                    .transpose()?;
-                match (was, master_start, master_end) {
-                    (Some(was), Some(ms), Some(me)) => {
-                        let moved = event.starts_at - was;
-                        let mut e = event.clone();
-                        e.starts_at = ms + moved;
-                        e.ends_at = me + moved + ((event.ends_at - event.starts_at) - (me - ms));
-                        shifted = e;
-                        &shifted
-                    }
-                    _ => {
-                        return Err(Error::Refused(
-                            "Apple did not say where this series begins, so nothing was changed."
-                                .into(),
-                        ))
-                    }
-                }
+                let (Some(was), Some(master)) =
+                    (held_date("startDate")?, held_date("masterStartDate")?)
+                else {
+                    return Err(Error::Refused(
+                        "Apple did not say where this series begins, so nothing was changed."
+                            .into(),
+                    ));
+                };
+                began = Some(master);
+                // On the clock, not by the seconds between: moved over a change of the clocks,
+                // a series is still at the hour it was put at.
+                let held = zone_named(held_dates.as_ref().and_then(|d| d.as_deref()));
+                let mine = zone_named(event_zone(event).as_deref());
+                let moved = wall_clock(event.starts_at, &mine) - wall_clock(was, &mine);
+                let long = wall_clock(event.ends_at, &mine) - wall_clock(event.starts_at, &mine);
+                let mut e = event.clone();
+                e.starts_at = instant_of(wall_clock(master, &held) + moved, &held);
+                e.ends_at = instant_of(wall_clock(e.starts_at, &mine) + long, &mine);
+                shifted = e;
+                &shifted
+            }
+            (Some(Scope::All | Scope::Future), _) => {
+                began = held_date("startDate")?;
+                event
             }
             _ => event,
         };
@@ -1563,6 +1677,25 @@ impl<'a> CalendarClient<'a> {
         match repeat {
             None => {
                 if !held_repeat.is_empty() {
+                    // Its days go with its start: Apple moves a start that isn't on one of them
+                    // to the next that is, so a Monday moved to Tuesday landed a week on.
+                    let held_repeat = match began {
+                        Some(began) => {
+                            let day = |at: i64, zone: Option<&str>| {
+                                jiff::Timestamp::from_second(at)
+                                    .map(|t| t.to_zoned(zone_named(zone)).date())
+                                    .map_err(|e| Error::Protocol(e.to_string()))
+                            };
+                            let held = held_dates.as_ref().and_then(|d| d.as_deref());
+                            let was = day(began, held)?;
+                            let now = day(event.starts_at, event_zone(event).as_deref())?;
+                            held_repeat
+                                .into_iter()
+                                .map(|r| moved_repeat(r, was, now))
+                                .collect::<Result<Vec<Value>>>()?
+                        }
+                        None => held_repeat,
+                    };
                     body["Recurrence"] = Value::Array(held_repeat);
                 }
             }
@@ -1638,6 +1771,11 @@ impl<'a> CalendarClient<'a> {
             ));
         }
         let day = day_of(event.starts_at, event_zone(event).as_deref());
+        let scope = if scope == Some(Scope::Future) && is_occurrence(&event.guid) {
+            from_first(scope, self.event_detail(event, &day).await?.as_ref())
+        } else {
+            scope
+        };
         let body = serde_json::json!({
             "Event": { "guid": event.guid, "pGuid": event.calendar_guid, "etag": event.etag },
             "ClientState": client_state(&event.calendar_guid, ctag),
@@ -1690,13 +1828,18 @@ impl<'a> CalendarClient<'a> {
         let Some(body) = self.event_detail_body(event, &day).await? else {
             return Ok(None);
         };
-        Ok(body
-            .get("Recurrence")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .find(|r| belongs_to(r, &event.guid))
-            .and_then(repeat_from_apple))
+        Ok(repeat_in(&body, &event.guid))
+    }
+
+    /// All an event's detail shows beyond its window's row, from one ask of Apple rather than
+    /// one for each. Read only.
+    pub async fn details(&self, event: &Event) -> Result<Details> {
+        let day = day_of(event.starts_at, event_zone(event).as_deref());
+        Ok(self
+            .event_detail_body(event, &day)
+            .await?
+            .map(|body| details_from(&body, &event.guid))
+            .unwrap_or_default())
     }
 
     /// An event's guests as Apple holds them, the organizer first. Read only.
@@ -1714,14 +1857,7 @@ impl<'a> CalendarClient<'a> {
         let Some(body) = self.event_detail_body(event, &day).await? else {
             return Ok(Vec::new());
         };
-        Ok(body
-            .get("Alarm")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter(|a| belongs_to(a, &event.guid))
-            .filter_map(|a| minutes_of(a.get("measurement")?))
-            .collect())
+        Ok(alerts_in(&body, &event.guid))
     }
 
     /// The files attached to an event, as Apple holds them now. Read only.
@@ -2641,6 +2777,31 @@ mod tests {
                 ),
             ]
         );
+    }
+
+    /// One answer gives everything an occurrence's detail shows, its series' guests, alerts and
+    /// repeat among them; an event that says nothing of them is busy, with none.
+    #[test]
+    fn an_events_details_are_read_from_one_answer() {
+        let body = json!({
+            "Event": [{ "guid": "S1__20261102T073300Z", "url": "https://example.com/meet", "transparent": true, "invitees": ["S1:ana@example.com"],
+                "attachments": [{ "id": "A1", "name": "Agenda.pdf", "url": "https://gateway.icloud.com/a" }] }],
+            "Invitee": [{ "guid": "S1:ana@example.com", "pGuid": "S1", "commonName": "Ana", "email": "ana@example.com", "inviteeStatus": "ACCEPTED", "isMe": true }],
+            "Alarm": [{ "pGuid": "S1", "measurement": { "minutes": 15, "before": true } }],
+            "Recurrence": [{ "pGuid": "S1", "freq": "weekly", "interval": 1 }],
+        });
+        let d = details_from(&body, "S1__20261102T073300Z");
+        assert_eq!(d.url.as_deref(), Some("https://example.com/meet"));
+        assert!(d.free);
+        assert_eq!(d.alerts, [15]);
+        assert_eq!(d.repeat.unwrap().freq, "weekly");
+        assert_eq!(d.guests.len(), 1);
+        assert!(d.guests[0].is_me && d.guests[0].status == "accepted");
+        assert_eq!(d.attachments[0].name, "Agenda.pdf");
+
+        let plain = details_from(&json!({ "Event": [{ "guid": "E1" }] }), "E1");
+        assert!(!plain.free && plain.url.is_none() && plain.repeat.is_none());
+        assert!(plain.guests.is_empty() && plain.attachments.is_empty() && plain.alerts.is_empty());
     }
 
     /// One person listed twice — the organizer also among those invited, as an invitation from
@@ -3589,6 +3750,114 @@ mod write_tests {
             "its series link survives"
         );
         assert_eq!(sent["transparent"], true, "free/busy survives");
+    }
+
+    /// Every event of a weekly series dragged from a Saturday to the Monday after the clocks
+    /// change: the series is on Mondays at the hour it was put at, and its rule says so. Moved
+    /// by the seconds between, it was an hour out, and Apple put a start its rule didn't name
+    /// on the next Saturday.
+    #[tokio::test]
+    async fn a_whole_series_moved_over_a_clock_change_keeps_its_hour_and_its_day() {
+        let server = MockServer::start().await;
+        let guid = "E-1__20260307T150000Z";
+        Mock::given(method("GET"))
+            .and(path_regex(r".*/ca/eventdetail/.*"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "Event": [{
+                    "guid": guid, "pGuid": "work", "title": "Run", "tz": "America/New_York",
+                    "startDate": [20260307, 2026, 3, 7, 10, 0, 600],
+                    "endDate": [20260307, 2026, 3, 7, 11, 0, 660],
+                    "masterStartDate": [20260103, 2026, 1, 3, 10, 0, 600],
+                    "masterEndDate": [20260103, 2026, 1, 3, 11, 0, 660],
+                    "recurrence": "E-1*MME-RID", "etag": "v1"
+                }],
+                "Recurrence": [{ "guid": "E-1*MME-RID", "pGuid": "E-1", "freq": "weekly",
+                    "interval": 1, "weekDays": ["SA"], "weekStart": "SU",
+                    "until": [20260404, 2026, 4, 4, 23, 59, 1439] }]
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path_regex(r".*/ca/events/.*"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({})))
+            .mount(&server)
+            .await;
+        let new_york = TimeZone::get("America/New_York").unwrap();
+        let at = |s: &str| {
+            let dt: civil::DateTime = s.parse().unwrap();
+            dt.to_zoned(new_york.clone())
+                .unwrap()
+                .timestamp()
+                .as_second()
+        };
+        let mine = Event {
+            guid: guid.into(),
+            calendar_guid: "work".into(),
+            title: "Run".into(),
+            timezone: Some("America/New_York".into()),
+            starts_at: at("2026-03-09T10:00"),
+            ends_at: at("2026-03-09T11:00"),
+            ..Default::default()
+        };
+        let http = reqwest::Client::new();
+        CalendarClient::new(&http, &server.uri(), vec![])
+            .put_event_moved(&mine, None, None, None, Some(Scope::All), None, None)
+            .await
+            .unwrap();
+        let body: Value = serde_json::from_slice(&request(&server).await.body).unwrap();
+        assert_eq!(
+            body["Event"]["startDate"],
+            serde_json::json!([20260105, 2026, 1, 5, 10, 0, 600])
+        );
+        let rule = &body["Recurrence"][0];
+        assert_eq!(rule["weekDays"], serde_json::json!(["MO"]));
+        assert_eq!(rule["until"][0], 20260406, "the last one is not lost");
+        assert_eq!(rule["weekStart"], "SU", "what isn't its days stays");
+    }
+
+    /// All Future Events from a series' first day, changed or deleted, is the whole series.
+    #[tokio::test]
+    async fn all_future_from_the_first_day_is_the_whole_series() {
+        let guid = "E-1__20260914T040000Z";
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path_regex(r".*/ca/eventdetail/.*"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "Event": [{ "guid": guid, "pGuid": "work", "title": "Run", "tz": "Asia/Kolkata",
+                    "startDate": [20260914, 2026, 9, 14, 9, 30, 570],
+                    "endDate": [20260914, 2026, 9, 14, 10, 30, 630],
+                    "recurrenceMaster": true, "etag": "v1" }]
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path_regex(r".*/ca/events/.*"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({})))
+            .mount(&server)
+            .await;
+        let http = reqwest::Client::new();
+        let client = CalendarClient::new(&http, &server.uri(), vec![]);
+        let mut first = event();
+        first.guid = guid.into();
+        let future = Some(Scope::Future);
+        client
+            .put_event_moved(&first, None, None, None, future, None, None)
+            .await
+            .unwrap();
+        client
+            .delete_event_scoped(&first, None, future)
+            .await
+            .unwrap();
+        let sent: Vec<String> = server
+            .received_requests()
+            .await
+            .unwrap()
+            .iter()
+            .filter(|r| r.method.as_str() == "POST")
+            .map(|r| r.url.path().to_string())
+            .collect();
+        let whole = format!("/ca/events/work/{guid}/all");
+        assert_eq!(sent, [whole.clone(), whole]);
     }
 
     /// Show As, set here, is written as icloud.com's inspector writes it — `transparent` on the

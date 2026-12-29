@@ -143,7 +143,12 @@ pub struct Listener {
 impl Listener {
     /// Listen at `endpoint`. Another copy of the app already listening is an error
     /// (`AddrInUse`), never a channel taken from it; one left by an app that ended is replaced.
-    pub fn bind(endpoint: &Endpoint) -> io::Result<Self> {
+    ///
+    /// Async for where it is called, not for anything it waits for: the socket needs the runtime
+    /// around it. Called from the main thread as Skykeep started, it ended Skykeep: an AI app
+    /// that found it closed and started it never got an answer.
+    #[allow(clippy::unused_async)]
+    pub async fn bind(endpoint: &Endpoint) -> io::Result<Self> {
         #[cfg(unix)]
         {
             use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
@@ -399,7 +404,7 @@ mod tests {
     async fn the_channel_is_this_users_alone() {
         let dir = tempfile::tempdir().unwrap();
         let endpoint = Endpoint::at(dir.path().join("connections/channel.sock"));
-        let mut listener = Listener::bind(&endpoint).unwrap();
+        let mut listener = Listener::bind(&endpoint).await.unwrap();
         let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
         assert_eq!(mode(&dir.path().join("connections/channel.sock")), 0o600);
         assert_eq!(mode(&dir.path().join("connections")), 0o700);
@@ -415,7 +420,7 @@ mod tests {
         let (listener, got) = accepted.await.unwrap();
         assert_eq!(&got, b"hi");
 
-        let second = Listener::bind(&endpoint).err().unwrap();
+        let second = Listener::bind(&endpoint).await.err().unwrap();
         assert_eq!(second.kind(), io::ErrorKind::AddrInUse);
 
         // Ended without cleaning up (a crash): the socket file stays, and nobody answers.
@@ -423,7 +428,9 @@ mod tests {
         let path = dir.path().join("connections/channel.sock");
         drop(std::os::unix::net::UnixListener::bind(&path).unwrap());
         assert!(path.exists());
-        Listener::bind(&endpoint).expect("a stale socket is replaced");
+        Listener::bind(&endpoint)
+            .await
+            .expect("a stale socket is replaced");
     }
 
     /// A folder for the channel made earlier with other permissions is made private again.
@@ -433,7 +440,9 @@ mod tests {
         let folder = dir.path().join("connections");
         std::fs::create_dir(&folder).unwrap();
         std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o777)).unwrap();
-        let _l = Listener::bind(&Endpoint::at(folder.join("channel.sock"))).unwrap();
+        let _l = Listener::bind(&Endpoint::at(folder.join("channel.sock")))
+            .await
+            .unwrap();
         assert_eq!(
             std::fs::metadata(&folder).unwrap().permissions().mode() & 0o777,
             0o700

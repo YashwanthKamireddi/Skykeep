@@ -65,6 +65,11 @@ pub struct Create {
     pub due_at: Option<i64>,
     pub all_day: Option<bool>,
     pub flagged: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notes: Option<String>,
+    /// Apple's scale, as an edit's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub priority: Option<i64>,
 }
 
 /// `Option<Option<T>>` kept whole through JSON: absent is "leave it", null is "clear it".
@@ -201,10 +206,15 @@ impl Edit {
 }
 
 /// A reminder deleted here, with the subtasks that go with it, as they were.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Delete {
     pub reminder: Reminder,
     pub children: Vec<Reminder>,
+    /// Another account's tasks (CalDAV) as their server held them, by guid: the server keeps no
+    /// deleted file, so Undo writes these back, with what Skykeep has no field for (a repeat, an
+    /// alarm, a start, categories).
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub files: std::collections::BTreeMap<String, String>,
 }
 
 /// A repeating reminder ticked here: Apple moves it on to its next date. `from_due` is the
@@ -348,6 +358,8 @@ fn lay_create(l: &mut Library, guid: &str, c: &Create) -> quince_core::Result<()
         due_at: c.due_at,
         all_day: c.all_day.unwrap_or(false) && c.due_at.is_some(),
         flagged: c.flagged.unwrap_or(false),
+        notes: c.notes.clone(),
+        priority: c.priority.unwrap_or(0),
         ..Default::default()
     })
 }
@@ -360,7 +372,17 @@ pub fn record_reminder_edit(
 ) -> quince_core::Result<()> {
     let queue = queue_of(&reminder.list_guid);
     library.atomically(|l| {
-        let fresh = Edit::new(edit, &reminder.list_guid);
+        let mut fresh = Edit::new(edit, &reminder.list_guid);
+        // Moved on its own, a subtask leaves its parent, as on the phone: still under it, it went
+        // with the old parent when that was next deleted or moved. One that goes with its parent
+        // is moved by the parent's edit, never one of its own, and stays under it.
+        let moved = edit
+            .list_guid
+            .as_ref()
+            .is_some_and(|to| *to != reminder.list_guid);
+        if moved && reminder.parent_guid.is_some() && fresh.parent_guid.is_none() {
+            fresh.parent_guid = Some(None);
+        }
         let waiting = last_word(l, &queue, &reminder.guid, "edit")?
             .filter(|p| p.tries == 0)
             .and_then(|p| {
@@ -411,9 +433,16 @@ pub fn record_reminder_delete_kept(
 ) -> quince_core::Result<Delete> {
     library.atomically(|l| {
         let children = l.subtasks_of(&reminder.guid)?;
+        let mut files = std::collections::BTreeMap::new();
+        for guid in std::iter::once(&reminder.guid).chain(children.iter().map(|c| &c.guid)) {
+            if let Some(task) = l.dav_task(guid)? {
+                files.insert(guid.clone(), task.ics);
+            }
+        }
         let delete = Delete {
             reminder: reminder.clone(),
             children,
+            files,
         };
         l.outbox_append(
             &queue_of(&reminder.list_guid),
@@ -463,9 +492,10 @@ fn lay_restore(l: &mut Library, d: &Delete) -> quince_core::Result<()> {
 
 /// Clear, as a list's Completed line has it on the Mac and the iPhone: every reminder in the
 /// list ticked off before `before` (seconds; `None` for All Completed) deleted, each as a
-/// delete made here is — gone from the list at once, its subtasks with it, and queued for
-/// Apple, which keeps a deleted reminder in Recently Deleted as its own delete does. One
-/// transaction: all of them or none. Answers how many completed reminders went.
+/// delete made here is — gone from the list at once, and queued for Apple, which keeps a deleted
+/// reminder in Recently Deleted as its own delete does. A subtask still to do, or ticked off
+/// since `before`, stays as a reminder of its own. One transaction: all of them or none. Answers
+/// how many completed reminders went.
 pub fn record_clear_completed(
     library: &mut Library,
     list_guid: &str,
@@ -474,6 +504,19 @@ pub fn record_clear_completed(
     library.atomically(|l| {
         let done = l.completed_in(list_guid, before)?;
         let going: std::collections::HashSet<&str> = done.iter().map(|r| r.guid.as_str()).collect();
+        // Out from under its parent first, here and in the queue: the parent's delete takes every
+        // subtask still under it.
+        for r in &done {
+            for child in l.subtasks_of(&r.guid)? {
+                if !going.contains(child.guid.as_str()) {
+                    let out = ReminderEdit {
+                        parent_guid: Some(None),
+                        ..Default::default()
+                    };
+                    record_reminder_edit(l, &child, &out)?;
+                }
+            }
+        }
         for r in &done {
             // A subtask whose parent goes too goes in the parent's delete, with it.
             if r.parent_guid.as_deref().is_some_and(|p| going.contains(p)) {
@@ -499,6 +542,10 @@ pub fn record_reminder_advance(
     reminder: &Reminder,
     at: i64,
 ) -> quince_core::Result<()> {
+    // One whose rule can't be followed is turned down now, not after it showed a wrong date.
+    if let Some(task) = library.dav_task(&reminder.guid)? {
+        next_dav_due(&task.ics, reminder, at).map_err(|e| refused(&e.to_string()))?;
+    }
     library.atomically(|l| {
         let advance = Advance {
             from_due: reminder.due_at,
@@ -514,6 +561,16 @@ pub fn record_reminder_advance(
     })
 }
 
+/// Another account's task moves on by the rule in its own file, as it is sent
+/// (`quince_icloud::vtodo::tick`): the frequency a reminder holds is only part of it.
+fn next_dav_due(ics: &str, r: &Reminder, at: i64) -> Result<Option<i64>, Error> {
+    let due = r.due_at.map(|at| quince_icloud::vtodo::Due {
+        at,
+        all_day: r.all_day,
+    });
+    quince_icloud::vtodo::next_due(ics, due, at, &jiff::tz::TimeZone::system())
+}
+
 fn lay_advance(l: &mut Library, guid: &str, a: &Advance) -> quince_core::Result<()> {
     let Some(mut r) = l.reminder(guid)? else {
         return Ok(());
@@ -521,6 +578,17 @@ fn lay_advance(l: &mut Library, guid: &str, a: &Advance) -> quince_core::Result<
     // Moved on already — by this same tick laid before, or by Apple's own answer — stays.
     if r.due_at != a.from_due {
         return Ok(());
+    }
+    if let Some(task) = l.dav_task(guid)? {
+        // A rule changed on the server since to one that can't be followed: sending says so.
+        let Ok(next) = next_dav_due(&task.ics, &r, a.at) else {
+            return Ok(());
+        };
+        match next {
+            Some(next) => (r.due_at, r.completed_at) = (Some(next), None),
+            None => r.completed_at = Some(a.at),
+        }
+        return l.put_reminder_local(&r);
     }
     // Past its End Repeat date there is no next one: the series is done, as on the phone.
     // Weekdays, Weekends or chosen days: on to the next of those, not a week on.
@@ -548,7 +616,13 @@ pub fn record_reminder_tick(
     let end = library.reminder_repeat_end(&reminder.guid)?;
     let days = library.reminder_repeat_days(&reminder.guid)?;
     let last = done && reminder.tick_ends_series_on(end, &days, at);
-    if !last && done && reminder.repeats() {
+    // Another account's task can repeat by a rule Reminders has no frequency for: ticked as one
+    // that doesn't, its whole series was ended.
+    let repeats = reminder.repeats()
+        || library
+            .dav_task(&reminder.guid)?
+            .is_some_and(|t| quince_icloud::vtodo::repeats(&t.ics));
+    if !last && done && repeats {
         return record_reminder_advance(library, reminder, at);
     }
     let payload = json(&Done {
@@ -733,7 +807,11 @@ pub async fn send(
                 &c.title,
             )
             .await?;
-            if c.due_at.is_some() || c.flagged.is_some() {
+            if c.due_at.is_some()
+                || c.flagged.is_some()
+                || c.notes.is_some()
+                || c.priority.is_some()
+            {
                 let made = Reminder {
                     guid: p.record.clone(),
                     list_guid: c.list_guid.clone(),
@@ -744,11 +822,27 @@ pub async fn send(
                     due_at: c.due_at.map(Some),
                     all_day: c.all_day,
                     flagged: c.flagged,
+                    notes: c.notes.clone().map(Some),
+                    priority: c.priority,
                     ..Default::default()
                 };
-                // Its date or flag not taken keeps the change queued: sent again, the create
-                // finds the reminder already made and only the date or flag goes.
-                r::edit_cloudkit(http, root, params, &made, &edit).await?;
+                // Its date, flag, notes or priority not taken keeps the change queued: sent
+                // again, the create finds the reminder already made and only those go.
+                r::edit_cloudkit(http, root, params.clone(), &made, &edit).await?;
+            }
+            // A time carries its alert, as an edit's does: without one the reminder showed its
+            // time on every device and rang on none.
+            if let Some(due) = c.due_at.filter(|_| c.all_day != Some(true)) {
+                let zone = jiff::tz::TimeZone::system();
+                r::set_alarm_cloudkit(
+                    http,
+                    root,
+                    params,
+                    &p.record,
+                    Some(due),
+                    zone.iana_name().unwrap_or("UTC"),
+                )
+                .await?;
             }
             Ok(())
         }

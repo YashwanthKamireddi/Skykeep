@@ -3,7 +3,8 @@
 use crate::commands::auth::again_if_renewed;
 use crate::commands::sync::told;
 use crate::state::{session_facts, state_dir, Auth, Data, SessionFacts, UiResult, SYNCED};
-use crate::{alerts, mount, refresh};
+use crate::{alerts, data_access, mount, refresh};
+use quince_auth::state::Standing;
 use serde::Serialize;
 use std::sync::Arc;
 use tauri::{Emitter, State};
@@ -97,8 +98,9 @@ pub(crate) async fn account_info(
     })
 }
 
-/// Ask Apple for the account again — the person agreed to new iCloud terms at icloud.com and
-/// pressed Try Again — then read everything that was waiting on it.
+/// Ask Apple for the account again — the person agreed to new iCloud terms at icloud.com, or
+/// turned on Access iCloud Data on the Web, and pressed Try Again — then read everything that
+/// was waiting on it.
 #[tauri::command]
 pub(crate) async fn account_refresh(
     app: tauri::AppHandle,
@@ -108,16 +110,22 @@ pub(crate) async fn account_refresh(
     quince_auth::keep::refresh_account(&auth.client)
         .await
         .map_err(|e| e.to_string())?;
-    let waiting = {
-        let client = auth.client.lock().await;
+    let client = Arc::clone(&auth.client);
+    // The person pressed Try Again: Advanced Data Protection's approval is asked for with it,
+    // as at a sign-in, once Apple lets the account be read. Its answer can also be that web
+    // access is still off, so where the account stands is read after it.
+    if client.lock().await.standing() == Standing::Open {
+        data_access::check(&app, &client, data_access::Ask::Person).await;
+    }
+    let open = {
+        let client = client.lock().await;
         *auth
             .known
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = SessionFacts::of(&client);
-        client.waits_on_icloud_com()
+        client.standing() == Standing::Open
     };
-    if !waiting {
-        let client = Arc::clone(&auth.client);
+    if open {
         let mut result = refresh::all(&client, &data.0).await;
         again_if_renewed(&app, &client, &data.0, &mut result, true).await;
         alerts::changed();

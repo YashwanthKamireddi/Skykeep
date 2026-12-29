@@ -391,6 +391,125 @@ pub fn to_rrule(r: &EventRepeat) -> String {
     line
 }
 
+const CANT_MOVE: &str =
+    "This event repeats in a way that can’t be moved to another day. Change its repeat instead.";
+
+/// The weekday `days` after `code`.
+fn turned(code: &str, days: i64) -> Option<&'static str> {
+    let at = DAYS
+        .iter()
+        .position(|(c, _)| c.eq_ignore_ascii_case(code))?;
+    let to = (i64::try_from(at).ok()? + days).rem_euclid(7);
+    Some(DAYS[usize::try_from(to).ok()?].0)
+}
+
+fn days_between(was: Date, now: Date) -> Result<i64, String> {
+    Ok(was
+        .until((jiff::Unit::Day, now))
+        .map_err(|_| CANT_MOVE)?
+        .get_days()
+        .into())
+}
+
+/// The repeat of a series whose start went from the day `was` to `now`: every occurrence on the
+/// day that is of its own. Mondays moved a day on are Tuesdays, the second Tuesday moved to the
+/// third Wednesday is that; left as it was, the rule named days the series no longer starts on.
+/// `Err`: a sentence, for one on several days a month or a year, which moved is no one repeat.
+pub(crate) fn moved(r: &EventRepeat, was: Date, now: Date) -> Result<EventRepeat, String> {
+    let mut to = r.clone();
+    if was == now {
+        return Ok(to);
+    }
+    let days = days_between(was, now)?;
+    if let Some(position) = &r.position {
+        let (nth, last) = positions_of(now);
+        to.position = Some(
+            if last && (position == "last" || nth > 4) {
+                "last"
+            } else {
+                POSITIONS
+                    .iter()
+                    .find(|(_, p)| *p == nth)
+                    .map_or("last", |(name, _)| *name)
+            }
+            .into(),
+        );
+        to.week_days = vec![code_of(now.weekday()).into()];
+    } else {
+        let mut turned: Vec<&str> = r.week_days.iter().filter_map(|d| turned(d, days)).collect();
+        turned.sort_by_key(|c| DAYS.iter().position(|(d, _)| d == c));
+        to.week_days = turned.into_iter().map(String::from).collect();
+    }
+    match r.month_days.as_slice() {
+        [] => {}
+        [one] if *one == i64::from(was.day()) => to.month_days = vec![now.day().into()],
+        _ if was.day() == now.day() => {}
+        _ => return Err(CANT_MOVE.into()),
+    }
+    match r.months.as_slice() {
+        [] => {}
+        _ if was.month() == now.month() => {}
+        [one] if *one == i64::from(was.month()) => to.months = vec![now.month().into()],
+        _ => return Err(CANT_MOVE.into()),
+    }
+    if let Some(until) = &r.until {
+        let last: Date = until.parse().map_err(|_| CANT_MOVE)?;
+        to.until = Some(
+            last.checked_add(days.days())
+                .map_err(|_| CANT_MOVE)?
+                .to_string(),
+        );
+    }
+    Ok(to)
+}
+
+/// [`moved`] for a rule in a file. Its end is left as written, for whoever knows the times it
+/// ends at; one that names no days needs nothing.
+pub(crate) fn moved_rule(
+    rule: &str,
+    first: DateTime,
+    zone: &TimeZone,
+    all_day: bool,
+    now: Date,
+) -> Result<String, String> {
+    let name = |part: &str| {
+        part.split('=')
+            .next()
+            .unwrap_or("")
+            .trim()
+            .to_ascii_uppercase()
+    };
+    let parts: Vec<&str> = rule.split(';').filter(|p| !p.trim().is_empty()).collect();
+    let was = first.date();
+    if was == now || !parts.iter().any(|p| name(p).starts_with("BY")) {
+        return Ok(rule.to_string());
+    }
+    let (ends, says): (Vec<&str>, Vec<&str>) = parts
+        .into_iter()
+        .partition(|p| matches!(name(p).as_str(), "UNTIL" | "COUNT" | "WKST"));
+    let repeat = from_rrule(&says.join(";"), first, zone, all_day)
+        .ok()
+        .flatten()
+        .ok_or(CANT_MOVE)?;
+    let to = moved(&repeat, was, now)?;
+    let mut line = to_rrule(&to);
+    // Every second week on Monday and Sunday moves whole only if its weeks begin a day on too.
+    let week = ends.iter().find(|p| name(p) == "WKST");
+    let begins = week
+        .and_then(|p| p.split_once('='))
+        .map_or("MO", |(_, v)| v.trim());
+    if to.freq == "weekly" && (week.is_some() || to.interval > 1 && to.week_days.len() > 1) {
+        if let Some(day) = turned(begins, days_between(was, now)?) {
+            line.push_str(&format!(";WKST={day}"));
+        }
+    }
+    for end in ends.iter().filter(|p| name(p) != "WKST") {
+        line.push(';');
+        line.push_str(end);
+    }
+    Ok(line)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

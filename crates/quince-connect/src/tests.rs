@@ -6,12 +6,16 @@
 use crate::broker::{self, key_hash, new_key, ApprovalView, Broker, Host, Session};
 use crate::protocol::ToolError;
 use crate::tools::{self, conforms};
+use crate::words::About;
 use quince_core::connections::{Client, Kind, Level, Options, Paused};
 use quince_core::Library;
 use quince_sync::library_lock::LibraryLock;
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+
+mod changes;
+mod drive_and_photos;
 
 #[derive(Default)]
 struct Told {
@@ -20,6 +24,11 @@ struct Told {
     paused: Vec<String>,
     using: Vec<(String, String)>,
     changed: Vec<String>,
+    /// Drive files' bytes by id, and the ids asked for ([`Host::file`]).
+    files: std::collections::HashMap<String, Vec<u8>>,
+    fetched: Vec<String>,
+    /// Held, a file asked for doesn't come until it is told to.
+    hold: Option<Arc<tokio::sync::Notify>>,
 }
 
 struct TestHost {
@@ -50,6 +59,20 @@ impl Host for TestHost {
         told.using.push((client.name.clone(), service.to_string()));
     }
     fn activity(&self) {}
+    fn file(&self, item: &quince_core::drive::DriveItem, most: u64) -> broker::FileBytes {
+        let mut told = self.told.lock().unwrap();
+        told.fetched.push(item.drivewsid.clone());
+        let bytes = told.files.get(&item.drivewsid).cloned();
+        let hold = told.hold.clone();
+        Box::pin(async move {
+            if let Some(hold) = hold {
+                hold.notified().await;
+            }
+            let mut bytes = bytes.ok_or("the network is down")?;
+            bytes.truncate(usize::try_from(most).unwrap());
+            Ok(bytes)
+        })
+    }
     fn paused(&self, client: &Client) {
         self.told.lock().unwrap().paused.push(client.id.clone());
     }
@@ -934,7 +957,7 @@ async fn adds_allowed_for_a_while_stop_after_reading_what_others_may_have_writte
 /// the library has the same parts as the one asked.
 #[tokio::test]
 async fn the_card_and_activity_come_in_parts() {
-    use crate::words::{About, Act, Action, AllowFor, Line, Noun, Others, Shared, Source};
+    use crate::words::{Act, Action, AllowFor, Line, Noun, Others, Shared, Source};
     let (broker, key) = broker_with(
         &[("reminders", Level::Add), ("notes", Level::Full)],
         Duration::from_secs(2),
@@ -1826,7 +1849,7 @@ async fn listening(
     use crate::channel::{Endpoint, Listener};
     let dir = tempfile::tempdir().unwrap();
     let endpoint = Endpoint::at(dir.path().join("connections/channel.sock"));
-    let listener = Listener::bind(&endpoint).unwrap();
+    let listener = Listener::bind(&endpoint).await.unwrap();
     tokio::spawn(Arc::clone(broker).serve(listener));
     (endpoint, dir)
 }
@@ -2059,7 +2082,7 @@ async fn skykeep_mcp_end_to_end() {
     let (broker, key) = broker_with(&[("notes", Level::Read)], Duration::from_secs(1)).await;
     let dir = tempfile::tempdir().unwrap();
     let endpoint = Endpoint::at(dir.path().join("connections/channel.sock"));
-    let listener = Listener::bind(&endpoint).unwrap();
+    let listener = Listener::bind(&endpoint).await.unwrap();
     tokio::spawn(Arc::clone(&broker).serve(listener));
 
     let connect = |key: Option<String>| {
@@ -2142,7 +2165,7 @@ async fn another_protocol_version_is_refused_with_words() {
     let (broker, key) = broker_with(&[], Duration::from_secs(1)).await;
     let dir = tempfile::tempdir().unwrap();
     let endpoint = Endpoint::at(dir.path().join("c/channel.sock"));
-    tokio::spawn(Arc::clone(&broker).serve(Listener::bind(&endpoint).unwrap()));
+    tokio::spawn(Arc::clone(&broker).serve(Listener::bind(&endpoint).await.unwrap()));
     let mut s = connect(&endpoint).await.unwrap();
     write_frame(
         &mut s,

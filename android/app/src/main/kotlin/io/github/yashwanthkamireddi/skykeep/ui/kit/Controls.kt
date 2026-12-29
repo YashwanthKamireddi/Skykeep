@@ -1,5 +1,6 @@
 package io.github.yashwanthkamireddi.skykeep.ui.kit
 
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -68,8 +69,9 @@ fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modi
 @Composable
 fun Chip(text: String, onClick: () -> Unit) {
   val c = MaterialTheme.colorScheme.primary
+  val typing = LocalFocusManager.current
   Box(
-    Modifier.clip(MaterialTheme.shapes.small).background(c.copy(alpha = 0.12f)).clickable(onClick = onClick, role = Role.Button)
+    Modifier.clip(MaterialTheme.shapes.small).background(c.copy(alpha = 0.12f)).clickable(role = Role.Button) { typing.clearFocus(); onClick() }
       .heightIn(min = 36.dp).padding(horizontal = Space.x3),
     contentAlignment = Alignment.Center,
   ) { Text(text, style = MaterialTheme.typography.labelLarge, color = c) }

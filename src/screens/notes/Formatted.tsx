@@ -32,6 +32,8 @@ export type Run = {
   attachment?: string | null;
   /** A block quote line (Format › Block Quote). */
   quote?: boolean;
+  /** On a title, heading or subheading: its own id, which a link to that section names. */
+  section?: string | null;
 };
 
 /** Apple's paragraph styles. */
@@ -164,7 +166,7 @@ export function FormattedBody({
       {all.map((p, i) => {
         const style = p.run?.style ?? STYLE.body;
         const indent = { paddingInlineStart: `${(p.run?.indent ?? 0) * 1.5}em` };
-        const at = { "data-start": p.start, ...(p.run?.quote ? { "data-quote": "true" } : {}) } as Record<string, number | string>;
+        const at = { "data-start": p.start, ...(p.run?.quote ? { "data-quote": "true" } : {}), ...((p.spans[0]?.run ?? p.run)?.section ? { "data-section": (p.spans[0]?.run ?? p.run).section } : {}) } as Record<string, number | string>;
         const content = p.spans.length ? p.spans.map((s, j) => <Inline key={j} span={s} words={words} />) : <br />;
         if (style === STYLE.title) return <h2 key={i} className="nf-title" style={indent} {...at}>{content}</h2>;
         if (style === STYLE.heading) return <h3 key={i} className="nf-heading" style={indent} {...at}>{content}</h3>;

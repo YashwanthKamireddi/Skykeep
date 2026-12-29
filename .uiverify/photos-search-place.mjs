@@ -4,7 +4,7 @@
 //
 //   URL=http://localhost:4203 ENGINE=webkit node .uiverify/photos-search-place.mjs
 import { engine, engineName } from "./engine.mjs";
-import { SERVICES, installStub, openScreen } from "./stub.mjs";
+import { choices, SERVICES, installStub, openScreen } from "./stub.mjs";
 const BASE = process.env.URL ?? process.env.BASE ?? "http://localhost:4173";
 const b = await engine.launch();
 let failures = 0;
@@ -26,7 +26,7 @@ ok(found > 0, `the search finds photos  [${found}]`);
 ok((await page.getByRole("button", { name: "Delete All" }).count()) === 0, "and offers no Delete All over them");
 await page.locator(".px-tile").first().click({ button: "right" });
 await page.waitForTimeout(150);
-const items = await page.locator(".row-menu [role=menuitem]").allInnerTexts();
+const items = await choices(page, "menuitem");
 ok(!items.some((t) => /Recover|Delete Permanently|Delete Now/i.test(t)), `their menu is the library's  ${JSON.stringify(items)}`);
 await b.close();
 console.log(failures ? `\n${failures} FAILED` : "\nall passed");

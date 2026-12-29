@@ -1,5 +1,6 @@
 {
   "common": {
+    "capsLockOn": "Caps Lock is on",
     "cancel": "Cancel",
     "done": "Done",
     "delete": "Delete",
@@ -60,7 +61,15 @@
     "didntUpdate": "It didn’t update",
     "off": "Sync Off",
     "turnOn": "Turn On",
-    "photosPreparing": "Apple is still preparing your photo library. It will appear here when it's ready."
+    "photosPreparing": "Apple is still preparing your photo library. It will appear here when it's ready.",
+    "offIn": {
+      "photos": "Photos is turned off in Settings › Apps Using iCloud.",
+      "drive": "iCloud Drive is turned off in Settings › Apps Using iCloud.",
+      "notes": "Notes is turned off in Settings › Apps Using iCloud.",
+      "reminders": "Reminders is turned off in Settings › Apps Using iCloud.",
+      "contacts": "Contacts is turned off in Settings › Apps Using iCloud.",
+      "calendar": "Calendars is turned off in Settings › Apps Using iCloud."
+    }
   },
   "settings": {
     "yourAppleAccount": "Your Apple Account",
@@ -153,6 +162,13 @@
     "exportCancelled": "Export cancelled. Nothing was left behind.",
     "exportedTo": "Exported to {folder}",
     "thisComputer": "This Computer",
+    "keepAll": "Keep All Files on This Computer",
+    "keepAllChecking": "Checking what to download…",
+    "keepAllDownloading": "{done} of {total} downloaded",
+    "keepAllShort": "{size} more free space needed",
+    "keepAllFailedOne": "{count} file couldn’t be downloaded yet",
+    "keepAllFailedMany": "{count} files couldn’t be downloaded yet",
+    "keepAllDone": "{size} on this computer",
     "driveFolder": "Drive folder",
     "driveUpToDate": "Up to date · {path}",
     "driveFilesWaitingOne": "1 file waiting — {failure}",
@@ -234,8 +250,6 @@
     "whatSkykeepTalksTo": "What Skykeep Talks To",
     "apple": "Apple",
     "appleReachDesc": "and every address under them, for your iCloud. These connections can reach nothing else.",
-    "iphoneIcons": "iPhone App Icons and Covers",
-    "iphoneIconsReachDesc": "Apple’s App Store, for the icon of each iPhone app whose notifications arrive here, and the cover of what the iPhone plays. Only the app’s identifier and the song’s title, artist and album are sent, nothing about you.",
     "calendarAccounts": "Calendar Accounts",
     "calendarSubscriptions": "Calendar Subscriptions",
     "updates": "Updates",
@@ -284,13 +298,14 @@
     "appleAccount": "Apple Account",
     "reachIcloud": "iCloud",
     "reachGithub": "GitHub",
-    "reachAppStore": "App Store",
     "serverCountOne": "{count} server",
     "serverCountMany": "{count} servers",
     "yourData": "Your Data",
     "onThisComputer": "On this computer",
     "applePassword": "Apple Account Password",
     "neverSent": "Never sent",
+    "rememberPassword": "Remember Password",
+    "passwordDetailNotKept": "Skykeep proves to Apple that you know it without sending it. It isn’t kept on this computer.",
     "passwordDetail": "Skykeep proves to Apple that you know it without sending it, and keeps it with your session in your system keyring.",
     "analytics": "Analytics",
     "skykeepServers": "Skykeep Servers",
@@ -307,12 +322,13 @@
     "signingIn": "Signing in",
     "notNow": "Not Now",
     "tryAgainIn": "Try again in {wait}s",
+    "rememberPassword": "Remember password",
     "passwordAssurance": "Your password never leaves this computer.",
     "independence": "Skykeep is independent and not made by Apple.",
     "privacySummary": "How Skykeep keeps you private",
     "accountOrPasswordIncorrect": "Apple Account or password is incorrect. Check both and try again.",
     "privacyDetail1Title": "Private by design.",
-    "privacyDetail1Text": "Your password never leaves this computer. Skykeep proves you know it without sending it, and keeps your session in your system keyring. No Skykeep account and no analytics: your iCloud travels only between this computer and Apple.",
+    "privacyDetail1Text": "Your password never leaves this computer. Skykeep proves you know it without sending it, and keeps both your password and your session in your system keyring. No Skykeep account and no analytics: your iCloud travels only between this computer and Apple.",
     "privacyDetail2Title": "Your full Apple Account password.",
     "privacyDetail2Text": "An app-specific password opens only mail, contacts and calendars to other apps. Notes, Reminders, Drive and Photos open to a full sign-in with your two-factor code, the same one icloud.com uses.",
     "privacyDetail3Title": "Personal Apple Accounts.",
@@ -397,7 +413,7 @@
     "tryAgain": "Try Again",
     "webAccessOffTitle": "Your iCloud data is kept off the web",
     "webAccessOffDesc1": "Your Apple Account uses Advanced Data Protection with “Access iCloud Data on the Web” turned off, so Apple doesn’t let any app outside your devices — Skykeep included — read your iCloud.",
-    "webAccessOffDesc2": "To use Skykeep, turn it on: on your iPhone, open <b>Settings</b>, tap your name, then <b>iCloud</b>, and turn on <b>Access iCloud Data on the Web</b>. Then sign in to Skykeep again.",
+    "webAccessOffDesc2": "To use Skykeep, turn it on: on your iPhone, open <b>Settings</b>, tap your name, then <b>iCloud</b>, and turn on <b>Access iCloud Data on the Web</b>. Then click Try Again.",
     "emptyServices": "Apple hasn’t offered Reminders, Notes, iCloud Drive, Calendar or Contacts to this account yet.",
     "signinBrowserActionTerms": "Sign in at <b>icloud.com</b> in your browser, follow what it asks, then agree to the terms. Then click Try Again."
   },
@@ -544,6 +560,7 @@
     "linkPlaceholder": "Type or paste a link",
     "linkText": "Text",
     "linkTextPlaceholder": "Text to show (optional)",
+    "linkToSection": "Link to Section",
     "linkWrong": "That isn’t a link Notes can open. Try a web or email address.",
     "opening": "Opening",
     "openInDefaultApp": "Open in Default App",
@@ -590,7 +607,8 @@
     "openInWindow": "Open Note in New Window",
     "showFoldersIn": "Show folders in {name}",
     "hideFoldersIn": "Hide folders in {name}",
-    "movedNamed": "Moved “{name}” to Recently Deleted"
+    "movedNamed": "Moved “{name}” to Recently Deleted",
+    "pinLockedElsewhere": "Pin this locked note on your iPhone, iPad or Mac."
   },
   "photos": {
     "title": "Title",
@@ -2218,16 +2236,22 @@
     "meaning": {
       "off": "Can't see or change anything here.",
       "read": "Can see your {things}. Can't add, change or delete.",
+      "readDrive": "Can find your files and read text ones. Can't add, change or delete.",
+      "readPhotos": "Can find your photos by date, name or album. Never sees the pictures. Can't add, change or delete.",
       "add": "Can see your {things} and add new ones. Can't change or delete.",
-      "full": "Can see, add and change. Asks before deleting."
+      "full": "Can see, add and change. Asks before deleting.",
+      "fullNotes": "Can see your notes, add new ones and add to them. Can't delete.",
+      "fullCalendar": "Can see, add and change. Asks before deleting. Never changes an event with guests."
     },
     "things": {
       "notes": "notes",
       "reminders": "reminders",
       "calendar": "events",
-      "contacts": "contacts"
+      "contacts": "contacts",
+      "drive": "files",
+      "photos": "photos"
     },
-    "lockedNotes": "Locked notes are never included.",
+    "lockedNotes": "Locked notes and hidden photos are never included.",
     "askHeading": "Ask First",
     "askChanges": "Before adding or changing anything",
     "askAfterOthers": "After it reads something others can edit",
@@ -2353,7 +2377,8 @@
       "sharedNoteWithMany": "The note {title} is shared with {count} people: whatever is written there can be seen by all of them.",
       "sharedNoteOthers": "The note {title} is shared with others: whatever is written there can be seen by everyone it is shared with.",
       "publishedNote": "The note {title} is published: anyone with its link can see whatever is written there.",
-      "noRecentlyDeleted": "Reminders has no Recently Deleted. Once this syncs, it can't be brought back.",
+      "undoInActivity": "You can undo this in Activity for 30 days.",
+      "cantUndo": "Once this syncs, it can't be undone.",
       "expired": "No answer in time, so it was denied. Nothing changed."
     },
     "words": {
@@ -2369,7 +2394,17 @@
         "reminderUncompleteMany": "mark {count} reminders as not done",
         "noteAdd": "add a note to {place}",
         "noteAppend": "add to the note {title}",
-        "eventAdd": "add an event to {place}"
+        "eventAdd": "add an event to {place}",
+        "reminderUpdateOne": "change the reminder {title}",
+        "reminderUpdateMany": "change {count} reminders",
+        "reminderDeleteOne": "delete the reminder {title}",
+        "reminderDeleteMany": "delete {count} reminders",
+        "eventUpdate": "change the event {title}",
+        "eventUpdateFuture": "change the event {title} and all future ones",
+        "eventUpdateAll": "change every event of the series {title}",
+        "eventDelete": "delete the event {title}",
+        "eventDeleteFuture": "delete the event {title} and all future ones",
+        "eventDeleteAll": "delete every event of the series {title}"
       },
       "did": {
         "reminderAddOne": "{name} added {title} to {place}",
@@ -2380,7 +2415,17 @@
         "reminderUncompleteMany": "{name} marked {count} reminders as not done",
         "noteAdd": "{name} added the note {title} to {place}",
         "noteAppend": "{name} added to the note {title}",
-        "eventAdd": "{name} added the event {title} to {place}"
+        "eventAdd": "{name} added the event {title} to {place}",
+        "reminderUpdateOne": "{name} changed the reminder {title}",
+        "reminderUpdateMany": "{name} changed {count} reminders",
+        "reminderDeleteOne": "{name} deleted the reminder {title}",
+        "reminderDeleteMany": "{name} deleted {count} reminders",
+        "eventUpdate": "{name} changed the event {title}",
+        "eventUpdateFuture": "{name} changed the event {title} and all future ones",
+        "eventUpdateAll": "{name} changed every event of the series {title}",
+        "eventDelete": "{name} deleted the event {title}",
+        "eventDeleteFuture": "{name} deleted the event {title} and all future ones",
+        "eventDeleteAll": "{name} deleted every event of the series {title}"
       },
       "read": {
         "noteOne": "{name} read {count} note",
@@ -2391,6 +2436,10 @@
         "eventMany": "{name} read {count} events",
         "contactOne": "{name} read {count} contact",
         "contactMany": "{name} read {count} contacts",
+        "fileOne": "{name} read {count} file",
+        "fileMany": "{name} read {count} files",
+        "photoOne": "{name} read {count} photo",
+        "photoMany": "{name} read {count} photos",
         "title": "{name} read {title}"
       },
       "triedRead": "{name} tried to read {service}",
@@ -2400,13 +2449,42 @@
       "allDay": "{date}, all day",
       "addsOne": "Adds {count} character",
       "addsMany": "Adds {count} characters",
+      "goesOne": "{place}. Its subtask goes with it.",
+      "goesMany": "{place}. Its {count} subtasks go with it.",
+      "change": "{field}: {from} → {to}",
+      "field": {
+        "title": "Title",
+        "notes": "Notes",
+        "due": "Due",
+        "flag": "Flag",
+        "priority": "Priority",
+        "list": "List",
+        "when": "Time",
+        "location": "Location",
+        "calendar": "Calendar"
+      },
+      "fact": {
+        "none": "None",
+        "on": "On",
+        "off": "Off"
+      },
+      "priority": {
+        "none": "None",
+        "low": "Low",
+        "medium": "Medium",
+        "high": "High"
+      },
       "others": {
         "note": "{title}, a note that may be shared with others",
         "noteShared": "{title}, a note someone shared with you",
         "noteSharedBy": "{title}, a note {owner} shared with you",
         "reminder": "{title}, a reminder in a list that may be shared with others",
         "eventTheirs": "{title}, an event in a calendar someone else keeps",
-        "eventInvite": "{title}, an event that may be an invitation from someone else"
+        "eventInvite": "{title}, an event that may be an invitation from someone else",
+        "file": "{title}, a file that may hold text from someone else",
+        "fileShared": "{title}, which someone shared with you in Drive",
+        "fileSharedBy": "{title}, which {owner} shared with you in Drive",
+        "photo": "{title}, a photo in your Shared Library"
       },
       "why": "{name} read {what}. Text someone else wrote could steer {name}. Allow this change?"
     },
@@ -2445,6 +2523,12 @@
       "changedSince": "This was changed after it was added, so Undo won't delete it: that would take the later changes with it.",
       "repeatingMoved": "This repeating reminder has moved on to its next date, and that can't be taken back from here.",
       "noteChanged": "The note has changed since, and the added text is no longer at its end.",
+      "changedAgain": "What was changed again since stays as it is now.",
+      "sentForGood": "iCloud already has this change, and Skykeep can't take it back.",
+      "goneSince": "This isn't there any more, so there is nothing to change back.",
+      "alreadyBack": "This reminder is already back.",
+      "listGone": "The list this was in is gone, so it can't be brought back.",
+      "eventHeld": "This event can't be changed back from here: it has guests now, or its calendar can't be changed.",
       "notRunning": "Connections aren't running yet. Try again in a moment.",
       "notWaiting": "This request is no longer waiting: it was answered, it timed out, or the app stopped it.",
       "nameLength": "A connection needs a name of 1 to 60 characters.",
@@ -2457,48 +2541,6 @@
       "davPortInUse": "Port {port} is already in use by another program. Choose another port.",
       "davListenFailed": "Could not listen on port {port}: {reason}"
     }
-  },
-  "phone": {
-    "title": "iPhone",
-    "show": "Show iPhone Notifications",
-    "pair": "Pair iPhone…",
-    "cancel": "Cancel",
-    "unsupported": "Coming to this system soon.",
-    "code": "Check that your iPhone shows {code}, then tap Pair on your iPhone.",
-    "status": {
-      "noBluetooth": "Bluetooth is off, or this computer has none.",
-      "notPaired": "No iPhone paired yet.",
-      "pairing": "On your iPhone, open Settings › Bluetooth and keep it open.",
-      "away": "Not nearby. Notifications arrive again when it's back in range.",
-      "connecting": "Connecting…",
-      "needsSharing": "On your iPhone, open Settings › Bluetooth, tap ⓘ next to this computer, and turn on Share System Notifications.",
-      "live": "Notifications arriving",
-      "recovering": "Resetting Bluetooth…"
-    },
-    "snapConnect": "Skykeep from the Snap Store needs permission to use Bluetooth. Run this once in a terminal, then turn this on again:",
-    "apps": {
-      "title": "Allow notifications from",
-      "none": "Apps on your iPhone show here once they've sent a notification.",
-      "try": "Try it: ask Siri on your iPhone to set a timer for 5 seconds. Each app shows here once it has sent a notification."
-    },
-    "previews": "Show Previews",
-    "replyHint": "Reply to a message from its notification. The first time, on your iPhone open Settings › Bluetooth, tap ⓘ next to this computer, and turn on Show Notifications."
-  },
-  "reply": {
-    "to": "Reply to {name}",
-    "placeholder": "Message",
-    "send": "Send",
-    "sending": "Sending from your iPhone…",
-    "hint": "Sent from your iPhone. Enter to send, Shift-Enter for a new line.",
-    "notAllowed": "Your iPhone hasn't allowed this computer to send messages. On your iPhone, open Settings › Bluetooth, tap ⓘ next to this computer, and turn on Show Notifications.",
-    "unknownSender": "Couldn't tell for sure who this is from, so nothing was sent. Reply on your iPhone.",
-    "notPaired": "Your iPhone isn't paired with this computer.",
-    "off": "iPhone notifications are off in Skykeep.",
-    "gone": "This message is no longer here.",
-    "timeout": "Your iPhone didn't answer. Check it's nearby with Bluetooth on.",
-    "unsupported": "Replying isn't available on this system yet.",
-    "failed": "Couldn't send: {why}",
-    "maybeSent": "Your iPhone didn't confirm it, but it may have sent it. Check Messages on your iPhone before sending it again."
   },
   "empty": {
     "noResults": "No Results",

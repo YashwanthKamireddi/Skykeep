@@ -370,6 +370,44 @@ pub enum Placing {
     /// file of the name is an earlier copy of this one. Never over a folder; a link there is
     /// replaced itself, never followed.
     Replace,
+    /// As `Replace`, but only over the very file described, looked at as the new one is moved
+    /// in: one changed or put there since, while the download ran too, is left as it is and the
+    /// download refused.
+    ReplaceOnly(Stamp),
+}
+
+/// A plain file as it stood once: its size and the date it carried.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Stamp {
+    pub size: u64,
+    pub modified: std::time::SystemTime,
+}
+
+impl Stamp {
+    /// The file at `path` as it stands; `None` for anything but a plain file.
+    #[must_use]
+    pub fn of(path: &std::path::Path) -> Option<Stamp> {
+        let meta = std::fs::symlink_metadata(path)
+            .ok()
+            .filter(std::fs::Metadata::is_file)?;
+        Some(Stamp {
+            size: meta.len(),
+            modified: meta.modified().ok()?,
+        })
+    }
+
+    /// Whether the file at `path` is still this one.
+    #[must_use]
+    pub fn still_at(&self, path: &std::path::Path) -> bool {
+        Stamp::of(path)
+            .is_some_and(|now| now.size == self.size && same_date(now.modified, self.modified))
+    }
+}
+
+/// Whether two dates on files are the same, to within two seconds: FAT and exFAT keep no finer.
+#[must_use]
+pub fn same_date(a: std::time::SystemTime, b: std::time::SystemTime) -> bool {
+    a.duration_since(b).unwrap_or_else(|e| e.duration()) <= std::time::Duration::from_secs(2)
 }
 
 /// How many partial files one destination may have beside it at once: a download cut off by a
@@ -588,7 +626,12 @@ async fn place(
     cleanup: &mut Partial,
 ) -> Result<()> {
     let partial = partial.to_path_buf();
-    if placing == Placing::Replace {
+    let over = match placing {
+        Placing::New => false,
+        Placing::Replace => true,
+        Placing::ReplaceOnly(was) => was.still_at(destination),
+    };
+    if over {
         if std::fs::symlink_metadata(destination).is_ok_and(|m| m.is_dir()) {
             return Err(Error::Protocol(
                 "a folder is where the file would go".into(),
@@ -975,6 +1018,19 @@ pub async fn delete(
     not_shared_with_me(item)?;
     let parent = parent_of(item);
     let current = folder_listing(http, root, &params, parent).await?;
+    // A file changed on another device after it was deleted here (a delete held while offline,
+    // or while iCloud Drive was switched off) is kept: sent with the etag Apple has now, the
+    // delete threw away a version this computer never saw.
+    if !item.is_container() {
+        let now = current.iter().find(|i| i.drivewsid == item.drivewsid);
+        if let (Some(seen), Some(now)) = (item.modified_at, now.and_then(|i| i.modified_at)) {
+            if now > seen + 2 {
+                return Err(Error::Refused(
+                    quince_core::drive::CHANGED_SINCE_DELETED.into(),
+                ));
+            }
+        }
+    }
     let etag = current
         .iter()
         .find(|i| i.drivewsid == item.drivewsid)
@@ -2923,6 +2979,39 @@ mod write_tests {
         assert_eq!(deletes[1]["items"][0]["etag"], "eb2");
         assert_eq!(failed.len(), 1, "{failed:?}");
         assert_eq!(failed[0].0, c.drivewsid);
+    }
+
+    /// A delete held while offline (or while iCloud Drive was off) meets a file edited on the
+    /// iPhone since: the newer version stays, and nothing is sent to the trash.
+    #[tokio::test]
+    async fn a_held_delete_keeps_a_file_changed_since() {
+        let server = MockServer::start().await;
+        let seen = DriveItem {
+            modified_at: Some(1_757_000_000),
+            ..file()
+        };
+        Mock::given(method("POST"))
+            .and(path("/retrieveItemDetailsInFolders"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([{
+                "drivewsid": "FOLDER::com.apple.CloudDocs::root",
+                "items": [{ "drivewsid": seen.drivewsid, "parentId": "FOLDER::com.apple.CloudDocs::root",
+                  "name": "report", "extension": "pdf", "type": "FILE", "etag": "e2",
+                  "dateModified": 1_757_090_000_000_i64 }]
+            }])))
+            .mount(&server)
+            .await;
+        let err = delete(&reqwest::Client::new(), &server.uri(), vec![], &seen)
+            .await
+            .unwrap_err();
+        assert_eq!(err.to_string(), quince_core::drive::CHANGED_SINCE_DELETED);
+        assert_eq!(err.kind(), quince_core::problem::Kind::Conflict);
+        let trashed = server
+            .received_requests()
+            .await
+            .unwrap()
+            .iter()
+            .any(|r| r.url.path().ends_with("/moveItemsToTrash"));
+        assert!(!trashed, "nothing may go to the trash");
     }
 
     /// Delete Now that left the item in Recently Deleted is a failure, said so.

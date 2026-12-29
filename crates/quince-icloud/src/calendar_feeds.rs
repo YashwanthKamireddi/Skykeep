@@ -295,7 +295,7 @@ pub(crate) fn when_of(p: &Property, here: &Clock) -> Option<When> {
     when_value(&p.value, p, here)
 }
 
-fn when_value(value: &str, p: &Property, here: &Clock) -> Option<When> {
+pub(crate) fn when_value(value: &str, p: &Property, here: &Clock) -> Option<When> {
     let date_only = p
         .param("VALUE")
         .is_some_and(|v| v.eq_ignore_ascii_case("DATE"))
@@ -466,7 +466,7 @@ pub(crate) struct Item {
     length: i64,
     pub(crate) rule: Option<Rule>,
     pub(crate) extra: Vec<When>,
-    except: Vec<When>,
+    pub(crate) except: Vec<When>,
     /// For a changed occurrence: the start of the one it replaces.
     pub(crate) replaces: Option<When>,
     cancelled: bool,
@@ -566,7 +566,7 @@ pub fn parse(text: &str, here: &TimeZone) -> Result<Feed> {
     Ok(feed)
 }
 
-fn item_of(props: &[Property], here: &Clock) -> Option<Item> {
+pub(crate) fn item_of(props: &[Property], here: &Clock) -> Option<Item> {
     let get = |name: &str| props.iter().find(|p| p.name == name);
     let text = |name: &str| {
         get(name)
@@ -638,6 +638,10 @@ pub(crate) fn key_of(w: &When) -> Option<i64> {
 /// The most periods a rule is walked through: a daily rule from 1970 reaches today in under
 /// 21,000, and a broken one never runs away.
 const MOST_PERIODS: i64 = 40_000;
+
+/// The most periods one feed's rules are walked through together: thousands of daily events
+/// going back a century held a processor for minutes, at every start, for the feed is kept.
+const MOST_OF_A_FEED: i64 = 5_000_000;
 
 fn nth_weekday_in(dates: &[Date], n: i8, wd: Weekday) -> Vec<Date> {
     let all: Vec<Date> = dates
@@ -809,6 +813,11 @@ fn month_set(rule: &Rule, year: i16, month: i8, day: i8) -> Vec<Date> {
 
 /// The starts of an item's occurrences, as `When`s, up to `to` (unix seconds).
 pub(crate) fn starts(item: &Item, to: i64) -> Vec<When> {
+    starts_within(item, to, &mut MOST_PERIODS.clone())
+}
+
+/// [`starts`], taking the periods it walks from `left`, and none once that is spent.
+fn starts_within(item: &Item, to: i64, left: &mut i64) -> Vec<When> {
     let Some(rule) = &item.rule else {
         let mut all = vec![item.start.clone()];
         all.extend(item.extra.iter().cloned());
@@ -830,6 +839,10 @@ pub(crate) fn starts(item: &Item, to: i64) -> Vec<When> {
     let mut out = Vec::new();
     let mut n = 0i64;
     'walk: for k in 0..MOST_PERIODS {
+        if *left <= 0 {
+            break;
+        }
+        *left -= 1;
         let dates = period_dates(rule, first, k);
         let mut beyond = false;
         for d in dates {
@@ -931,12 +944,13 @@ fn laid_out(
         }
     }
     let mut out = Vec::new();
+    let mut left = MOST_OF_A_FEED;
     for item in &feed.items {
         // A changed occurrence is one event of its own; a cancelled one is no event.
         let occurrences = if item.replaces.is_some() {
             vec![item.start.clone()]
         } else {
-            starts(item, to)
+            starts_within(item, to, &mut left)
         };
         let except: HashSet<i64> = item.except.iter().filter_map(key_of).collect();
         let replaced = moved.get(item.uid.as_str());

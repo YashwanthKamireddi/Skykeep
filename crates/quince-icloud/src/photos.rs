@@ -1590,6 +1590,13 @@ fn media_extension(kind: &str, own: &str) -> &'static str {
         "public.tiff" => "TIF",
         "org.webmproject.webp" => "WEBP",
         "com.adobe.raw-image" => "DNG",
+        "com.canon.cr2-raw-image" => "CR2",
+        "com.canon.cr3-raw-image" => "CR3",
+        "com.nikon.raw-image" => "NEF",
+        "com.sony.arw-raw-image" => "ARW",
+        "com.olympus.raw-image" | "com.olympus.or-raw-image" => "ORF",
+        "com.fuji.raw-image" => "RAF",
+        "com.panasonic.rw2-raw-image" => "RW2",
         "com.apple.quicktime-movie" => "MOV",
         "public.mpeg-4" => "MP4",
         "com.apple.m4v-video" => "M4V",
@@ -1644,6 +1651,15 @@ pub fn download_choice(
     let full = decoded(master, "filenameEnc").unwrap_or_else(|| "Photo".into());
     let (base, own_ext) = full.rsplit_once('.').unwrap_or((full.as_str(), ""));
     let name = format!("{base}.{}", media_extension(&kind, own_ext));
+    Some((named_url(&url, &name), name))
+}
+
+/// The second original Apple keeps of a photo a camera saved as two files (its RAW beside the
+/// JPEG, `resOriginalAltRes`): its link, and its name beside the first, called `stem`.
+#[must_use]
+pub fn second_original(master: &Value, stem: &str) -> Option<(String, String)> {
+    let (kind, url) = rendition("OriginalAlt", master)?;
+    let name = format!("{stem}.{}", media_extension(&kind, ""));
     Some((named_url(&url, &name), name))
 }
 

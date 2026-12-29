@@ -56,6 +56,11 @@ internal fun paneOf(stack: List<NavKey>, key: Key): Pane? = when (key) {
     val at = stack.lastIndexOf(key).let { if (it < 0) stack.size else it }
     if ((0 until at).any { stack[it] is Key.CalendarEvent }) Pane.Extra else Pane.Detail
   }
+  // A card's editor takes its place beside everyone, as an event's does.
+  is Key.ContactEdit -> {
+    val at = stack.lastIndexOf(key).let { if (it < 0) stack.size else it }
+    if ((0 until at).any { stack[it] is Key.Contact }) Pane.Extra else Pane.Detail
+  }
   is Key.Note -> {
     val at = stack.lastIndexOf(key).let { if (it < 0) stack.size else it }
     if ((0 until at).any { stack[it] is Key.NotesFolder }) Pane.Extra else Pane.Detail

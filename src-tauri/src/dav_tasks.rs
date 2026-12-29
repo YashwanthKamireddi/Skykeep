@@ -310,8 +310,8 @@ fn here() -> jiff::tz::TimeZone {
     jiff::tz::TimeZone::system()
 }
 
-/// A repeating task ticked: moved on to its next date once, from the date it had when it was
-/// ticked — never twice, however many times this is sent. Past the end of its repeat, done.
+/// A repeating task ticked ([`vtodo::tick`]): moved on once, from the date it had when it was
+/// ticked — never twice, however many times this is sent.
 fn advanced(ics: &str, a: &Advance) -> Result<Option<String>, Error> {
     let Some(t) = vtodo::read(ics, &here()) else {
         return Err(Error::Protocol(
@@ -321,29 +321,7 @@ fn advanced(ics: &str, a: &Advance) -> Result<Option<String>, Error> {
     if t.due_at != a.from_due {
         return Ok(None);
     }
-    let as_reminder = Reminder {
-        due_at: t.due_at,
-        all_day: t.all_day,
-        recur_frequency: t.repeat.map(|(f, _)| f),
-        recur_interval: t.repeat.map(|(_, i)| i),
-        timezone: t.timezone.clone(),
-        ..Default::default()
-    };
-    let change = match as_reminder.next_occurrence_on(&[], a.at) {
-        Some(next) => TaskChange {
-            due: Some(Some(Due {
-                at: next,
-                all_day: t.all_day,
-            })),
-            completed: Some(None),
-            ..Default::default()
-        },
-        None => TaskChange {
-            completed: Some(Some(a.at)),
-            ..Default::default()
-        },
-    };
-    Ok(Some(vtodo::change(ics, &change, now(), &here())?))
+    Ok(Some(vtodo::tick(ics, a.at, now(), &here())?))
 }
 
 /// A task's file changed by `make` and written over the version it was made from. Changed on
@@ -450,6 +428,8 @@ async fn send_create(
             })
         }),
         flagged: c.flagged.filter(|f| *f),
+        notes: c.notes.clone().map(Some),
+        priority: c.priority,
         ..Default::default()
     };
     let ics = vtodo::new_task(uid, &change, now(), &here())?;
@@ -514,47 +494,76 @@ async fn send_edit(
             "A reminder can only move to another list of the same account.".into(),
         ));
     }
-    // Moved: the task and every subtask of it, each made in the new list and then deleted from
-    // the old, under the same file name.
+    // Moved: every subtask, then the task, each made in the new list and then deleted from the
+    // old under the same file name, and each recorded here as it goes. Stopped part way, the
+    // next try finds what is left still under its task, and what was queued for one already
+    // moved follows it. Recorded only at the end, a pass in between forgot the task's old name:
+    // its subtasks stayed behind and a tick made meanwhile was dropped without a word.
     let (to_url, children) = {
         let l = library.lock().await;
-        (l.dav_list_url(to)?, l.subtasks_of(&p.record)?)
+        (
+            l.dav_list_url(to)?,
+            subtasks_there(&l, &p.record, &e.from_list)?,
+        )
     };
     let to_url =
         to_url.ok_or_else(|| Error::Refused("That list is no longer on the server.".into()))?;
-    let (mut made, mut renamed) = (Vec::new(), Vec::new());
-    let mut from = e.from_list.clone();
     let whole = TaskChange::default();
-    for (guid, change) in std::iter::once((p.record.as_str(), &change))
-        .chain(children.iter().map(|c| (c.guid.as_str(), &whole)))
+    for (guid, change) in children
+        .iter()
+        .map(|guid| (guid.as_str(), &whole))
+        .chain(std::iter::once((p.record.as_str(), &change)))
     {
-        let Some(r) = library.lock().await.dav_task(guid)? else {
-            if guid == p.record {
-                return Err(gone());
+        let held = library.lock().await.dav_task(guid)?;
+        let (from, address) = match held {
+            Some(r) if r.calendar == to => continue,
+            Some(r) => {
+                let address = format!("{to_url}{}", file_of(&r.href));
+                move_one(remote, account, &r, &address, change).await?;
+                (r.calendar, address)
             }
-            continue;
+            // Not in the old list any more: moved by a try that was cut short before it could
+            // be recorded, or deleted.
+            None => {
+                let address = format!("{to_url}{}.ics", stem_of(guid));
+                match remote.get(&address).await {
+                    Ok(_) => (e.from_list.clone(), address),
+                    Err(Error::NotFound) if guid == p.record => return Err(gone()),
+                    Err(Error::NotFound) => continue,
+                    Err(e) => return Err(e),
+                }
+            }
         };
-        from.clone_from(&r.calendar);
-        let address = format!("{to_url}{}", file_of(&r.href));
-        move_one(remote, account, &r, &address, change).await?;
-        made.push(address);
-        renamed.push(guid.to_string());
+        {
+            let mut l = library.lock().await;
+            l.atomically(|l| {
+                l.forget_dav_task(guid)?;
+                lay_list(l, &from)?;
+                Ok::<(), Error>(())
+            })?;
+        }
+        settle_renamed(library, remote, to, &[&address], &[guid.to_string()], p).await?;
     }
-    // The old list's copies are gone from the server: forgotten here, and both lists laid out.
-    let addresses: Vec<&str> = made.iter().map(String::as_str).collect();
-    {
-        let mut l = library.lock().await;
-        l.atomically(|l| {
-            l.forget_dav_task(&p.record)?;
-            for c in &children {
-                l.forget_dav_task(&c.guid)?;
-            }
-            lay_list(l, &from)?;
-            lay_list(l, &e.from_list)?;
-            Ok::<(), Error>(())
-        })?;
-    }
-    settle_renamed(library, remote, to, &addresses, &renamed, p).await
+    Ok(())
+}
+
+/// The subtasks of `guid` still in `list`, as the server's own files say. The reminders shown are
+/// not asked: they already show the move, and a pass part way through it drops the link.
+fn subtasks_there(l: &Library, guid: &str, list: &str) -> quince_core::Result<Vec<String>> {
+    let uid = l
+        .dav_task(guid)?
+        .and_then(|t| vtodo::uid_of(&t.ics))
+        .unwrap_or_else(|| stem_of(guid).to_string());
+    let here = here();
+    Ok(l.dav_tasks(list)?
+        .into_iter()
+        .filter(|r| {
+            r.guid != guid
+                && vtodo::read(&r.ics, &here)
+                    .is_some_and(|t| t.parent_uid.as_deref() == Some(uid.as_str()))
+        })
+        .map(|r| r.guid)
+        .collect())
 }
 
 /// One task made at `address` as `change` leaves it, and its old file deleted. Changed on
@@ -638,7 +647,8 @@ async fn send_delete(
 }
 
 /// A deleted reminder brought back with Undo after its delete was sent: made again in its list,
-/// as it was shown, under the same name, its subtasks under it.
+/// as it was shown, under the same name, its subtasks under it. Its own file is written back
+/// where the delete kept it, so its repeat, alarms and all else the server held come back too.
 async fn send_restore(
     library: &LibraryLock,
     remote: &Remote,
@@ -654,7 +664,7 @@ async fn send_restore(
     let mut made = Vec::new();
     for r in std::iter::once(&d.reminder).chain(d.children.iter()) {
         let uid = stem_of(&r.guid);
-        let change = TaskChange {
+        let mut change = TaskChange {
             title: Some(r.title.clone()),
             notes: Some(r.notes.clone()),
             due: Some(r.due_at.map(|at| Due {
@@ -667,7 +677,20 @@ async fn send_restore(
             parent_uid: Some(r.parent_guid.as_deref().map(|g| stem_of(g).to_string())),
         };
         let address = format!("{url}{uid}.ics");
-        let ics = vtodo::new_task(uid, &change, now(), &here())?;
+        let ics = match d.files.get(&r.guid) {
+            Some(file) => {
+                // Set only where it was changed here since: a date in its own time zone, and
+                // the subtask link by the parent's own name, are left as the server had them.
+                change.parent_uid = None;
+                if vtodo::read(file, &here())
+                    .is_some_and(|t| t.due_at == r.due_at && t.all_day == r.all_day)
+                {
+                    change.due = None;
+                }
+                vtodo::change(file, &change, now(), &here())?
+            }
+            None => vtodo::new_task(uid, &change, now(), &here())?,
+        };
         match remote.create(&address, &ics).await {
             Ok(()) | Err(Error::Conflict) => {}
             Err(e) => return Err(e),

@@ -45,6 +45,12 @@ object DriveWrites {
    */
   @Volatile private var resumed = false
 
+  /** Signed in again: what was held while the session was over goes now, not at the next start. */
+  fun signedIn(context: Context) {
+    resumed = false
+    resume(context)
+  }
+
   fun resume(context: Context) {
     if (resumed) return
     resumed = true

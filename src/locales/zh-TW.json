@@ -1,5 +1,6 @@
 {
   "common": {
+    "capsLockOn": "大寫鎖定已開啟",
     "cancel": "取消",
     "done": "完成",
     "delete": "刪除",
@@ -60,7 +61,15 @@
     "didntUpdate": "未能更新",
     "off": "同步已關閉",
     "turnOn": "開啟",
-    "photosPreparing": "Apple 仍在準備你的照片圖庫。準備好後會顯示在這裡。"
+    "photosPreparing": "Apple 仍在準備你的照片圖庫。準備好後會顯示在這裡。",
+    "offIn": {
+      "photos": "「照片」已在「設定 › 使用 iCloud 的 App」中關閉。",
+      "drive": "「iCloud 雲碟」已在「設定 › 使用 iCloud 的 App」中關閉。",
+      "notes": "「備忘錄」已在「設定 › 使用 iCloud 的 App」中關閉。",
+      "reminders": "「提醒事項」已在「設定 › 使用 iCloud 的 App」中關閉。",
+      "contacts": "「聯絡人」已在「設定 › 使用 iCloud 的 App」中關閉。",
+      "calendar": "「行事曆」已在「設定 › 使用 iCloud 的 App」中關閉。"
+    }
   },
   "settings": {
     "yourAppleAccount": "你的 Apple 帳號",
@@ -153,6 +162,13 @@
     "exportCancelled": "已取消匯出。沒有留下任何檔案。",
     "exportedTo": "已匯出至 {folder}",
     "thisComputer": "這台電腦",
+    "keepAll": "將所有檔案保留在這台電腦上",
+    "keepAllChecking": "正在檢查要下載的內容…",
+    "keepAllDownloading": "已下載 {done}，共 {total}",
+    "keepAllShort": "還需要 {size} 可用空間",
+    "keepAllFailedOne": "{count} 個檔案暫時無法下載",
+    "keepAllFailedMany": "{count} 個檔案暫時無法下載",
+    "keepAllDone": "這台電腦上有 {size}",
     "driveFolder": "雲碟檔案夾",
     "driveUpToDate": "已是最新狀態 · {path}",
     "driveFilesWaitingOne": "1 個檔案等待中 — {failure}",
@@ -234,8 +250,6 @@
     "whatSkykeepTalksTo": "Skykeep 的連線對象",
     "apple": "Apple",
     "appleReachDesc": "及其下的所有網址，用於你的 iCloud。這些連線無法連到其他任何地方。",
-    "iphoneIcons": "iPhone App 圖像與封面",
-    "iphoneIconsReachDesc": "Apple 的 App Store，用於取得通知會傳到這裡的每個 iPhone App 的圖像，以及 iPhone 正在播放內容的封面。只會傳送 App 的識別碼以及歌曲的標題、演出者和專輯，不會傳送任何關於你的資訊。",
     "calendarAccounts": "行事曆帳號",
     "calendarSubscriptions": "行事曆訂閱",
     "updates": "更新",
@@ -284,13 +298,14 @@
     "appleAccount": "Apple 帳號",
     "reachIcloud": "iCloud",
     "reachGithub": "GitHub",
-    "reachAppStore": "App Store",
     "serverCountOne": "{count} 台伺服器",
     "serverCountMany": "{count} 台伺服器",
     "yourData": "你的資料",
     "onThisComputer": "在這台電腦上",
     "applePassword": "Apple 帳號密碼",
     "neverSent": "從不傳送",
+    "rememberPassword": "記住密碼",
+    "passwordDetailNotKept": "Skykeep 無需傳送密碼即可向 Apple 證明你知道它。密碼不會保存在這台電腦上。",
     "passwordDetail": "Skykeep 無需傳送密碼即可向 Apple 證明你知道它，並將它與你的工作階段一起保存在系統鑰匙圈中。",
     "analytics": "分析",
     "skykeepServers": "Skykeep 伺服器",
@@ -307,12 +322,13 @@
     "signingIn": "正在登入",
     "notNow": "現在不要",
     "tryAgainIn": "{wait} 秒後再試一次",
+    "rememberPassword": "記住密碼",
     "passwordAssurance": "你的密碼絕不會離開這台電腦。",
     "independence": "Skykeep 是獨立軟體，並非由 Apple 製作。",
     "privacySummary": "Skykeep 如何保護你的隱私",
     "accountOrPasswordIncorrect": "Apple 帳號或密碼不正確。請檢查兩者後再試一次。",
     "privacyDetail1Title": "從設計上保護隱私。",
-    "privacyDetail1Text": "你的密碼絕不會離開這台電腦。Skykeep 能在不傳送密碼的情況下證明你知道密碼，並將你的工作階段保存在系統鑰匙圈中。沒有 Skykeep 帳號，也沒有分析功能：你的 iCloud 只會在這台電腦和 Apple 之間傳輸。",
+    "privacyDetail1Text": "你的密碼絕不會離開這台電腦。Skykeep 能在不傳送密碼的情況下證明你知道密碼，並將你的密碼和工作階段保存在系統鑰匙圈中。沒有 Skykeep 帳號，也沒有分析功能：你的 iCloud 只會在這台電腦和 Apple 之間傳輸。",
     "privacyDetail2Title": "你完整的 Apple 帳號密碼。",
     "privacyDetail2Text": "App 專用密碼只會向其他 App 開放郵件、聯絡人和行事曆。備忘錄、提醒事項、雲碟和照片需要使用雙重認證驗證碼完整登入，與 icloud.com 使用的方式相同。",
     "privacyDetail3Title": "個人 Apple 帳號。",
@@ -397,7 +413,7 @@
     "tryAgain": "再試一次",
     "webAccessOffTitle": "你的 iCloud 資料無法從網頁取用",
     "webAccessOffDesc1": "你的 Apple 帳號使用「進階資料保護」，且「在網頁上取用 iCloud 資料」已關閉，因此 Apple 不允許你裝置以外的任何 App（包括 Skykeep）讀取你的 iCloud。",
-    "webAccessOffDesc2": "若要使用 Skykeep，請開啟此功能：在 iPhone 上打開<b>「設定」</b>，點一下你的名稱，接著點一下<b>「iCloud」</b>，然後開啟<b>「在網頁上取用 iCloud 資料」</b>。完成後再重新登入 Skykeep。",
+    "webAccessOffDesc2": "若要使用 Skykeep，請開啟此功能：在 iPhone 上打開<b>「設定」</b>，點一下你的名稱，接著點一下<b>「iCloud」</b>，然後開啟<b>「在網頁上取用 iCloud 資料」</b>。然後按一下「再試一次」。",
     "emptyServices": "Apple 尚未為此帳號提供提醒事項、備忘錄、iCloud 雲碟、行事曆或聯絡人。",
     "signinBrowserActionTerms": "在瀏覽器中登入 <b>icloud.com</b>，依照指示操作並同意條款，然後按一下「再試一次」。"
   },
@@ -539,6 +555,7 @@
     "linkPlaceholder": "輸入或貼上連結",
     "linkText": "文字",
     "linkTextPlaceholder": "要顯示的文字（選填）",
+    "linkToSection": "連結至章節",
     "linkWrong": "這不是「備忘錄」可以打開的連結。請試試網址或電子郵件地址。",
     "opening": "正在打開",
     "openInDefaultApp": "在預設 App 中打開",
@@ -590,7 +607,8 @@
     "openInWindow": "在新視窗中打開備忘錄",
     "showFoldersIn": "顯示「{name}」中的檔案夾",
     "hideFoldersIn": "隱藏「{name}」中的檔案夾",
-    "movedNamed": "已將「{name}」移到「最近刪除」"
+    "movedNamed": "已將「{name}」移到「最近刪除」",
+    "pinLockedElsewhere": "請在 iPhone、iPad 或 Mac 上釘選這則上鎖的備忘錄。"
   },
   "photos": {
     "title": "標題",
@@ -2218,16 +2236,22 @@
     "meaning": {
       "off": "無法檢視或更改這裡的任何內容。",
       "read": "可以檢視你的{things}，不能新增、更改或刪除。",
+      "readDrive": "可以尋找你的檔案並讀取文字檔，不能新增、更改或刪除。",
+      "readPhotos": "可以依日期、名稱或相簿尋找你的照片，絕不會看到圖片本身。不能新增、更改或刪除。",
       "add": "可以檢視你的{things}並新增項目，不能更改或刪除。",
-      "full": "可以檢視、新增和更改。刪除前會詢問。"
+      "full": "可以檢視、新增和更改。刪除前會詢問。",
+      "fullNotes": "可以檢視你的備忘錄、新增備忘錄，並在其中新增內容。不能刪除。",
+      "fullCalendar": "可以檢視、新增和更改。刪除前會詢問。絕不更改有受邀者的行程。"
     },
     "things": {
       "notes": "備忘錄",
       "reminders": "提醒事項",
       "calendar": "行程",
-      "contacts": "聯絡人"
+      "contacts": "聯絡人",
+      "drive": "檔案",
+      "photos": "照片"
     },
-    "lockedNotes": "已鎖定的備忘錄一律不包含在內。",
+    "lockedNotes": "已鎖定的備忘錄和已隱藏的照片一律不包含在內。",
     "askHeading": "先詢問",
     "askChanges": "新增或更改任何內容之前",
     "askAfterOthers": "讀取他人可編輯的內容之後",
@@ -2353,7 +2377,8 @@
       "sharedNoteWithMany": "備忘錄{title}已與 {count} 人共享：寫在那裡的內容，他們都能看到。",
       "sharedNoteOthers": "備忘錄{title}已與他人共享：寫在那裡的內容，所有共享對象都能看到。",
       "publishedNote": "備忘錄{title}已公開發佈：任何擁有其連結的人都能看到寫在那裡的內容。",
-      "noRecentlyDeleted": "提醒事項沒有「最近刪除」。同步後就無法復原。",
+      "undoInActivity": "30 天內可以在「活動」中還原。",
+      "cantUndo": "同步後就無法還原。",
       "expired": "未及時回應，因此已拒絕。沒有任何更改。"
     },
     "words": {
@@ -2369,7 +2394,17 @@
         "reminderUncompleteMany": "將 {count} 個提醒事項標示為未完成",
         "noteAdd": "新增一則備忘錄到「{place}」",
         "noteAppend": "在備忘錄{title}中新增內容",
-        "eventAdd": "新增一個行程到「{place}」"
+        "eventAdd": "新增一個行程到「{place}」",
+        "reminderUpdateOne": "更改提醒事項{title}",
+        "reminderUpdateMany": "更改 {count} 個提醒事項",
+        "reminderDeleteOne": "刪除提醒事項{title}",
+        "reminderDeleteMany": "刪除 {count} 個提醒事項",
+        "eventUpdate": "更改行程{title}",
+        "eventUpdateFuture": "更改行程{title}和所有未來行程",
+        "eventUpdateAll": "更改系列{title}中的所有行程",
+        "eventDelete": "刪除行程{title}",
+        "eventDeleteFuture": "刪除行程{title}和所有未來行程",
+        "eventDeleteAll": "刪除系列{title}中的所有行程"
       },
       "did": {
         "reminderAddOne": "{name} 已將{title}新增到「{place}」",
@@ -2380,7 +2415,17 @@
         "reminderUncompleteMany": "{name} 已將 {count} 個提醒事項標示為未完成",
         "noteAdd": "{name} 已將備忘錄{title}新增到「{place}」",
         "noteAppend": "{name} 已在備忘錄{title}中新增內容",
-        "eventAdd": "{name} 已將行程{title}新增到「{place}」"
+        "eventAdd": "{name} 已將行程{title}新增到「{place}」",
+        "reminderUpdateOne": "{name} 已更改提醒事項{title}",
+        "reminderUpdateMany": "{name} 已更改 {count} 個提醒事項",
+        "reminderDeleteOne": "{name} 已刪除提醒事項{title}",
+        "reminderDeleteMany": "{name} 已刪除 {count} 個提醒事項",
+        "eventUpdate": "{name} 已更改行程{title}",
+        "eventUpdateFuture": "{name} 已更改行程{title}和所有未來行程",
+        "eventUpdateAll": "{name} 已更改系列{title}中的所有行程",
+        "eventDelete": "{name} 已刪除行程{title}",
+        "eventDeleteFuture": "{name} 已刪除行程{title}和所有未來行程",
+        "eventDeleteAll": "{name} 已刪除系列{title}中的所有行程"
       },
       "read": {
         "noteOne": "{name} 讀取了 {count} 則備忘錄",
@@ -2391,6 +2436,10 @@
         "eventMany": "{name} 讀取了 {count} 個行程",
         "contactOne": "{name} 讀取了 {count} 位聯絡人",
         "contactMany": "{name} 讀取了 {count} 位聯絡人",
+        "fileOne": "{name} 讀取了 {count} 個檔案",
+        "fileMany": "{name} 讀取了 {count} 個檔案",
+        "photoOne": "{name} 讀取了 {count} 張照片",
+        "photoMany": "{name} 讀取了 {count} 張照片",
         "title": "{name} 讀取了{title}"
       },
       "triedRead": "{name} 試圖讀取{service}",
@@ -2400,13 +2449,42 @@
       "allDay": "{date}，整天",
       "addsOne": "新增 {count} 個字元",
       "addsMany": "新增 {count} 個字元",
+      "goesOne": "{place}。它的子任務會一併刪除。",
+      "goesMany": "{place}。它的 {count} 個子任務會一併刪除。",
+      "change": "{field}：{from} → {to}",
+      "field": {
+        "title": "標題",
+        "notes": "備註",
+        "due": "到期",
+        "flag": "旗標",
+        "priority": "優先順序",
+        "list": "列表",
+        "when": "時間",
+        "location": "位置",
+        "calendar": "行事曆"
+      },
+      "fact": {
+        "none": "無",
+        "on": "開",
+        "off": "關"
+      },
+      "priority": {
+        "none": "無",
+        "low": "低",
+        "medium": "中",
+        "high": "高"
+      },
       "others": {
         "note": "{title}，一則可能已與他人共享的備忘錄",
         "noteShared": "{title}，一則他人與你共享的備忘錄",
         "noteSharedBy": "{title}，一則 {owner} 與你共享的備忘錄",
         "reminder": "{title}，一個位於可能已與他人共享的列表中的提醒事項",
         "eventTheirs": "{title}，一個位於他人管理的行事曆中的行程",
-        "eventInvite": "{title}，一個可能來自他人邀請的行程"
+        "eventInvite": "{title}，一個可能來自他人邀請的行程",
+        "file": "{title}，一個可能包含他人所寫文字的檔案",
+        "fileShared": "{title}，他人在雲碟中與你共享的項目",
+        "fileSharedBy": "{title}，{owner} 在雲碟中與你共享的項目",
+        "photo": "{title}，一張共享圖庫中的照片"
       },
       "why": "{name} 讀取了{what}。他人寫下的文字可能會左右 {name}。要允許這項更改嗎？"
     },
@@ -2445,6 +2523,12 @@
       "changedSince": "此項目在新增後被更改過，因此「還原」不會刪除它：否則後來的更改也會一併遺失。",
       "repeatingMoved": "此重複提醒事項已進入下一個日期，無法在這裡撤回。",
       "noteChanged": "此備忘錄之後已被更改，新增的文字已不在結尾。",
+      "changedAgain": "之後又更改過的內容維持現狀。",
+      "sentForGood": "iCloud 已經收到此更改，Skykeep 無法收回。",
+      "goneSince": "此項目已不存在，沒有可以改回的內容。",
+      "alreadyBack": "這個提醒事項已經恢復。",
+      "listGone": "它所在的列表已不存在，因此無法恢復。",
+      "eventHeld": "無法在這裡改回此行程：它現在有受邀者，或其行事曆無法更改。",
       "notRunning": "連線尚未執行。請稍後再試。",
       "notWaiting": "此要求已不再等待：它已被回應、已逾時，或已被 App 停止。",
       "nameLength": "連線名稱需要 1 到 60 個字元。",
@@ -2457,48 +2541,6 @@
       "davPortInUse": "連接埠 {port} 已被其他程式使用，請選擇其他連接埠。",
       "davListenFailed": "無法在連接埠 {port} 上監聽：{reason}"
     }
-  },
-  "phone": {
-    "title": "iPhone",
-    "show": "顯示 iPhone 通知",
-    "pair": "配對 iPhone…",
-    "cancel": "取消",
-    "unsupported": "即將支援此系統。",
-    "code": "確認你的 iPhone 顯示 {code}，然後在 iPhone 上點一下「配對」。",
-    "status": {
-      "noBluetooth": "藍牙已關閉，或這台電腦沒有藍牙。",
-      "notPaired": "尚未配對 iPhone。",
-      "pairing": "在 iPhone 上打開「設定 › 藍牙」並保持開啟。",
-      "away": "不在附近。回到範圍內後通知會再次送達。",
-      "connecting": "正在連線…",
-      "needsSharing": "在 iPhone 上打開「設定 › 藍牙」，點一下這台電腦旁的 ⓘ，然後開啟「分享系統通知」。",
-      "live": "正在接收通知",
-      "recovering": "正在重置藍牙…"
-    },
-    "snapConnect": "來自 Snap Store 的 Skykeep 需要使用藍牙的權限。請在終端機中執行一次以下指令，然後重新開啟此選項：",
-    "apps": {
-      "title": "允許以下 App 傳送通知",
-      "none": "iPhone 上的 App 傳送通知後會顯示在這裡。",
-      "try": "試試看：請 iPhone 上的 Siri 設定一個 5 秒的計時器。每個 App 傳送通知後都會顯示在這裡。"
-    },
-    "previews": "顯示預覽",
-    "replyHint": "直接在通知中回覆訊息。首次使用時，請在 iPhone 上打開「設定 › 藍牙」，點一下這台電腦旁的 ⓘ，然後打開「顯示通知」。"
-  },
-  "reply": {
-    "to": "回覆 {name}",
-    "placeholder": "訊息",
-    "send": "傳送",
-    "sending": "正在從 iPhone 傳送⋯",
-    "hint": "從你的 iPhone 傳送。按 Enter 傳送，Shift-Enter 換行。",
-    "notAllowed": "你的 iPhone 尚未允許這台電腦傳送訊息。請在 iPhone 上打開「設定 › 藍牙」，點一下這台電腦旁的 ⓘ，然後打開「顯示通知」。",
-    "unknownSender": "無法確定寄件人，因此未傳送任何內容。請在 iPhone 上回覆。",
-    "notPaired": "你的 iPhone 未與這台電腦配對。",
-    "off": "Skykeep 中的 iPhone 通知已關閉。",
-    "gone": "這則訊息已不在這裡。",
-    "timeout": "你的 iPhone 沒有回應。請確認它在附近且藍牙已打開。",
-    "unsupported": "此系統尚不支援回覆。",
-    "failed": "無法傳送：{why}",
-    "maybeSent": "你的 iPhone 沒有確認，但可能已經傳送。再次傳送前，請先在 iPhone 上查看「訊息」。"
   },
   "empty": {
     "noResults": "沒有結果",

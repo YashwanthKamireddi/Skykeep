@@ -1,5 +1,8 @@
 package io.github.yashwanthkamireddi.skykeep.ui
 
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.saveable.rememberSaveable
 import io.github.yashwanthkamireddi.skykeep.ui.kit.*
 import io.github.yashwanthkamireddi.skykeep.ui.shell.Key
@@ -154,7 +157,7 @@ fun NotesPage(engine: AccountInterface, key: Key, nav: Nav) {
   // The library unreadable (cleared by the next read that works): shown apart from a refusal.
   var unreadable by remember { mutableStateOf<String?>(null) }
   var generation by remember { mutableIntStateOf(0) }
-  var newFolder by remember { mutableStateOf(false) }
+  var newFolder by rememberSaveable { mutableStateOf(false) }
   var renaming by remember { mutableStateOf<NFolder?>(null) }
   var dropping by remember { mutableStateOf<NFolder?>(null) }
   // A note's Move to Folder (its swipe or long-press menu), and one in Recently Deleted to delete for good.
@@ -289,7 +292,9 @@ fun NotesPage(engine: AccountInterface, key: Key, nav: Nav) {
       if (folder == null && query.isBlank()) {
         folderRows(folders, opened as? Key.NotesFolder) { nav.push(it) }
       } else {
-        noteRows(notes, grouped = query.isBlank(), res, timeFormat, acts, (opened as? Key.Note)?.guid) { n -> nav.push(Key.Note(n.guid, folder?.guid)) }
+        // Where every folder's notes are together, each says its own, as on iPhone.
+        val names = if (folder?.guid == null) folders.associate { it.guid to it.title } else emptyMap()
+        noteRows(notes, grouped = query.isBlank(), res, timeFormat, acts, (opened as? Key.Note)?.guid, names) { n -> nav.push(Key.Note(n.guid, folder?.guid)) }
       }
     }
   }
@@ -312,18 +317,7 @@ fun NotesPage(engine: AccountInterface, key: Key, nav: Nav) {
       if (to != n.folderGuid) noteChange { engine.noteMove(n.guid, to) }
     }
   }
-  // Deleting from Recently Deleted can't be undone, so it is asked first, as in Notes.
-  purging?.let { n ->
-    AlertDialog(
-      onDismissRequest = { purging = null },
-      title = { Text(stringResource(R.string.notes_delete_named, n.title.ifBlank { stringResource(R.string.notes_new_note) })) },
-      text = { Text(stringResource(R.string.notes_delete_now_body)) },
-      confirmButton = {
-        TextButton(onClick = { purging = null; noteChange { engine.noteDelete(n.guid, n.folderGuid) } }) { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) }
-      },
-      dismissButton = { TextButton(onClick = { purging = null }) { Text(stringResource(R.string.action_cancel)) } },
-    )
-  }
+  purging?.let { n -> PurgeDialog(n.title, onDismiss = { purging = null }) { purging = null; noteChange { engine.noteDelete(n.guid, n.folderGuid) } } }
   dropping?.let { f ->
     AlertDialog(
       onDismissRequest = { dropping = null },
@@ -405,7 +399,7 @@ private class NoteRowActions(val pin: (NItem) -> Unit, val move: (NItem) -> Unit
  * Search results are one group. The note [opened] beside the list is marked.
  */
 private fun androidx.compose.foundation.lazy.LazyListScope.noteRows(
-  notes: List<NItem>, grouped: Boolean, res: android.content.res.Resources, timeFormat: DateTimeFormatter, acts: NoteRowActions, opened: String?, open: (NItem) -> Unit,
+  notes: List<NItem>, grouped: Boolean, res: android.content.res.Resources, timeFormat: DateTimeFormatter, acts: NoteRowActions, opened: String?, names: Map<String, String>, open: (NItem) -> Unit,
 ) {
   val today = LocalDate.now()
   val sections = if (grouped) notes.groupBy { bucket(res, it, today) }.toList() else listOf("" to notes)
@@ -413,7 +407,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.noteRows(
   for ((name, list) in sections) {
     if (name.isNotEmpty()) item(key = "h-$name") { SectionHeader(name) }
     contentItems(list, key = { "n-${it.guid}" }, inset = Space.x4, modifier = Modifier.padding(horizontal = Space.page)) { n ->
-      NoteRow(n, res, timeFormat, acts, chosen = n.guid == opened) { open(n) }
+      NoteRow(n, res, timeFormat, acts, chosen = n.guid == opened, folder = names[n.folderGuid]) { open(n) }
     }
   }
 }
@@ -424,7 +418,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.noteRows(
  * Recently Deleted: delete for good (asked first) or Recover.
  */
 @Composable
-private fun NoteRow(n: NItem, res: android.content.res.Resources, timeFormat: DateTimeFormatter, acts: NoteRowActions, chosen: Boolean, open: () -> Unit) {
+private fun NoteRow(n: NItem, res: android.content.res.Resources, timeFormat: DateTimeFormatter, acts: NoteRowActions, chosen: Boolean, folder: String?, open: () -> Unit) {
   var menu by remember { mutableStateOf(false) }
   val trash = n.folderGuid == TRASH
   val pinLabel = stringResource(if (n.pinned) R.string.notes_unpin else R.string.notes_pin)
@@ -450,6 +444,12 @@ private fun NoteRow(n: NItem, res: android.content.res.Resources, timeFormat: Da
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
           )
         }
+        folder?.let {
+          Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(R.drawable.ic_folder), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 5.dp).size(14.dp))
+            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+          }
+        }
       }
       DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, shape = MaterialTheme.shapes.medium) {
         if (trash) {
@@ -474,12 +474,13 @@ internal object NoteDrafts {
   private val lock = kotlinx.coroutines.sync.Mutex()
   private val made = HashMap<String, String>()
 
-  suspend fun persist(engine: NoteWriter, draft: String, guid: String?, folder: String?, text: String): String? =
+  suspend fun persist(engine: NoteWriter, draft: String, guid: String?, folder: String?, base: String?, text: String): String? =
     lock.withLock {
       withContext(Dispatchers.IO) {
         val g = guid ?: made[draft]
         when {
-          g != null -> { engine.noteSave(g, text); g }
+          // Typed over [base]; a draft made a moment ago holds nothing but what was typed here.
+          g != null -> { engine.noteSave(g, base.takeIf { guid != null }, text); g }
           text.isBlank() -> null
           else -> engine.noteCreate(folder, text).also { made[draft] = it }
         }
@@ -491,27 +492,27 @@ internal object NoteDrafts {
    * a draft is made first, under its id, as [persist] makes it. Returns the note's guid and how
    * its text is now set, or null for a new note still empty (never made).
    */
-  suspend fun format(engine: NoteWriter, draft: String, guid: String?, folder: String?, text: String, start: Int, end: Int, formats: List<NFormat>): Pair<String, List<NSpan>>? =
+  suspend fun format(engine: NoteWriter, draft: String, guid: String?, folder: String?, base: String?, text: String, start: Int, end: Int, formats: List<NFormat>): Pair<String, List<NSpan>>? =
     lock.withLock {
       withContext(Dispatchers.IO) {
         val g = guid ?: made[draft] ?: if (text.isBlank()) return@withContext null else engine.noteCreate(folder, text).also { made[draft] = it }
-        g to engine.noteFormat(g, text, start.toUInt(), end.toUInt(), formats)
+        g to engine.noteFormat(g, base.takeIf { guid != null }, text, start.toUInt(), end.toUInt(), formats)
       }
     }
 }
 
 /** The engine calls a note's text needs; the engine's account is one, a test another. */
 internal interface NoteWriter {
-  fun noteSave(guid: String, text: String)
+  fun noteSave(guid: String, base: String?, text: String)
   fun noteCreate(folder: String?, text: String): String
-  fun noteFormat(guid: String, text: String, start: UInt, end: UInt, formats: List<NFormat>): List<NSpan>
+  fun noteFormat(guid: String, base: String?, text: String, start: UInt, end: UInt, formats: List<NFormat>): List<NSpan>
 }
 
 /** The engine's own account as a [NoteWriter]. */
 private fun AccountInterface.writer() = object : NoteWriter {
-  override fun noteSave(guid: String, text: String) = this@writer.noteSave(guid, text)
+  override fun noteSave(guid: String, base: String?, text: String) = this@writer.noteSave(guid, base, text)
   override fun noteCreate(folder: String?, text: String) = this@writer.noteCreate(folder, text)
-  override fun noteFormat(guid: String, text: String, start: UInt, end: UInt, formats: List<NFormat>) = this@writer.noteFormat(guid, text, start, end, formats)
+  override fun noteFormat(guid: String, base: String?, text: String, start: UInt, end: UInt, formats: List<NFormat>) = this@writer.noteFormat(guid, base, text, start, end, formats)
 }
 
 /** The colours of Notes' coloured text: 1 purple, 2 pink, 3 orange, 4 mint, 5 blue. */
@@ -532,6 +533,7 @@ internal fun emphasisColour(e: UInt?): Color? = when (e?.toInt()) {
 @Composable
 private fun NoteScreen(engine: AccountInterface, opened: String?, folderGuid: String?, folders: List<NFolder>, problem: String?, onBack: () -> Unit, onProblem: (String?) -> Unit, onSaved: () -> Unit) {
   var moving by remember { mutableStateOf(false) }
+  var purging by remember { mutableStateOf(false) }
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   val undo = LocalUndo.current
@@ -543,7 +545,16 @@ private fun NoteScreen(engine: AccountInterface, opened: String?, folderGuid: St
   var doc by remember { mutableStateOf<NDoc?>(null) }
   var value by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue("")) }
   // The text the library has, once read (a new note's is empty); what is typed is saved when it differs.
-  var saved by remember { mutableStateOf<String?>(if (opened == null) "" else null) }
+  // Kept with the text through the process being let go (once, when they are the same): it is what
+  // the typing began from, which is how the engine tells another device's edit from one made here.
+  var saved by rememberSaveable(
+    stateSaver = androidx.compose.runtime.saveable.Saver<String?, String>(
+      save = { s -> s?.let { if (it == value.text) "=" else "+$it" } ?: "-" },
+      restore = { s -> when (s.first()) { '=' -> value.text; '+' -> s.drop(1); else -> null } },
+    ),
+  ) { mutableStateOf<String?>(if (opened == null) "" else null) }
+  // The last text given to the engine to save, whether or not it has answered: what the next is typed over.
+  var handed by remember { mutableStateOf<String?>(null) }
   // How the text is set, carried through every keystroke as the engine will carry it.
   var runs by remember { mutableStateOf(emptyList<NSpan>()) }
   var typing by remember { mutableStateOf(false) }
@@ -569,17 +580,19 @@ private fun NoteScreen(engine: AccountInterface, opened: String?, folderGuid: St
           // Opened: the note as the library has it.
           was == null && (typed.isEmpty() || typed == d.text) -> {
             value = TextFieldValue(d.text, TextRange(value.selection.start.coerceAtMost(d.text.length)))
-            saved = d.text; runs = d.spans
+            saved = d.text; handed = null; runs = d.spans
           }
           // Saved as typed: the engine's own setting of it.
-          typed == d.text -> { saved = d.text; runs = d.spans }
+          typed == d.text -> { saved = d.text; handed = null; runs = d.spans }
           // Typing kept through the process being let go: kept, set as the engine will set it.
           was == null -> { saved = d.text; runs = io.github.yashwanthkamireddi.skykeep.ui.notes.RichSpans.carry(d.text, d.spans, typed) }
           // Nothing typed since the last save: the note as it is now.
           typed == was -> {
             value = value.copy(text = d.text, selection = TextRange(value.selection.start.coerceAtMost(d.text.length)))
-            saved = d.text; runs = d.spans
+            saved = d.text; handed = null; runs = d.spans
           }
+          // Typing not saved yet, back after the process was let go: set as the engine will set it.
+          runs.isEmpty() -> runs = io.github.yashwanthkamireddi.skykeep.ui.notes.RichSpans.carry(d.text, d.spans, typed)
         }
       }
       .onFailure { onProblem(reason(it)) }
@@ -588,13 +601,14 @@ private fun NoteScreen(engine: AccountInterface, opened: String?, folderGuid: St
   // used to cancel the save still waiting, and up to 800 ms of typing was lost.
   fun save(then: () -> Unit = {}) {
     val typed = value.text
-    val was = saved
+    val was = handed ?: saved
     if (was == null || typed == was) { then(); return }
     val g = guid
+    handed = typed
     // Started at once, in order: a save and a format waiting their turn go to the engine in the
     // order they were asked, so an older text never lands after a newer one.
     io.github.yashwanthkamireddi.skykeep.sync.Work.scope.launch(start = CoroutineStart.UNDISPATCHED) {
-      val result = runCatching { NoteDrafts.persist(engine.writer(), draft, g, folderGuid, typed) }
+      val result = runCatching { NoteDrafts.persist(engine.writer(), draft, g, folderGuid, was, typed) }
       withContext(Dispatchers.Main) {
         result.onSuccess { made ->
           saved = typed
@@ -605,7 +619,7 @@ private fun NoteScreen(engine: AccountInterface, opened: String?, folderGuid: St
           onProblem(null)
           onSaved()
           syncNotes(context)
-        }.onFailure { onProblem(reason(it)) }
+        }.onFailure { if (handed == typed) handed = null; onProblem(reason(it)) }
         then()
       }
     }
@@ -616,8 +630,10 @@ private fun NoteScreen(engine: AccountInterface, opened: String?, folderGuid: St
   fun formatNow(text: String, start: Int, end: Int, formats: List<NFormat>) {
     RichSpans.format(text, runs, start, end, formats)?.let { runs = it }
     val g = guid
+    val was = handed ?: saved
+    handed = text
     io.github.yashwanthkamireddi.skykeep.sync.Work.scope.launch(start = CoroutineStart.UNDISPATCHED) {
-      val result = runCatching { NoteDrafts.format(engine.writer(), draft, g, folderGuid, text, start, end, formats) }
+      val result = runCatching { NoteDrafts.format(engine.writer(), draft, g, folderGuid, was, text, start, end, formats) }
       withContext(Dispatchers.Main) {
         result.onSuccess { r ->
           val (made, spans) = r ?: return@onSuccess
@@ -628,7 +644,7 @@ private fun NoteScreen(engine: AccountInterface, opened: String?, folderGuid: St
           onProblem(null)
           onSaved()
           syncNotes(context)
-        }.onFailure { onProblem(reason(it)); load() }
+        }.onFailure { if (handed == text) handed = null; onProblem(reason(it)); load() }
       }
     }
   }
@@ -663,6 +679,8 @@ private fun NoteScreen(engine: AccountInterface, opened: String?, folderGuid: St
   DisposableEffect(lifecycle) {
     val stop = androidx.lifecycle.LifecycleEventObserver { _, e ->
       if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP) { save(); unlocked = null }
+      // Back to the note: what another device changed while the app was away is shown.
+      if (e == androidx.lifecycle.Lifecycle.Event.ON_START && saved != null) load()
     }
     lifecycle.addObserver(stop)
     onDispose { lifecycle.removeObserver(stop); save() }
@@ -712,10 +730,16 @@ private fun NoteScreen(engine: AccountInterface, opened: String?, folderGuid: St
           BarButton(R.drawable.ic_folder, stringResource(R.string.notes_move_to_folder), { moving = true }, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (trashed) {
-          TextButton(onClick = { scope.launch { withContext(Dispatchers.IO) { runCatching { engine.noteDelete(g, d.folderGuid) } }; syncNotes(context); onBack() } }) {
+          TextButton(onClick = { purging = true }) {
             Text(stringResource(R.string.notes_delete_now), color = MaterialTheme.colorScheme.error)
           }
         } else {
+          // Its words, as they are on screen, for any other app.
+          BarButton(R.drawable.ic_share, stringResource(R.string.action_share), {
+            val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
+              .putExtra(android.content.Intent.EXTRA_TITLE, d.title).putExtra(android.content.Intent.EXTRA_TEXT, value.text.replace("\uFFFC", "").trim())
+            context.startActivity(android.content.Intent.createChooser(send, null))
+          }, tint = MaterialTheme.colorScheme.onSurfaceVariant)
           // Deleted with Undo, offered on the folder the note goes back to.
           BarButton(R.drawable.ic_trash, stringResource(R.string.action_delete), {
             save { deleteNote(context, engine, undo, g, d.folderGuid, onChanged = onSaved, onProblem = onProblem); onBack() }
@@ -802,6 +826,13 @@ private fun NoteScreen(engine: AccountInterface, opened: String?, folderGuid: St
       }
     }
   }
+  if (purging) PurgeDialog(d.title, onDismiss = { purging = false }) {
+    purging = false
+    val g = guid
+    if (g != null) scope.launch {
+      withContext(Dispatchers.IO) { runCatching { engine.noteDelete(g, d.folderGuid) } }.onSuccess { syncNotes(context); onBack() }.onFailure { onProblem(reason(it)) }
+    }
+  }
   if (moving) {
     val g = guid
     MoveDialog(folders, d.folderGuid, onDismiss = { moving = false }) { to ->
@@ -813,6 +844,16 @@ private fun NoteScreen(engine: AccountInterface, opened: String?, folderGuid: St
     }
   }
 }
+
+/** Deleting from Recently Deleted can't be undone, so it is asked first, in the list and in the note, as in Notes. */
+@Composable
+private fun PurgeDialog(title: String, onDismiss: () -> Unit, onDelete: () -> Unit) = AlertDialog(
+  onDismissRequest = onDismiss,
+  title = { Text(stringResource(R.string.notes_delete_named, title.ifBlank { stringResource(R.string.notes_new_note) })) },
+  text = { Text(stringResource(R.string.notes_delete_now_body)) },
+  confirmButton = { TextButton(onClick = onDelete) { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) } },
+  dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+)
 
 /** Move to Folder, as Notes offers it: Notes' own folder first, then the person's, the current one ticked. */
 @Composable
@@ -958,7 +999,9 @@ private fun NoteLineView(l: NoteLine, engine: AccountInterface, sealed: Boolean,
     }
   }
   val indent = (para?.indent?.toInt() ?: 0) * 20
-  Row(Modifier.padding(start = indent.dp), verticalAlignment = Alignment.Top) {
+  // A line in Arabic or Hebrew starts at the right, its mark first, whatever the phone's language.
+  val way = if (android.text.TextDirectionHeuristics.FIRSTSTRONG_LTR.isRtl(l.text, 0, l.text.length)) LayoutDirection.Rtl else LayoutDirection.Ltr
+  CompositionLocalProvider(LocalLayoutDirection provides way) { Row(Modifier.fillMaxWidth().padding(start = indent.dp), verticalAlignment = Alignment.Top) {
     when (para?.style?.toInt()) {
       103 -> {
         // Notes' checklist circle: hollow, or filled yellow with a check.
@@ -981,7 +1024,7 @@ private fun NoteLineView(l: NoteLine, engine: AccountInterface, sealed: Boolean,
     if (sealed || attachments.isEmpty() || l.text.any { it != '\uFFFC' && !it.isWhitespace() }) {
       Text(styled, style = style.copy(lineHeight = (style.fontSize.value * 1.35f).sp))
     }
-  }
+  } }
   if (!sealed) for (id in attachments) NoteAttachmentView(id, engine)
 }
 
@@ -1119,7 +1162,10 @@ internal fun NoteAttachmentView(id: String, engine: AccountInterface) {
       val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.share", file)
       val type = android.webkit.MimeTypeMap.getSingleton()
         .getMimeTypeFromExtension(a.name.substringAfterLast('.', "").lowercase()) ?: "application/octet-stream"
-      val view = android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(uri, type)
+      // An app someone attached is offered to save or share, never opened (DriveFiles.isProgram).
+      val program = io.github.yashwanthkamireddi.skykeep.sync.DriveFiles.isProgram(a.name)
+      val view = (if (program) android.content.Intent(android.content.Intent.ACTION_SEND).setType(type).putExtra(android.content.Intent.EXTRA_STREAM, uri)
+      else android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(uri, type))
         .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
       try {
         context.startActivity(android.content.Intent.createChooser(view, a.name).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))

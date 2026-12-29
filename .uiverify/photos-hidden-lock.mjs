@@ -58,7 +58,7 @@ await view.click();
 await sheet.getByLabel("Password").fill("wrong");
 await page.keyboard.press("Enter");
 await page.waitForTimeout(250);
-ok(/isn't right/.test(await sheet.innerText()) && (await sheet.getByLabel("Password").inputValue()) === "" && await hiddenReads() === 0,
+ok(/didn’t match/.test(await sheet.innerText()) && (await sheet.getByLabel("Password").inputValue()) === "" && await hiddenReads() === 0,
   "a wrong password says so, clears the field, and reads nothing");
 await page.keyboard.press("Escape");
 await page.waitForTimeout(150);

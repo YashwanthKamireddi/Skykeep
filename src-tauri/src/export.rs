@@ -44,12 +44,7 @@ pub async fn library_export_start(
     // Checked and read in one hold of the library, then let go of before a file is written.
     let (snap, dest) = {
         let lib = data.0.lock().await;
-        let synced: Vec<PathBuf> = ["drive_folder_path", "photos_folder_path"]
-            .iter()
-            .filter_map(|k| lib.state(k).ok().flatten())
-            .filter(|p| !p.is_empty())
-            .map(PathBuf::from)
-            .collect();
+        let synced = crate::mount::synced(&app, &lib);
         let dest = check_dest(Path::new(&dest), &data_dir, &synced)?;
         (gather(&lib, photos.unwrap_or(false))?, dest)
     };

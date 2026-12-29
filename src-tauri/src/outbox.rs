@@ -1151,6 +1151,8 @@ mod tests {
                 due_at: Some(100),
                 all_day: Some(true),
                 flagged: None,
+                notes: None,
+                priority: None,
             },
         )
         .unwrap();
@@ -1470,6 +1472,29 @@ mod tests {
         assert_eq!(lib.note("N").unwrap().unwrap().title, "Camping");
     }
 
+    /// Typing on after a save Apple refused keeps what was refused: the next save is made from
+    /// what Apple still holds, with all of it, and the refused one is let go of.
+    #[test]
+    fn a_save_after_a_refused_one_keeps_its_words() {
+        let mut lib = Library::in_memory().unwrap();
+        note(&mut lib, "N", "One");
+        for body in ["One\nTwo", "One\nTwo\nThree"] {
+            record_note_save(&mut lib, "N", body, Some("One".into()), None, None).unwrap();
+            let p = lib.outbox_take(NOTES).unwrap().unwrap();
+            lib.outbox_refuse(p.id, "keeps changing on another device")
+                .unwrap();
+        }
+        // The editor's own base is the text on screen, the refused save's.
+        let shown = Some("One\nTwo\nThree".to_string());
+        record_note_save(&mut lib, "N", "One\nTwo\nThree\nFour", shown, None, None).unwrap();
+        assert!(lib.outbox_refused().unwrap().is_empty());
+        let waiting = lib.outbox_pending(NOTES).unwrap();
+        assert_eq!(waiting.len(), 1);
+        let save: quince_sync::notes::NoteSave = serde_json::from_str(&waiting[0].payload).unwrap();
+        assert_eq!(save.base.as_deref(), Some("One"));
+        assert_eq!(save.body, "One\nTwo\nThree\nFour");
+    }
+
     /// A note edited here keeps its time edited while the save waits: a pass bringing Apple's
     /// older time does not drop it back down the list until the save is sent. A save that
     /// changes nothing moves nothing.
@@ -1521,6 +1546,8 @@ mod tests {
                         due_at: None,
                         all_day: None,
                         flagged: None,
+                        notes: None,
+                        priority: None,
                     },
                 )
                 .unwrap();
@@ -1941,6 +1968,7 @@ mod tests {
                     repeat: None,
                     scope: None,
                     free: None,
+                    alone: false,
                 },
             )
             .unwrap();

@@ -8,7 +8,7 @@
 use crate::calendar::{EventRepeat, Guest, Scope};
 use crate::calendar_feeds::{
     self as feeds, duration, instant, key_of, parse_date, parse_datetime, property, starts,
-    unescape, unfold, when_of, Clock, Property, When,
+    unescape, unfold, when_of, when_value, Clock, Property, When,
 };
 use crate::{zones, Error, Result};
 use jiff::civil::Date;
@@ -175,7 +175,7 @@ fn day_in(seconds: i64, zone: &TimeZone) -> Result<Date> {
 }
 
 /// A parameter's value, in quotes where it needs them.
-fn param_value(value: &str) -> String {
+pub(crate) fn param_value(value: &str) -> String {
     if value.contains([':', ';', ',']) {
         format!("\"{value}\"")
     } else {
@@ -271,6 +271,16 @@ pub enum Written {
 pub enum Removal {
     Whole,
     Kept(String),
+}
+
+/// The day an occurrence of whole days is keyed by ([`key_of`]).
+fn day_of_key(key: i64) -> Result<Date> {
+    Date::new(
+        i16::try_from(key / 10_000).unwrap_or(0),
+        i8::try_from(key / 100 % 100).unwrap_or(0),
+        i8::try_from(key % 100).unwrap_or(0),
+    )
+    .map_err(|_| Error::Protocol("an occurrence with no date".into()))
 }
 
 /// The occurrence an event's guid names, when it names one.
@@ -419,31 +429,49 @@ fn split_line(line: &str) -> Option<(&str, &str)> {
     None
 }
 
-/// Every date in a line such as `EXDATE` moved on the clock by `seconds`.
-fn shift_line(line: &str, seconds: i64) -> Option<String> {
-    let (head, values) = split_line(line)?;
-    let moved: Vec<String> = values
-        .split(',')
-        .map(|value| {
-            let value = value.trim();
-            if let Some((dt, utc)) = parse_datetime(value) {
-                let Ok(next) = dt.checked_add(seconds.seconds()) else {
-                    return value.to_string();
-                };
-                format!(
-                    "{}{}",
-                    next.strftime("%Y%m%dT%H%M%S"),
-                    if utc { "Z" } else { "" }
-                )
-            } else if let Some(d) = parse_date(value) {
-                d.checked_add((seconds / 86_400).days())
-                    .map_or_else(|_| value.to_string(), date_text)
-            } else {
-                value.to_string()
-            }
-        })
-        .collect();
-    Some(format!("{head}:{}", moved.join(",")))
+/// `date` as the midnight that begins it, on a clock's reading ([`wall_clock`]).
+fn wall_midnight(date: Date) -> i64 {
+    date.to_zoned(TimeZone::UTC)
+        .map_or(0, |z| z.timestamp().as_second())
+}
+
+/// How a series was before a move, and how far on the clock it goes.
+struct Move {
+    first: When,
+    /// The clock it is read on: its own, or this computer's for one of whole days.
+    zone: TimeZone,
+    seconds: i64,
+}
+
+impl Move {
+    fn wall(&self, w: &When) -> Option<i64> {
+        match w {
+            When::Day(d) => Some(wall_midnight(*d)),
+            When::At(..) => Some(wall_clock(instant(w)?.as_second(), &self.zone)),
+        }
+    }
+
+    /// The instant an occurrence goes to.
+    fn instant(&self, w: &When) -> Option<i64> {
+        Some(instant_of(self.wall(w)? + self.seconds, &self.zone))
+    }
+
+    fn was_day(&self) -> bool {
+        matches!(self.first, When::Day(_))
+    }
+
+    fn first_date(&self) -> Date {
+        match &self.first {
+            When::Day(d) => *d,
+            When::At(dt, _) => dt.date(),
+        }
+    }
+}
+
+/// The day an instant meant as a midnight begins. Midnight reckoned across a change of the
+/// clocks can be an hour short of it.
+fn day_begun(at: i64, here: &TimeZone) -> Result<Date> {
+    day_in(at + 3 * 3600, here)
 }
 
 /// A calendar file being changed.
@@ -557,14 +585,9 @@ impl<'a> Doc<'a> {
         let (p, w) = self.start_of(self.event(master))?;
         let until = match w {
             When::Day(_) => {
-                let d = Date::new(
-                    i16::try_from(key / 10_000).unwrap_or(0),
-                    i8::try_from(key / 100 % 100).unwrap_or(0),
-                    i8::try_from(key % 100).unwrap_or(0),
-                )
-                .ok()
-                .and_then(|d| d.checked_sub(1.day()).ok())
-                .ok_or_else(|| Error::Protocol("an occurrence with no date".into()))?;
+                let d = day_of_key(key)?
+                    .checked_sub(1.day())
+                    .map_err(|_| Error::Protocol("an occurrence with no date".into()))?;
                 date_text(d)
             }
             When::At(_, tz) => {
@@ -705,36 +728,53 @@ impl<'a> Doc<'a> {
                 // The occurrence moved: the series moves by as much, from its own first date.
                 // One no longer repeating stays on the day being looked at.
                 (Some(_), Some(base)) if !never => {
-                    let shift = self.wall_shift(base, c.event);
-                    let (_, w) = self.start_of(self.event(master))?;
-                    let zone = match &w {
-                        When::At(_, tz) => tz.clone(),
-                        When::Day(_) => self.here.clone(),
-                    };
-                    let first = instant(&w)
-                        .ok_or_else(|| {
-                            Error::Protocol("an event whose start can't be read".into())
-                        })?
-                        .as_second();
-                    let start = instant_of(wall_clock(first, &zone) + shift, &zone);
+                    let by = self.move_by(master, self.wall_shift(base, c.event))?;
+                    let mut start = by.instant(&by.first).ok_or_else(|| {
+                        Error::Protocol("an event whose start can't be read".into())
+                    })?;
+                    if c.event.all_day {
+                        start = instant_of(wall_midnight(day_begun(start, self.here)?), self.here);
+                    }
                     let series = Event {
                         starts_at: start,
                         ends_at: start + (c.event.ends_at - c.event.starts_at),
                         ..c.event.clone()
                     };
                     self.set_when(master, &series)?;
-                    if shift != 0 {
-                        self.shift_instances(shift);
+                    if c.repeat.is_none() {
+                        self.follow(&by)?;
                     }
                 }
                 _ => self.set_when(master, c.event)?,
             }
         }
+        self.set_repeat(c)?;
+        let master = self.master()?;
+        set_details(self.event_mut(master), c);
+        let now = self.now;
+        bump(self.event_mut(master), now)
+    }
+
+    /// The repeat the change asks for, if it asks for one: its days are new ones, so nothing
+    /// said of the old ones stays.
+    fn set_repeat(&mut self, c: &Change<'_>) -> Result<()> {
         let master = self.master()?;
         match c.repeat {
             Some(Some(rule)) => {
                 let v = self.event_mut(master);
-                v.set("RRULE", rule_line(rule));
+                // The day its weeks begin on, which the form doesn't show, stays: every second
+                // week on Sunday and Monday falls on other days without it.
+                let week = v.prop("RRULE").and_then(|was| {
+                    was.value
+                        .split(';')
+                        .find(|p| p.trim().to_ascii_uppercase().starts_with("WKST="))
+                        .map(|p| p.trim().to_string())
+                });
+                let mut line = rule_line(rule);
+                if let Some(week) = week.filter(|_| rule.freq == "weekly") {
+                    line.push_str(&format!(";{week}"));
+                }
+                v.set("RRULE", line);
                 v.remove("EXDATE");
                 v.remove("RDATE");
                 self.drop_all_overrides();
@@ -748,28 +788,204 @@ impl<'a> Doc<'a> {
             }
             None => {}
         }
-        let master = self.master()?;
-        set_details(self.event_mut(master), c);
-        let now = self.now;
-        bump(self.event_mut(master), now)
+        Ok(())
     }
 
-    /// `EXDATE` and `RECURRENCE-ID` still name the occurrences they did once the series moved.
-    fn shift_instances(&mut self, seconds: i64) {
-        for node in &mut self.cal.nodes {
+    /// The series as it is, to go `seconds` on its own clock.
+    fn move_by(&self, master: usize, seconds: i64) -> Result<Move> {
+        let (_, first) = self.start_of(self.event(master))?;
+        let zone = match &first {
+            When::At(_, tz) => tz.clone(),
+            When::Day(_) => self.here.clone(),
+        };
+        Ok(Move {
+            first,
+            zone,
+            seconds,
+        })
+    }
+
+    /// The rest of the series after its start has moved: the days its rule names and the day it
+    /// ends, and the occurrences its other lines name.
+    fn follow(&mut self, by: &Move) -> Result<()> {
+        self.follow_rule(by)?;
+        self.follow_instances(by)
+    }
+
+    fn follow_rule(&mut self, by: &Move) -> Result<()> {
+        let master = self.master()?;
+        let Some(rule) = self.event(master).prop("RRULE") else {
+            return Ok(());
+        };
+        let (_, now) = self.start_of(self.event(master))?;
+        let (now_date, now_day) = match &now {
+            When::Day(d) => (*d, true),
+            When::At(dt, _) => (dt.date(), false),
+        };
+        let first = match &by.first {
+            When::Day(d) => d.to_datetime(jiff::civil::Time::midnight()),
+            When::At(dt, _) => *dt,
+        };
+        let moved = crate::rrule::moved_rule(&rule.value, first, &by.zone, by.was_day(), now_date)
+            .map_err(Error::Refused)?;
+        let days = now_date.since(by.first_date()).unwrap_or_default();
+        let until = |text: &str| -> Option<String> {
+            // A day, for one timed until now, is that day at the series' new time.
+            if let Some(d) = parse_date(text) {
+                return if by.was_day() && !now_day {
+                    let at = by.instant(&When::Day(d))?;
+                    Some(utc_text(at_second(at).ok()?))
+                } else {
+                    d.checked_add(days).ok().map(date_text)
+                };
+            }
+            let (dt, utc) = parse_datetime(text)?;
+            let zone = if utc { TimeZone::UTC } else { by.zone.clone() };
+            let end = When::At(dt, zone);
+            if now_day {
+                let last = at_second(by.wall(&end)?)
+                    .ok()?
+                    .to_zoned(TimeZone::UTC)
+                    .datetime();
+                // An end earlier in its day than the event leaves that day out.
+                let short = !by.was_day() && last.time() < first.time();
+                let last = last.date().checked_sub(i64::from(short).days()).ok()?;
+                return last.checked_add(days).ok().map(date_text);
+            }
+            let at = at_second(by.instant(&end)?).ok()?;
+            Some(if utc {
+                utc_text(at)
+            } else {
+                at.to_zoned(by.zone.clone())
+                    .strftime("%Y%m%dT%H%M%S")
+                    .to_string()
+            })
+        };
+        let parts: Vec<String> = moved
+            .split(';')
+            .map(|part| match part.split_once('=') {
+                Some((name, v)) if name.trim().eq_ignore_ascii_case("UNTIL") => {
+                    until(v.trim()).map_or_else(|| part.to_string(), |v| format!("UNTIL={v}"))
+                }
+                _ => part.to_string(),
+            })
+            .collect();
+        self.event_mut(master)
+            .set("RRULE", format!("RRULE:{}", parts.join(";")));
+        Ok(())
+    }
+
+    /// `EXDATE`, `RDATE` and `RECURRENCE-ID` still name the occurrences they did once the series
+    /// has moved, written as its start now is: a time names no occurrence of whole days.
+    fn follow_instances(&mut self, by: &Move) -> Result<()> {
+        let master = self.master()?;
+        let now_day = matches!(self.start_of(self.event(master))?.1, When::Day(_));
+        let mut changed: Vec<(usize, usize, Vec<Node>)> = Vec::new();
+        for (at, node) in self.cal.nodes.iter().enumerate() {
             let Node::Part(v) = node else { continue };
             if v.name != "VEVENT" {
                 continue;
             }
-            for line in &mut v.nodes {
+            for (line_at, line) in v.nodes.iter().enumerate() {
                 let Node::Line(text) = line else { continue };
-                if matches!(name_of(text).as_str(), "EXDATE" | "RECURRENCE-ID") {
-                    if let Some(moved) = shift_line(text, seconds) {
-                        *text = moved;
+                let name = name_of(text);
+                if !matches!(name.as_str(), "EXDATE" | "RDATE" | "RECURRENCE-ID") {
+                    continue;
+                }
+                let (Some(p), Some((head, _))) = (property(text), split_line(text)) else {
+                    continue;
+                };
+                let mut same: Vec<String> = Vec::new();
+                let mut new: Vec<Node> = Vec::new();
+                for value in p.value.split(',').map(str::trim) {
+                    // What isn't a time (a period) stays as it is.
+                    let read = when_value(value, &p, &self.clock());
+                    let Some((w, to)) = read.and_then(|w| {
+                        let to = by.instant(&w)?;
+                        Some((w, to))
+                    }) else {
+                        same.push(value.to_string());
+                        continue;
+                    };
+                    match (&w, now_day) {
+                        (When::Day(d), true) => same.push(
+                            d.checked_add((by.seconds.div_euclid(86_400)).days())
+                                .map_or_else(|_| value.to_string(), date_text),
+                        ),
+                        (When::At(_, tz), false) => {
+                            let to = at_second(to)?;
+                            same.push(if value.ends_with(['Z', 'z']) {
+                                utc_text(to)
+                            } else {
+                                to.to_zoned(tz.clone())
+                                    .strftime("%Y%m%dT%H%M%S")
+                                    .to_string()
+                            });
+                        }
+                        (When::At(..), true) => {
+                            let day = date_text(day_begun(to, self.here)?);
+                            new.push(Node::Line(format!("{name};VALUE=DATE:{day}")));
+                        }
+                        (When::Day(_), false) => {
+                            new.push(Node::Line(self.instance_line(&name, master, to)?));
+                        }
                     }
                 }
+                if !same.is_empty() {
+                    new.push(Node::Line(format!("{head}:{}", same.join(","))));
+                }
+                changed.push((at, line_at, new));
             }
         }
+        for (at, line_at, new) in changed.into_iter().rev() {
+            self.event_mut(at).nodes.splice(line_at..=line_at, new);
+        }
+        Ok(())
+    }
+
+    /// Only what is said of occurrences after `key`: the ones before it are another series' now,
+    /// and the one at it is the start.
+    fn keep_instances_after(&mut self, key: i64) -> Result<()> {
+        let master = self.master()?;
+        let mut kept: Vec<Node> = Vec::new();
+        for line in &self.event(master).nodes {
+            let Node::Line(text) = line else {
+                kept.push(line.clone());
+                continue;
+            };
+            if !matches!(name_of(text).as_str(), "EXDATE" | "RDATE") {
+                kept.push(line.clone());
+                continue;
+            }
+            let (Some(p), Some((head, _))) = (property(text), split_line(text)) else {
+                continue;
+            };
+            let later: Vec<&str> = p
+                .value
+                .split(',')
+                .map(str::trim)
+                .filter(|v| {
+                    when_value(v, &p, &self.clock())
+                        .and_then(|w| key_of(&w))
+                        .is_none_or(|k| k > key)
+                })
+                .collect();
+            if !later.is_empty() {
+                kept.push(Node::Line(format!("{head}:{}", later.join(","))));
+            }
+        }
+        self.event_mut(master).nodes = kept;
+        let gone: Vec<usize> = (0..self.cal.nodes.len())
+            .filter(|i| {
+                matches!(&self.cal.nodes[*i], Node::Part(p) if p.name == "VEVENT"
+                    && p.prop("RECURRENCE-ID").is_some()
+                    && self.override_key(p).is_none_or(|k| k <= key))
+            })
+            .collect();
+        for i in gone.into_iter().rev() {
+            self.cal.nodes.remove(i);
+        }
+        Ok(())
     }
 }
 
@@ -832,9 +1048,24 @@ fn split(ics: &str, mut kept: Doc<'_>, master: usize, key: i64, c: &Change<'_>) 
     bump(kept.event_mut(master), now)?;
     kept.drop_overrides_from(key);
 
-    rest.drop_all_overrides();
+    rest.keep_instances_after(key)?;
     let at = rest.master()?;
-    let uid = uuid::Uuid::new_v4().to_string().to_uppercase();
+    // The same for the same split, however often it is sent: a try whose answer was lost is
+    // found again, never made twice.
+    let uid = {
+        use sha2::{Digest, Sha256};
+        let series = kept
+            .event(master)
+            .prop("UID")
+            .map_or_else(String::new, |p| p.value);
+        let digest = Sha256::digest(format!("{series}\n{key}"));
+        let mut bytes = [0_u8; 16];
+        bytes.copy_from_slice(&digest[..16]);
+        uuid::Builder::from_random_bytes(bytes)
+            .into_uuid()
+            .to_string()
+            .to_uppercase()
+    };
     // A rule ending after so many times still ends where it did: fewer are left.
     let before = feeds::parse(ics, kept.here)?
         .items
@@ -849,8 +1080,14 @@ fn split(ics: &str, mut kept: Doc<'_>, master: usize, key: i64, c: &Change<'_>) 
                 .filter(|w| key_of(w).is_some_and(|k| k < key))
                 .count()
         });
+    for node in &mut rest.cal.nodes {
+        if let Node::Part(v) = node {
+            if v.name == "VEVENT" {
+                v.set("UID", format!("UID:{uid}"));
+            }
+        }
+    }
     let v = rest.event_mut(at);
-    v.set("UID", format!("UID:{uid}"));
     if let Some(rule) = v.prop("RRULE") {
         let parts: Vec<String> = rule
             .value
@@ -872,7 +1109,22 @@ fn split(ics: &str, mut kept: Doc<'_>, master: usize, key: i64, c: &Change<'_>) 
     apply_words(v, None, c.event);
     set_details(v, c);
     bump(v, kept.now)?;
+    // The day it is split at is the new series' first: the rest go as far as that one went.
+    let mut by = rest.move_by(at, 0)?;
+    by.first = match &by.first {
+        When::Day(_) => When::Day(day_of_key(key)?),
+        When::At(_, tz) => When::At(at_second(key)?.to_zoned(tz.clone()).datetime(), tz.clone()),
+    };
+    let begins = Event {
+        starts_at: instant_of(by.wall(&by.first).unwrap_or(c.event.starts_at), &by.zone),
+        ..c.event.clone()
+    };
+    by.seconds = rest.wall_shift(&begins, c.event);
     rest.set_when(at, c.event)?;
+    if c.repeat.is_none() {
+        rest.follow(&by)?;
+    }
+    rest.set_repeat(c)?;
     Ok(Written::Split {
         kept: kept.text(),
         rest: rest.text(),
@@ -1003,6 +1255,19 @@ pub fn free_of(ics: &str, guid: &str, here: &TimeZone) -> bool {
     block_for(&doc, guid)
         .and_then(|v| v.prop("TRANSP"))
         .is_some_and(|t| t.value.trim().eq_ignore_ascii_case("TRANSPARENT"))
+}
+
+/// Whether any event of the file names a guest or an organizer: whom a server may email about
+/// a change.
+#[must_use]
+pub fn names_people(ics: &str) -> bool {
+    ics.lines().any(|line| {
+        ["ATTENDEE", "ORGANIZER"].iter().any(|name| {
+            line.get(..name.len())
+                .is_some_and(|start| start.eq_ignore_ascii_case(name))
+                && matches!(line.as_bytes().get(name.len()), Some(b':' | b';'))
+        })
+    })
 }
 
 /// Its guests and their answers, the organizer first, then by name.
@@ -1339,6 +1604,226 @@ DTEND;TZID=Europe/Berlin:20261102T093000\r\nRRULE:FREQ=WEEKLY\r\nEND:VEVENT\r\nE
                 .iter()
                 .any(|e| e.starts_at == at("20261109T110000")),
             "{out}"
+        );
+    }
+
+    /// The weekly event with `lines` in it, moved from one of its days to another time, and the
+    /// starts it then has in November and the first days of December.
+    fn moved(lines: &str, scope: Scope, from: &str, to: &str) -> Vec<String> {
+        let ics = WEEKLY.replace("RRULE:FREQ=WEEKLY\r\n", &format!("{lines}\r\n"));
+        let guid = format!("s__{}", at(from));
+        let half = |s: &str| format!("{}3000", &s[..11]);
+        let base = event(&guid, "Standup", from, &half(from));
+        let mine = event(&guid, "Standup", to, &half(to));
+        let c = Change {
+            scope: Some(scope),
+            ..change_of(&mine, Some(&base))
+        };
+        let files = match change(&ics, &c, NOW, &berlin()).unwrap() {
+            Written::Whole(t) => vec![t],
+            Written::Split { kept, rest, .. } => vec![kept, rest],
+        };
+        files.iter().flat_map(|f| starts_in(f)).collect()
+    }
+
+    fn starts_in(ics: &str) -> Vec<String> {
+        let feed = feeds::parse(ics, &berlin()).unwrap();
+        let (from, to) = (at("20261101T000000"), at("20261209T000000"));
+        let mut all: Vec<i64> = feeds::account_events(&feed, "cal", "s", None, from, to)
+            .iter()
+            .map(|e| e.starts_at)
+            .collect();
+        all.sort_unstable();
+        all.iter()
+            .map(|t| {
+                let z = at_second(*t).unwrap().to_zoned(berlin());
+                z.strftime("%m%d %H").to_string()
+            })
+            .collect()
+    }
+
+    /// A rule names its days: moved to a Tuesday with `BYDAY=MO` left in it, the series had one
+    /// stray Tuesday and went on on Mondays.
+    #[test]
+    fn a_series_moved_to_another_day_is_on_that_day() {
+        let all = |rule, from, to| moved(rule, Scope::All, from, to);
+        assert_eq!(
+            all(
+                "RRULE:FREQ=WEEKLY;BYDAY=MO;COUNT=4",
+                "20261116T090000",
+                "20261117T090000"
+            ),
+            ["1103 09", "1110 09", "1117 09", "1124 09"]
+        );
+        assert_eq!(
+            all(
+                "RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,SU;COUNT=4",
+                "20261102T090000",
+                "20261103T090000"
+            ),
+            ["1103 09", "1109 09", "1117 09", "1123 09"],
+            "each a day on, though Sunday's is in another week"
+        );
+        assert_eq!(
+            all(
+                "RRULE:FREQ=MONTHLY;BYDAY=1MO",
+                "20261102T090000",
+                "20261110T090000"
+            ),
+            ["1110 09", "1208 09"],
+            "the second Tuesday"
+        );
+        assert_eq!(
+            all(
+                "RRULE:FREQ=MONTHLY;BYMONTHDAY=2",
+                "20261102T090000",
+                "20261105T090000"
+            ),
+            ["1105 09", "1205 09"]
+        );
+        assert_eq!(
+            moved(
+                "RRULE:FREQ=WEEKLY;BYDAY=MO;COUNT=4",
+                Scope::Future,
+                "20261116T090000",
+                "20261117T090000"
+            ),
+            ["1102 09", "1109 09", "1117 09", "1124 09"]
+        );
+    }
+
+    /// The first and the fifteenth each moved a day are the second and sixteenth of some months
+    /// and not of others: said, never guessed.
+    #[test]
+    fn a_series_on_several_days_of_the_month_is_not_moved_to_another() {
+        let ics = WEEKLY.replace("FREQ=WEEKLY", "FREQ=MONTHLY;BYMONTHDAY=2,15");
+        let guid = format!("s__{}", at("20261102T090000"));
+        let base = event(&guid, "Standup", "20261102T090000", "20261102T093000");
+        let mine = event(&guid, "Standup", "20261103T090000", "20261103T093000");
+        let c = Change {
+            scope: Some(Scope::All),
+            ..change_of(&mine, Some(&base))
+        };
+        assert!(matches!(
+            change(&ics, &c, NOW, &berlin()),
+            Err(Error::Refused(_))
+        ));
+    }
+
+    /// Its end is a time too: moved an hour later, the last one came after it and was gone.
+    #[test]
+    fn a_series_moved_later_keeps_its_last_day() {
+        let rule = "RRULE:FREQ=WEEKLY;UNTIL=20261130T080000Z";
+        let hours = |s: Scope| moved(rule, s, "20261116T090000", "20261116T110000");
+        assert_eq!(
+            hours(Scope::All),
+            ["1102 11", "1109 11", "1116 11", "1123 11", "1130 11"]
+        );
+        assert_eq!(
+            hours(Scope::Future),
+            ["1102 09", "1109 09", "1116 11", "1123 11", "1130 11"]
+        );
+    }
+
+    /// Days deleted after the split stay deleted in the new series, and one moved on its own
+    /// stays where it was put.
+    #[test]
+    fn what_was_done_to_later_days_holds_after_a_split() {
+        let lines = "RRULE:FREQ=WEEKLY;COUNT=5\r\nEXDATE;TZID=Europe/Berlin:20261102T090000,20261123T090000";
+        assert_eq!(
+            moved(lines, Scope::Future, "20261116T090000", "20261116T110000"),
+            ["1109 09", "1116 11", "1130 11"]
+        );
+        let ics = WEEKLY.replace(
+            "END:VCALENDAR",
+            "BEGIN:VEVENT\r\nUID:w\r\nSUMMARY:Standup\r\nRECURRENCE-ID;TZID=Europe/Berlin:20261123T090000\r\n\
+DTSTART;TZID=Europe/Berlin:20261124T150000\r\nDTEND;TZID=Europe/Berlin:20261124T153000\r\nEND:VEVENT\r\nEND:VCALENDAR",
+        );
+        let guid = format!("s__{}", at("20261116T090000"));
+        let base = event(&guid, "Standup", "20261116T090000", "20261116T093000");
+        let mine = Event {
+            title: "Renamed".into(),
+            ..base.clone()
+        };
+        let c = Change {
+            scope: Some(Scope::Future),
+            ..change_of(&mine, Some(&base))
+        };
+        let Written::Split { rest, uid, .. } = change(&ics, &c, NOW, &berlin()).unwrap() else {
+            panic!("expected a split");
+        };
+        assert_eq!(
+            starts_in(&rest),
+            ["1116 09", "1124 15", "1130 09", "1207 09"]
+        );
+        assert_eq!(rest.matches(&format!("UID:{uid}")).count(), 2, "{rest}");
+    }
+
+    /// Made an event of whole days, the series still leaves out the day deleted from it: a time
+    /// in `EXDATE` matches no date.
+    #[test]
+    fn a_series_made_all_day_and_back_keeps_its_deleted_days() {
+        let ics = WEEKLY.replace(
+            "RRULE:FREQ=WEEKLY",
+            "RRULE:FREQ=WEEKLY;UNTIL=20261130T080000Z\r\nEXDATE;TZID=Europe/Berlin:20261109T090000",
+        );
+        let guid = format!("s__{}", at("20261102T090000"));
+        let timed = event(&guid, "Standup", "20261102T090000", "20261102T093000");
+        let day = |guid: &str| Event {
+            all_day: true,
+            timezone: None,
+            ..event(guid, "Standup", "20261102T000000", "20261103T000000")
+        };
+        let whole_days = day(&guid);
+        let c = Change {
+            scope: Some(Scope::All),
+            ..change_of(&whole_days, Some(&timed))
+        };
+        let out = plain(&c, &ics);
+        assert!(out.contains("EXDATE;VALUE=DATE:20261109"), "{out}");
+        assert!(out.contains("UNTIL=20261130"), "{out}");
+        assert_eq!(starts_in(&out).len(), 4, "{out}");
+        let (was, back) = (
+            day("s__20261102"),
+            event(
+                "s__20261102",
+                "Standup",
+                "20261102T090000",
+                "20261102T093000",
+            ),
+        );
+        let c = Change {
+            scope: Some(Scope::All),
+            ..change_of(&back, Some(&was))
+        };
+        let out = plain(&c, &out);
+        assert_eq!(
+            starts_in(&out),
+            ["1102 09", "1116 09", "1123 09", "1130 09"],
+            "{out}"
+        );
+    }
+
+    /// Every second week on Sunday and Monday, its weeks beginning on Sunday: a new end changes
+    /// the end alone.
+    #[test]
+    fn a_new_repeat_keeps_the_day_its_weeks_begin_on() {
+        let ics = WEEKLY.replace("FREQ=WEEKLY", "FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,SU;WKST=SU");
+        let base = event("w", "Standup", "20261102T090000", "20261102T093000");
+        let rule = EventRepeat {
+            freq: "weekly".into(),
+            interval: 2,
+            week_days: vec!["MO".into(), "SU".into()],
+            until: Some("2026-12-01".into()),
+            ..Default::default()
+        };
+        let c = Change {
+            repeat: Some(Some(&rule)),
+            ..change_of(&base, Some(&base))
+        };
+        assert_eq!(
+            starts_in(&plain(&c, &ics)),
+            ["1102 09", "1115 09", "1116 09", "1129 09", "1130 09"]
         );
     }
 

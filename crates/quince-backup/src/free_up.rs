@@ -14,7 +14,7 @@
 //! still being prepared (icloud-photos-sync#1181), or while the backup folder isn't there.
 
 use crate::backup::Host;
-use quince_core::backup::{Copied, LIVE, ORIGINAL};
+use quince_core::backup::{Copied, LIVE, ORIGINAL, SECOND};
 use serde_json::Value;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -80,9 +80,11 @@ pub enum Verdict {
     NotSame,
 }
 
-/// Apple's files for a photo that the backup must hold, by the backup's part name.
-const PARTS: [(&str, &str); 2] = [
+/// Apple's files for a photo that the backup must hold, by the backup's part name. The second is
+/// a camera's RAW beside its JPEG: not looked at, it was freed from iCloud with no copy anywhere.
+const PARTS: [(&str, &str); 3] = [
     (ORIGINAL, "resOriginalRes"),
+    (SECOND, "resOriginalAltRes"),
     (LIVE, "resOriginalVidComplRes"),
 ];
 
@@ -411,12 +413,18 @@ pub async fn drive_plan<H: Host>(host: &H) -> Result<DrivePlan, String> {
     Ok(DrivePlan { items, stays })
 }
 
-/// The backup folder, when it is there and marked as the backup.
+/// The backup folder, when it is there, marked as the backup, and not in iCloud itself (set
+/// there before that was refused, or the iCloud folder moved over it since).
 async fn backup_folder<H: Host>(host: &H) -> Result<std::path::PathBuf, String> {
-    crate::backup::folder(host)
+    let folder = crate::backup::folder(host)
         .await
         .filter(|f| f.join(crate::backup::MARKER).is_file())
-        .ok_or_else(|| "The backup folder isn't there. Connect its drive, then try again.".into())
+        .ok_or("The backup folder isn't there. Connect its drive, then try again.")?;
+    let synced = host.synced(&*host.library().lock().await);
+    if crate::export::in_icloud(&folder, &synced) {
+        return Err("The backup folder is in iCloud, so what it holds is only in iCloud. Choose another folder for the backup first.".into());
+    }
+    Ok(folder)
 }
 
 /// Moves `ids` (iCloud Drive files from [`drive_plan`]) to Recently Deleted, each only once its
@@ -680,6 +688,14 @@ mod tests {
             judge(&dir, &both, &unedited, &master(still, None)),
             Verdict::Free
         );
+        // A camera's RAW beside its JPEG: with the JPEG alone in the backup it stays, with both
+        // it may leave.
+        let mut pair = master(still, None);
+        pair["fields"]["resOriginalAltRes"] =
+            json!({ "value": { "size": video.0, "fileChecksum": video.1 } });
+        assert_eq!(judge(&dir, &both, &plain, &pair), Verdict::NotSame);
+        let whole = [both[0].clone(), copy(SECOND, "a.mov", 0)];
+        assert_eq!(judge(&dir, &whole, &plain, &pair), Verdict::Free);
         // Edited on a device.
         let edited = json!({ "fields": { "adjustmentType": { "value": "com.apple.photo" } } });
         assert_eq!(

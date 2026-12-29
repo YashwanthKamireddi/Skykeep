@@ -85,7 +85,8 @@ internal fun Avatar(
     Box(Modifier.size(size.dp).background(fill, CircleShape), contentAlignment = Alignment.Center) {
       Text(
         ((profile.name ?: profile.id)?.firstOrNull() ?: 'i').uppercase(),
-        style = if (size >= 40) MaterialTheme.typography.titleLarge else MaterialTheme.typography.labelLarge,
+        // Sized to its circle, not to the text size: grown, it left the circle.
+        style = MaterialTheme.typography.labelLarge.copy(fontSize = with(androidx.compose.ui.platform.LocalDensity.current) { (size * 0.46f).dp.toSp() }),
         color = ink,
       )
     }

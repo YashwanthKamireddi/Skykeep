@@ -4,6 +4,7 @@
 //! CloudKit, so `/co/startup` is the whole of it.
 
 use crate::{Error, Result};
+use quince_core::contacts::merge::joined_notes;
 use quince_core::contacts::{
     Card, Contact, ContactDetails, ContactMethod, PostalAddress, ADDRESS_FIELDS, DETAIL_KEYS,
 };
@@ -1665,7 +1666,8 @@ fn quoted_printable(value: &str) -> String {
 }
 
 /// Whether a vCard is someone already in the book — the same names and nothing the book's
-/// card lacks (each phone and email on it already there). Importing an export of the same
+/// card lacks (each phone, email and address on it already there, and its birthday, note and
+/// company). Importing an export of the same
 /// book once added a copy of every person (2026-10-20, 123 of them); Apple's own Contacts
 /// leaves such a card out, and so does this.
 #[must_use]
@@ -1700,8 +1702,13 @@ pub fn already_in(card: &str, book: &[Contact]) -> bool {
             }
         }
         let (key, value) = whole.split_once(':').unwrap_or((&whole, ""));
-        lines.push(format!("{key}:{}", quoted_printable(value)));
+        // A line break inside the value stays inside it, as every other card writes one.
+        let value = quoted_printable(value)
+            .replace("\r\n", "\\n")
+            .replace('\n', "\\n");
+        lines.push(format!("{key}:{value}"));
     }
+    let rest = crate::vcard::read(&lines.join("\n"));
     for line in &lines {
         let line = line.as_str();
         let Some((key, value)) = line.split_once(':') else {
@@ -1737,7 +1744,7 @@ pub fn already_in(card: &str, book: &[Contact]) -> bool {
             && same(&c.middle_name, &name.1)
             && same(&c.last_name, &name.2)
             && same(&c.company, &org);
-        if !named {
+        if !named || rest.as_ref().is_some_and(|r| !holds_rest(c, r)) {
             return false;
         }
         let theirs: Vec<String> = c
@@ -1759,6 +1766,43 @@ pub fn already_in(card: &str, book: &[Contact]) -> bool {
         }
         reach.iter().all(|r| theirs.contains(r))
     })
+}
+
+/// Whether the book's card has the birthday, the note and every address of a card being
+/// imported.
+fn holds_rest(book: &Contact, card: &crate::vcard::Read) -> bool {
+    let birthday = card.contact.birthday.is_none() || card.contact.birthday == book.birthday;
+    // As a merge would have it: the note is there when joining it on adds nothing.
+    let note = |v: &Option<String>| v.as_deref().unwrap_or("").replace("\r\n", "\n");
+    let (theirs, mine) = (note(&book.notes), note(&card.contact.notes));
+    let noted = joined_notes([Some(theirs.as_str()), Some(mine.as_str())])
+        == joined_notes([Some(theirs.as_str())]);
+    // By the words of its street, town and postcode: each country lays an address out its own
+    // way, some leave the state out, and Apple's card may hold the country only as a code.
+    let words = |text: &str| -> Vec<String> {
+        quince_core::fold::fold(text)
+            .split(|c: char| c.is_whitespace() || c == ',')
+            .filter(|w| !w.is_empty())
+            .map(ToString::to_string)
+            .collect()
+    };
+    let homes: Vec<Vec<String>> = book
+        .methods
+        .iter()
+        .filter(|m| m.kind == "address")
+        .map(|m| words(&m.value))
+        .collect();
+    let housed = card.addresses.iter().all(|a| {
+        let parts: Vec<String> = [&a.street, &a.city, &a.postal_code]
+            .into_iter()
+            .flatten()
+            .flat_map(|part| words(part))
+            .collect();
+        homes
+            .iter()
+            .any(|home| parts.iter().all(|w| home.contains(w)))
+    });
+    birthday && noted && housed
 }
 
 /// A phone number as digits only, its last ten: "+91 90000 00002" and "090000 00002" are one.
@@ -1786,8 +1830,81 @@ pub fn batch_vcards(cards: &[String], max_bytes: usize, max_cards: usize) -> Vec
     out
 }
 
+/// A contacts file's text, whatever saved it: UTF-8, UTF-16 with its mark (Excel's "Unicode
+/// Text"), or Windows' Western European letters (Excel's and Outlook's plain CSV). `None` for
+/// another alphabet's own encoding (Chinese, Japanese, Korean, Cyrillic, Greek…): the file never
+/// says which, and read as Western letters its names went to iCloud as nonsense.
+#[must_use]
+pub fn file_text(bytes: Vec<u8>) -> Option<String> {
+    let wide = |pair: fn([u8; 2]) -> u16| {
+        let units: Vec<u16> = bytes[2..]
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|b| pair(*b))
+            .collect();
+        String::from_utf16_lossy(&units)
+    };
+    match bytes.get(..2) {
+        Some([0xff, 0xfe]) => return Some(wide(u16::from_le_bytes)),
+        Some([0xfe, 0xff]) => return Some(wide(u16::from_be_bytes)),
+        _ => {}
+    }
+    // Windows-1252 is Latin-1 but for these thirty-two.
+    const HIGH: [char; 32] = [
+        '\u{20ac}', '\u{81}', '\u{201a}', '\u{192}', '\u{201e}', '\u{2026}', '\u{2020}',
+        '\u{2021}', '\u{2c6}', '\u{2030}', '\u{160}', '\u{2039}', '\u{152}', '\u{8d}', '\u{17d}',
+        '\u{8f}', '\u{90}', '\u{2018}', '\u{2019}', '\u{201c}', '\u{201d}', '\u{2022}', '\u{2013}',
+        '\u{2014}', '\u{2dc}', '\u{2122}', '\u{161}', '\u{203a}', '\u{153}', '\u{9d}', '\u{17e}',
+        '\u{178}',
+    ];
+    let bytes = match String::from_utf8(bytes) {
+        Ok(text) => return Some(text),
+        Err(e) => e.into_bytes(),
+    };
+    // Western text has accents one or two at a time and none of the five bytes Windows-1252
+    // leaves empty; other alphabets' text is made of runs of such bytes.
+    let foreign = bytes
+        .iter()
+        .any(|b| matches!(b, 0x81 | 0x8d | 0x8f | 0x90 | 0x9d))
+        || bytes.windows(3).any(|w| w.iter().all(|b| *b >= 0x80));
+    (!foreign).then(|| {
+        bytes
+            .into_iter()
+            .map(|b| match b {
+                0x80..=0x9f => HIGH[usize::from(b - 0x80)],
+                b => char::from(b),
+            })
+            .collect()
+    })
+}
+
+/// What parts a CSV's fields: a comma, or a semicolon where the comma is the decimal sign (Excel
+/// and Outlook across Europe), or a tab. Whichever the headings hold most of.
+fn csv_separator(text: &str) -> char {
+    let (mut quoted, mut counts) = (false, [(',', 0), (';', 0), ('\t', 0)]);
+    for c in text.trim_start().chars() {
+        match c {
+            '"' => quoted = !quoted,
+            '\n' if !quoted => break,
+            c if !quoted => {
+                if let Some(n) = counts.iter_mut().find(|(s, _)| *s == c) {
+                    n.1 += 1;
+                }
+            }
+            _ => {}
+        }
+    }
+    let most = counts.iter().map(|(_, n)| *n).max().unwrap_or(0);
+    counts
+        .iter()
+        .find(|(_, n)| *n == most)
+        .map_or(',', |(c, _)| *c)
+}
+
 /// One CSV record per row (RFC 4180: quoted fields, doubled quotes, line breaks in quotes).
 fn csv_rows(text: &str) -> Vec<Vec<String>> {
+    let separator = csv_separator(text);
     let mut rows = Vec::new();
     let (mut row, mut field) = (Vec::new(), String::new());
     let (mut quoted, mut chars) = (
@@ -1803,7 +1920,7 @@ fn csv_rows(text: &str) -> Vec<Vec<String>> {
             (true, '"') => quoted = false,
             (true, c) => field.push(c),
             (false, '"') if field.is_empty() => quoted = true,
-            (false, ',') => row.push(std::mem::take(&mut field)),
+            (false, c) if c == separator => row.push(std::mem::take(&mut field)),
             (false, '\r') => {}
             (false, '\n') => {
                 row.push(std::mem::take(&mut field));
@@ -1825,29 +1942,78 @@ fn csv_rows(text: &str) -> Vec<Vec<String>> {
     rows
 }
 
-/// A birthday as a spreadsheet writes it — `1990-03-14`, Outlook's `3/14/1990`, or `--03-14`
-/// with no year — as (year, month, day). Outlook's empty `0/0/00`, and anything that is not
-/// plainly a date, is left out rather than guessed at.
-fn csv_birthday(text: &str) -> Option<(Option<u16>, u8, u8)> {
+/// Which number a file writes first in `3/4/1990`: the day or the month.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DateOrder {
+    DayFirst,
+    MonthFirst,
+}
+
+/// A birthday column's order, from its own dates: one of `14/3/1990` says the day comes first,
+/// one of `3/14/1990` the month. With none that says, a file parted by semicolons is from where
+/// the day comes first (Excel parts by them where the comma is the decimal sign), and any other
+/// is read as Outlook writes it, month first. `None` when its dates disagree: then only those
+/// that can be read one way are.
+fn csv_date_order<'a>(dates: impl Iterator<Item = &'a str>, separator: char) -> Option<DateOrder> {
+    let (mut day, mut month) = (false, false);
+    for (a, b) in dates.filter_map(|d| {
+        let (a, b, _) = date_parts(d)?;
+        (a.len() < 4 && !d.contains('.')).then_some((a, b))
+    }) {
+        let (Ok(a), Ok(b)) = (a.parse::<u8>(), b.parse::<u8>()) else {
+            continue;
+        };
+        day |= (13..=31).contains(&a) && (1..=12).contains(&b);
+        month |= (1..=12).contains(&a) && (13..=31).contains(&b);
+    }
+    match (day, month) {
+        (true, true) => None,
+        (true, false) => Some(DateOrder::DayFirst),
+        (false, true) => Some(DateOrder::MonthFirst),
+        (false, false) if separator == ';' => Some(DateOrder::DayFirst),
+        (false, false) => Some(DateOrder::MonthFirst),
+    }
+}
+
+/// A date's three numbers as written, a time after them left off.
+fn date_parts(text: &str) -> Option<(&str, &str, &str)> {
+    let mut parts = text.trim().splitn(3, ['-', '/', '.']).map(str::trim);
+    let (a, b, c) = (parts.next()?, parts.next()?, parts.next()?);
+    let c = &c[..c.find(|x: char| !x.is_ascii_digit()).unwrap_or(c.len())];
+    Some((a, b, c))
+}
+
+/// A birthday as a spreadsheet writes it — `1990-03-14`, Excel's `1990/3/14` across East Asia,
+/// Outlook's `3/14/1990`, Europe's `14/03/1990` and `14.03.1990`, or `--03-14` with no year — as
+/// (year, month, day). `order` reads a date that could be either way round. Outlook's empty
+/// `0/0/00`, and anything that is not plainly a date, is left out rather than guessed at.
+fn csv_birthday(text: &str, order: Option<DateOrder>) -> Option<(Option<u16>, u8, u8)> {
     let t = text.trim();
     let num = |s: &str| s.trim().parse::<u16>().ok();
     let (year, month, day) = if let Some(rest) = t.strip_prefix("--") {
         let (m, d) = rest.split_once('-')?;
         (None, num(m)?, num(d)?)
-    } else if let Some((y, rest)) = t.split_once('-') {
-        let (m, d) = rest.split_once('-')?;
-        (Some(num(y)?), num(m)?, num(d.get(..2).unwrap_or(d))?)
     } else {
-        let mut parts = t.split('/');
-        let (m, d, y) = (parts.next()?, parts.next()?, parts.next()?);
-        if parts.next().is_some() {
+        let (a, b, c) = date_parts(t)?;
+        if a.len() == 4 {
+            (Some(num(a)?), num(b)?, num(c)?)
+        } else if c.len() == 4 {
+            let (first, second) = (num(a)?, num(b)?);
+            let day_first = match (first > 12, second > 12) {
+                (true, _) => true,
+                (_, true) => false,
+                // Only the day comes first where dates are written with dots.
+                _ => t.contains('.') || first == second || order? == DateOrder::DayFirst,
+            };
+            let (m, d) = if day_first {
+                (second, first)
+            } else {
+                (first, second)
+            };
+            (Some(num(c)?), m, d)
+        } else {
             return None;
         }
-        let y = y.split_whitespace().next()?;
-        if y.len() != 4 {
-            return None;
-        }
-        (Some(num(y)?), num(m)?, num(d)?)
     };
     let (month, day) = (u8::try_from(month).ok()?, u8::try_from(day).ok()?);
     if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
@@ -1913,6 +2079,16 @@ pub fn csv_to_vcards(text: &str) -> (Vec<String>, usize) {
             && !h.contains("label")
             && !h.contains("display")
     };
+    // No column of names: not contacts, or headings not known here. Every row became a card with
+    // no name, hundreds of them, in Contacts on every device.
+    if [given, family, full, company].iter().all(Option::is_none) {
+        return (Vec::new(), body.len());
+    }
+    let order = csv_date_order(
+        body.iter()
+            .filter_map(|row| row.get(birthday?).map(String::as_str)),
+        csv_separator(text),
+    );
     let (mut cards, mut skipped) = (Vec::new(), 0);
     for row in body {
         let get = |i: Option<usize>| {
@@ -1979,7 +2155,7 @@ pub fn csv_to_vcards(text: &str) -> (Vec<String>, usize) {
         for e in &emails {
             card.push_str(&format!("EMAIL;TYPE=INTERNET:{}\r\n", vcard_escape(e)));
         }
-        match get(birthday).and_then(csv_birthday) {
+        match get(birthday).and_then(|b| csv_birthday(b, order)) {
             Some((None, month, day)) => card.push_str(&format!(
                 "BDAY;X-APPLE-OMIT-YEAR=1604:1604-{month:02}-{day:02}\r\n"
             )),
@@ -2507,6 +2683,30 @@ mod tests {
         );
     }
 
+    /// A card is only "already in" when the book's has its birthday, address, note and company
+    /// too: left out as known, what it held was lost without a word.
+    #[test]
+    fn a_card_holding_more_than_the_books_is_not_already_in() {
+        let bare = "BEGIN:VCARD\r\nVERSION:3.0\r\nN:Rao;Asha;;;\r\nTEL:+1 555 010 0150\r\n";
+        let more = [
+            "BDAY:1990-05-17\r\n",
+            "ADR;TYPE=HOME:;;2 New Rd\\nFlat 3;Springfield;IL;62701;USA\r\n",
+            "NOTE:Allergic to peanuts\\, and cats\r\n",
+            "ORG:Acme;Research\r\n",
+        ];
+        let person = |text: &str| crate::vcard::read(text).unwrap().contact;
+        let lacking = person(&format!("{bare}END:VCARD\r\n"));
+        let full = format!("{bare}{}END:VCARD\r\n", more.concat());
+        for line in more {
+            let card = format!("{bare}{line}END:VCARD\r\n");
+            assert!(
+                !super::already_in(&card, std::slice::from_ref(&lacking)),
+                "{line}"
+            );
+        }
+        assert!(super::already_in(&full, &[person(&full)]));
+    }
+
     use super::*;
 
     /// A Google Contacts export: names, a company with a comma, two numbers in one cell, an
@@ -2526,6 +2726,51 @@ mod tests {
         assert_eq!(c.matches("TEL;TYPE=CELL:").count(), 2);
         assert!(c.contains("EMAIL;TYPE=INTERNET:zoya@example.com"));
         assert!(c.contains("NOTE:Line one\\nline two"));
+    }
+
+    /// Excel's CSV across Europe: semicolons, and Windows' own letters. Headings with no name
+    /// known among them make no cards, rather than hundreds with no name.
+    #[test]
+    fn a_european_spreadsheet_is_read_as_its_people() {
+        let mut bytes = b"First Name;Last Name;E-mail;Phone\r\nJos".to_vec();
+        bytes.extend([0xe9, b';', b'N', 0xfa, 0xf1, b'e', b'z']);
+        bytes.extend(b";jose@example.com;+1 555 010 0151\r\n");
+        let (cards, skipped) = csv_to_vcards(&file_text(bytes).unwrap());
+        assert_eq!((cards.len(), skipped), (1, 0));
+        assert!(
+            cards[0].contains("N:N\u{fa}\u{f1}ez;Jos\u{e9};;;"),
+            "{}",
+            cards[0]
+        );
+        assert!(cards[0].contains("TEL;TYPE=CELL:+1 555 010 0151"));
+
+        let mut wide = vec![0xff, 0xfe];
+        wide.extend(
+            "Name\tPhone\r\nAnn\t1\r\n"
+                .encode_utf16()
+                .flat_map(u16::to_le_bytes),
+        );
+        assert_eq!(csv_to_vcards(&file_text(wide).unwrap()).0.len(), 1);
+        assert_eq!(
+            csv_to_vcards("Telefon;E-mail\r\n1;a@example.com\r\n"),
+            (vec![], 1)
+        );
+    }
+
+    /// Names in another alphabet's own encoding are never read as Western letters (#826).
+    #[test]
+    fn a_file_in_another_alphabet_is_not_guessed_at() {
+        // 姓名,电话 / 王小明 in GBK, 山田 in Shift-JIS, Иван in Windows-1251.
+        let gbk = b"\xd0\xd5\xc3\xfb,\xb5\xe7\xbb\xb0\n\xcd\xf5\xd0\xa1\xc3\xf7,138\n";
+        let sjis = b"Name,Phone\n\x8eR\x93c\x81@\x91\xbe\x98Y,090\n";
+        let cyrillic = b"Name,Phone\n\xc8\xe2\xe0\xed,8\n";
+        for bytes in [&gbk[..], &sjis[..], &cyrillic[..]] {
+            assert_eq!(file_text(bytes.to_vec()), None);
+        }
+        assert_eq!(
+            file_text(b"Zo\xeb Cr\xe9\xe9e,Gr\xf6\xdfe".to_vec()).as_deref(),
+            Some("Zoë Créée,Größe")
+        );
     }
 
     /// A vCard 2.1 card from an Android export, its name in quoted-printable, is the person
@@ -2579,13 +2824,65 @@ mod tests {
 
     #[test]
     fn spreadsheet_birthdays_are_read_or_left_out() {
-        assert_eq!(csv_birthday("1990-03-14"), Some((Some(1990), 3, 14)));
-        assert_eq!(csv_birthday("3/14/1990"), Some((Some(1990), 3, 14)));
-        assert_eq!(csv_birthday("--03-14"), Some((None, 3, 14)));
-        assert_eq!(csv_birthday("0/0/00"), None);
-        assert_eq!(csv_birthday("3/14/90"), None);
-        assert_eq!(csv_birthday("someday"), None);
-        assert_eq!(csv_birthday("13/40/1990"), None);
+        let us = |t| csv_birthday(t, Some(DateOrder::MonthFirst));
+        assert_eq!(us("1990-03-14"), Some((Some(1990), 3, 14)));
+        assert_eq!(us("1990-03-14T00:00:00"), Some((Some(1990), 3, 14)));
+        assert_eq!(us("3/14/1990"), Some((Some(1990), 3, 14)));
+        assert_eq!(us("3/14/1990 0:00:00"), Some((Some(1990), 3, 14)));
+        assert_eq!(us("--03-14"), Some((None, 3, 14)));
+        assert_eq!(us("0/0/00"), None);
+        assert_eq!(us("3/14/90"), None);
+        assert_eq!(us("someday"), None);
+        assert_eq!(us("13/40/1990"), None);
+        // Excel's short date in Chinese and Japanese.
+        assert_eq!(us("1990/3/14"), Some((Some(1990), 3, 14)));
+        // German: the day first, whatever the rest of the file does.
+        assert_eq!(us("04.03.1990"), Some((Some(1990), 3, 4)));
+        // Either way round: read as its file is, or not at all.
+        assert_eq!(us("3/4/1990"), Some((Some(1990), 3, 4)));
+        assert_eq!(
+            csv_birthday("3/4/1990", Some(DateOrder::DayFirst)),
+            Some((Some(1990), 4, 3))
+        );
+        assert_eq!(csv_birthday("3/4/1990", None), None);
+        assert_eq!(csv_birthday("4/4/1990", None), Some((Some(1990), 4, 4)));
+    }
+
+    /// 3 April from a spreadsheet that writes the day first came in as 4 March, on every
+    /// device, and 14 March was left out: the file's own dates say which way round they are.
+    #[test]
+    fn a_birthday_is_read_the_way_round_its_file_writes_it() {
+        let born = |csv: &str| -> Vec<Option<String>> {
+            csv_to_vcards(csv)
+                .0
+                .iter()
+                .map(|c| {
+                    c.lines()
+                        .find_map(|l| l.strip_prefix("BDAY:").map(ToString::to_string))
+                })
+                .collect()
+        };
+        let some = |d: &str| Some(d.to_string());
+        // French Excel: semicolons, and nothing else to say which.
+        assert_eq!(
+            born("First Name;Birthday\r\nAnn;03/04/1990\r\n"),
+            [some("1990-04-03")]
+        );
+        // British: commas, and one date that can only be day first.
+        assert_eq!(
+            born("First Name,Birthday\r\nAnn,03/04/1990\r\nBen,14/03/1990\r\n"),
+            [some("1990-04-03"), some("1990-03-14")]
+        );
+        // American, as before.
+        assert_eq!(
+            born("First Name,Birthday\r\nAnn,03/04/1990\r\nBen,3/14/1990\r\n"),
+            [some("1990-03-04"), some("1990-03-14")]
+        );
+        // Both ways in one file: what can be read one way is, the rest is left out.
+        assert_eq!(
+            born("First Name,Birthday\r\nA,3/4/1990\r\nB,14/3/1990\r\nC,3/14/1990\r\n"),
+            [None, some("1990-03-14"), some("1990-03-14")]
+        );
     }
 
     /// A note written over several lines in a spreadsheet (Windows line ends inside the quoted

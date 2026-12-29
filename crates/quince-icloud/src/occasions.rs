@@ -155,10 +155,35 @@ fn birthday_title(c: &Contact) -> Option<String> {
     (!name.is_empty()).then(|| format!("{name}’s Birthday"))
 }
 
+/// A birthday as Apple stores it: `YYYY-MM-DD`, with the year 1604 standing for "no year given".
+fn born(raw: &str) -> Option<Date> {
+    raw.trim().get(..10).unwrap_or(raw).parse().ok()
+}
+
+/// The day a birthday falls on in `year`; none before the person was born. One on 29 February
+/// falls on the 28th in other years, as a phone shows it.
+fn birthday_in(born: Date, year: i16) -> Option<Date> {
+    if born.year() != NO_YEAR && year < born.year() {
+        return None;
+    }
+    Date::new(year, born.month(), born.day())
+        .or_else(|_| Date::new(year, born.month(), born.day() - 1))
+        .ok()
+}
+
+/// The days from `from` to `to`, both included, a birthday (as Apple stores it) falls on.
+#[must_use]
+pub fn birthday_days(raw: &str, from: Date, to: Date) -> Vec<Date> {
+    let Some(born) = born(raw) else {
+        return Vec::new();
+    };
+    (from.year()..=to.year())
+        .filter_map(|year| birthday_in(born, year))
+        .filter(|day| (from..=to).contains(day))
+        .collect()
+}
+
 /// Every contact's birthday falling in `[from, to)`, as all-day events.
-///
-/// Apple stores a birthday as `YYYY-MM-DD`, with the year 1604 standing for "no year given".
-/// A birthday on 29 February falls on the 28th in other years, as a phone shows it.
 #[must_use]
 pub fn birthdays(contacts: &[Contact], from: i64, to: i64) -> Vec<Event> {
     let mut out = Vec::new();
@@ -166,16 +191,11 @@ pub fn birthdays(contacts: &[Contact], from: i64, to: i64) -> Vec<Event> {
         let (Some(raw), Some(title)) = (c.birthday.as_deref(), birthday_title(c)) else {
             continue;
         };
-        let Ok(born) = raw.trim().get(..10).unwrap_or(raw).parse::<Date>() else {
-            continue;
-        };
+        let Some(born) = born(raw) else { continue };
         for year in years(from, to) {
-            if born.year() != NO_YEAR && year < born.year() {
+            let Some(day) = birthday_in(born, year) else {
                 continue;
-            }
-            let day = Date::new(year, born.month(), born.day())
-                .or_else(|_| Date::new(year, born.month(), born.day() - 1));
-            let Ok(day) = day else { continue };
+            };
             if let Some(e) = all_day(
                 format!("{BIRTHDAYS}:{}:{year}", c.guid),
                 BIRTHDAYS,

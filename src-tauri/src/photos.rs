@@ -5,6 +5,7 @@
 //! app's state directory by size; after that the grid is drawn from disk. A link older than
 //! LINK_LIFE, or one this run never saw, is asked of Apple again before a fetch.
 
+use crate::commands::auth::{sign_in_problem, SignInResult};
 use crate::state::{Auth, Data, UiResult};
 use quince_core::photos::{Photo, View};
 use quince_icloud::photos::Links;
@@ -71,7 +72,10 @@ fn hidden_wait(wrong: u32) -> Duration {
 /// The Hidden album unlocked with the account's Apple ID password. Wrong: said so, and after a
 /// few, a wait before the next.
 #[tauri::command]
-pub async fn photos_unlock_hidden(password: String, auth: State<'_, Auth>) -> UiResult<()> {
+pub(crate) async fn photos_unlock_hidden(
+    password: String,
+    auth: State<'_, Auth>,
+) -> SignInResult<()> {
     let waiting = {
         let tries = HIDDEN_TRIES
             .lock()
@@ -81,11 +85,9 @@ pub async fn photos_unlock_hidden(password: String, auth: State<'_, Auth>) -> Ui
             .and_then(|until| until.checked_duration_since(Instant::now()))
     };
     if let Some(left) = waiting {
-        let s = left.as_secs().max(1);
-        return Err(format!(
-            "Too many tries. Try again in {s} second{}.",
-            if s == 1 { "" } else { "s" }
-        ));
+        return Err(sign_in_problem(&quince_auth::Error::CoolingDown {
+            seconds: left.as_secs().max(1),
+        }));
     }
     let right = auth
         .client
@@ -93,7 +95,7 @@ pub async fn photos_unlock_hidden(password: String, auth: State<'_, Auth>) -> Ui
         .await
         .check_password(&password)
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| sign_in_problem(&e))?;
     let mut tries = HIDDEN_TRIES
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -381,6 +383,19 @@ pub fn fit_cache(marked: bool) -> &'static str {
 static MAKING: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(0);
 static MAKING_READY: std::sync::Once = std::sync::Once::new();
 
+/// A turn to make a picture ([`MAKING`]). One made from more than a thumbnail counts for a
+/// quarter of the cores, so about four at once whatever the computer: each holds its whole
+/// picture unpacked (150 MB at 48 megapixels), and one a core took 3 GB on twelve.
+pub(crate) async fn making(whole: bool) -> Result<tokio::sync::SemaphorePermit<'static>, String> {
+    let cores = std::thread::available_parallelism().map_or(4, std::num::NonZero::get);
+    MAKING_READY.call_once(|| MAKING.add_permits(cores));
+    let share = if whole { cores.div_ceil(4) } else { 1 };
+    MAKING
+        .acquire_many(u32::try_from(share).unwrap_or(1))
+        .await
+        .map_err(|e| e.to_string())
+}
+
 /// A photo's picture made the size it is shown at, longer side `long` (see
 /// `quince_media::fit`): from the smallest picture already kept that is at least that large —
 /// the thumbnail for the grid, the screen-sized one or the whole one for the viewer — made
@@ -403,10 +418,6 @@ pub async fn fitted(app: &AppHandle, id: &str, long: u32) -> Result<Vec<u8>, Str
         }
         return Ok(bytes);
     }
-    MAKING_READY.call_once(|| {
-        let cores = std::thread::available_parallelism().map_or(4, std::num::NonZero::get);
-        MAKING.add_permits(cores);
-    });
     let mut last = None;
     // The whole picture here already (kept ahead, or opened): nothing fetched to make a smaller
     // one. Asked for Apple's medium first, a preview of a photo kept ahead downloaded it, and
@@ -434,7 +445,7 @@ pub async fn fitted(app: &AppHandle, id: &str, long: u32) -> Result<Vec<u8>, Str
         let _turn = if crate::cpu::is_ahead() {
             None
         } else {
-            Some(MAKING.acquire().await.map_err(|e| e.to_string())?)
+            Some(making(size != Size::Thumb).await?)
         };
         let made = crate::cpu::run(move || {
             if !serves(size, long, quince_media::long_side(&src)) {
@@ -594,6 +605,11 @@ async fn heic_full(app: &AppHandle, id: &str, path: &std::path::Path) -> Result<
     let bytes = tokio::fs::read(&original)
         .await
         .map_err(|e| e.to_string())?;
+    let turn = if crate::cpu::is_ahead() {
+        None
+    } else {
+        Some(making(true).await?)
+    };
     let jpeg = crate::cpu::run(move || {
         if quince_media::is_heif(&bytes) {
             quince_media::heic_to_jpeg(&bytes)
@@ -604,6 +620,7 @@ async fn heic_full(app: &AppHandle, id: &str, path: &std::path::Path) -> Result<
     })
     .await
     .map_err(|e| e.to_string())??;
+    drop(turn);
     if let Some(dir) = path.parent() {
         tokio::fs::create_dir_all(dir)
             .await
@@ -965,6 +982,13 @@ pub fn keep_ahead(app: AppHandle) {
             .unwrap_or_default();
             // The grid's pictures now, not after the downloads below.
             prepare(app.clone());
+            // Nothing is fetched ahead on a metered connection (a phone's hotspot): up to 3 GB
+            // of someone's mobile data, for photos not asked for. The next pass off it does.
+            let wanted = if crate::updates::network_allows(&app).await {
+                wanted
+            } else {
+                Vec::new()
+            };
             let budget = std::sync::atomic::AtomicU64::new(room);
             let wanted_ids: Vec<String> = wanted
                 .iter()
@@ -3022,6 +3046,9 @@ pub async fn photos_upload(
     for p in &paths {
         crate::grants::take_read(p)?;
     }
+    // With Photos off, said at once: taken in, the files waited in the queue with nothing to
+    // say why until Photos came back on.
+    quince_sync::switch::ensure_on(&data.0, "photos").await?;
     // Into a shared album only one this account made: Apple's way into one it joined is not
     // proven.
     if let Some(zone) = shared_zone(album.as_deref()) {

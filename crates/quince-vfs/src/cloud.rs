@@ -95,6 +95,51 @@ impl Provider {
             staging,
         }
     }
+
+    /// A folder renamed or moved: it and every folder in it are known where they are now, and
+    /// each is looked at again at its next change. Kept at the old place, nothing Apple added to
+    /// a renamed folder appeared in it until Skykeep started again.
+    fn folder_moved(&self, folder: &str, from: Option<&Path>, to: &Path) {
+        let moved = {
+            let mut listed = self
+                .listed
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            // As it was listed, and as Windows says it was: the two may be spelled differently.
+            let listed_at = listed.get(folder).cloned();
+            let mut moved = Vec::new();
+            for old in listed_at.as_deref().into_iter().chain(from) {
+                moved.extend(rehome(&mut listed, old, to));
+            }
+            moved
+        };
+        let mut shown = self
+            .shown
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        for id in moved {
+            shown.remove(&id);
+        }
+    }
+}
+
+/// Every folder known at `from` or inside it, put at the same place under `to`; which they were.
+fn rehome(listed: &mut HashMap<String, PathBuf>, from: &Path, to: &Path) -> Vec<String> {
+    if from == to {
+        return Vec::new();
+    }
+    let mut moved = Vec::new();
+    for (id, path) in listed.iter_mut() {
+        if let Ok(rest) = path.strip_prefix(from) {
+            *path = if rest.as_os_str().is_empty() {
+                to.to_path_buf()
+            } else {
+                to.join(rest)
+            };
+            moved.push(id.clone());
+        }
+    }
+    moved
 }
 
 /// The folder, connected: its requests come in until it is dropped.
@@ -108,6 +153,9 @@ pub struct CloudFolder {
     watcher: Option<std::thread::JoinHandle<()>>,
     /// The guard keeping room on the disk (crate::room), stopped with the watcher.
     room: Option<std::thread::JoinHandle<()>>,
+    /// All of it kept on this PC (crate::cloud_keep), and what brings it down.
+    keep_all: Arc<std::sync::atomic::AtomicBool>,
+    keeping: Arc<crate::keeping::Runner>,
     stop: Arc<std::sync::atomic::AtomicBool>,
 }
 
@@ -122,6 +170,9 @@ impl Drop for CloudFolder {
     fn drop(&mut self) {
         // The watcher first: told to stop, and woken from its wait for changes.
         self.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        self.keep_all
+            .store(false, std::sync::atomic::Ordering::SeqCst);
+        self.keeping.stop();
         if let Some(watcher) = self.watcher.take() {
             use std::os::windows::io::AsRawHandle;
             // SAFETY: the thread's own handle, alive until joined.
@@ -150,6 +201,39 @@ impl Drop for CloudFolder {
 }
 
 impl CloudFolder {
+    /// All of the folder kept on this PC, or back to files coming down as they are opened (the
+    /// ones here stay until the disk needs the room).
+    pub fn keep_all(&self, on: bool) {
+        self.keep_all.store(on, std::sync::atomic::Ordering::SeqCst);
+        self.settle();
+    }
+
+    #[must_use]
+    pub fn keeps_all(&self) -> bool {
+        self.keep_all.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// How far keeping has come.
+    #[must_use]
+    pub fn progress(&self) -> crate::keeping::Progress {
+        self.keeping.progress()
+    }
+
+    /// What is kept looked over again: something changed at Apple.
+    pub fn settle(&self) {
+        if !self.keeps_all() {
+            return;
+        }
+        // SAFETY: the provider lives as long as this folder; what is taken from it is its own.
+        let filler = Filler::of(unsafe { &*self.provider });
+        let all = crate::cloud_keep::AllHere {
+            filler,
+            root: self.root.clone(),
+            on: Arc::clone(&self.keep_all),
+        };
+        self.keeping.ask(move |runner| runner.pass(&all));
+    }
+
     /// Every folder Explorer has listed brought up to date: for a tree made of views (Photos'
     /// years, months and albums), where one change at Apple can touch any of them.
     pub fn refresh_all(&self) {
@@ -185,6 +269,12 @@ impl CloudFolder {
         else {
             return;
         };
+        // Only ever the folder it is: another one at its old place (this one renamed, a new one
+        // made under the name) would be filled with its items and emptied of its own.
+        if folder != ROOT && identity_of(&dir).is_none_or(|i| i.drivewsid != folder) {
+            crate::note_about("a folder is not where it was", &dir.display().to_string());
+            return;
+        }
         let Some(items) = provider.store.children(folder) else {
             return;
         };
@@ -252,6 +342,9 @@ impl CloudFolder {
                         && !settling
                         && std::fs::rename(&path, &want).is_ok()
                     {
+                        if item.is_container() {
+                            provider.folder_moved(&item.drivewsid, Some(&path), &want);
+                        }
                         path = want;
                     }
                     let known = identity_of(&path);
@@ -288,6 +381,92 @@ impl CloudFolder {
                 }
             }
         }
+    }
+}
+
+/// Fills a folder no program has opened yet, as `fetch_placeholders` does when one is: Windows
+/// asks for a folder's items for other programs only, never for a look by Skykeep itself, which
+/// is told the folder is empty. Its own handles on what it needs, so a pass of keeping may
+/// outlive the folder it runs for.
+pub(crate) struct Filler {
+    remote: Arc<dyn Remote>,
+    store: Arc<dyn Store>,
+    rt: tokio::runtime::Handle,
+    listed: Arc<std::sync::Mutex<HashMap<String, PathBuf>>>,
+    vacated: Arc<Vacated>,
+    ops: Arc<Ops>,
+}
+
+impl Filler {
+    fn of(provider: &Provider) -> Self {
+        Self {
+            remote: Arc::clone(&provider.remote),
+            store: Arc::clone(&provider.store),
+            rt: provider.rt.clone(),
+            listed: Arc::clone(&provider.listed),
+            vacated: Arc::clone(&provider.vacated),
+            ops: Arc::clone(&provider.ops),
+        }
+    }
+
+    /// The items of the folder at `dir` that are not in it yet put there, and the folder then
+    /// held whole, so Windows never asks for it again. Called off the runtime's threads.
+    ///
+    /// # Errors
+    /// When what is in it is not known (no answer from Apple, an item Windows refused): it is
+    /// left for Windows to ask for, and to be tried again.
+    pub(crate) fn fill(&self, dir: &Path, root: bool) -> Result<(), String> {
+        let id = if root {
+            ROOT.to_string()
+        } else {
+            identity_of(dir)
+                .ok_or("a folder that is not Apple's")?
+                .drivewsid
+        };
+        let items = match self.store.children(&id) {
+            Some(items) => items,
+            None => self
+                .rt
+                .block_on(async { tokio::time::timeout(LIST_WAIT, self.remote.list(&id)).await })
+                .map_err(|_| "Apple did not answer in time".to_string())??,
+        };
+        let now = std::time::Instant::now();
+        let missing: Vec<Placeholder> = named_on(&items, Names::Windows)
+            .into_iter()
+            // Deleted or renamed away here and not yet at Apple: never brought back.
+            .filter(|(_, i)| {
+                !self.ops.holds(&i.drivewsid) && !self.vacated.holds(&i.drivewsid, now)
+            })
+            .filter(|(name, _)| std::fs::symlink_metadata(dir.join(name)).is_err())
+            .map(|(name, item)| {
+                let size = self
+                    .rt
+                    .block_on(placeholder_size(self.remote.as_ref(), &item));
+                Placeholder::of(&name, &item, size)
+            })
+            .collect();
+        for chunk in missing.chunks(256) {
+            let mut infos: Vec<_> = chunk.iter().map(Placeholder::info).collect();
+            // SAFETY: the names and identities are alive for the call.
+            unsafe { CfCreatePlaceholders(&long_path(dir), &mut infos, CF_CREATE_FLAG_NONE, None) }
+                .map_err(|e| format!("a folder's items could not be put in it: {e}"))?;
+        }
+        self.listed
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(id, dir.to_path_buf());
+        // The folder itself is no placeholder: a program opening it first still asks, and is
+        // answered with what is there already.
+        if !root {
+            if let Err(e) = disable_population(dir) {
+                // Asked for again when a program opens it, and answered with what is there.
+                crate::note_about(
+                    &format!("a filled folder could not be marked whole: {e}"),
+                    &dir.display().to_string(),
+                );
+            }
+        }
+        Ok(())
     }
 }
 
@@ -554,9 +733,13 @@ pub fn start(root: &Path, shown: &Shown, provider: Provider) -> Result<CloudFold
     );
     // Files brought down here given back when the disk runs low, from the folders Windows has
     // listed only (crate::room).
+    let keep_all = Arc::clone(&folder.keep_all);
     folder.room = crate::room::guard(
         root.to_path_buf(),
         move || {
+            if keep_all.load(std::sync::atomic::Ordering::SeqCst) {
+                return Vec::new();
+            }
             looked_in
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -719,6 +902,8 @@ fn connect(root: &Path, provider: Provider) -> Result<CloudFolder, String> {
             shell: false,
             watcher: None,
             room: None,
+            keep_all: Arc::default(),
+            keeping: Arc::default(),
             stop: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         }),
         Err(e) => {
@@ -769,6 +954,26 @@ pub fn sync_root_id(account: &str) -> Result<String, String> {
         .collect();
     let id = format!("Skykeep!{sid}!{account}");
     Ok(id.chars().take(174).collect())
+}
+
+/// Whether `root` holds files and is no cloud folder now: what an account signed out of, or the
+/// folder turned off, left as plain files. Taken up again as it is, every one of them would go
+/// up as new, into whichever account is signed in.
+#[must_use]
+pub fn left_over(root: &Path) -> bool {
+    let holds = std::fs::read_dir(root).is_ok_and(|mut d| d.next().is_some());
+    let mut info = CF_SYNC_ROOT_BASIC_INFO::default();
+    // SAFETY: the buffer is ours, and as long as said.
+    let ours = unsafe {
+        CfGetSyncRootInfoByPath(
+            &HSTRING::from(root.as_os_str()),
+            CF_SYNC_ROOT_INFO_BASIC,
+            std::ptr::from_mut(&mut info).cast(),
+            size_of::<CF_SYNC_ROOT_BASIC_INFO>() as u32,
+            None,
+        )
+    };
+    holds && ours.is_err()
 }
 
 /// Stop being the folder's provider for good: its placeholders go back to plain files the
@@ -1715,6 +1920,9 @@ unsafe extern "system" fn on_renamed(
             .map_or_else(|| item.clone(), |f| provider.vacated.as_read(f, &item));
         if let Some(f) = &from {
             provider.vacated.read_moved(f, Some(&req.path));
+        }
+        if item.is_container() {
+            provider.folder_moved(&item.drivewsid, from.as_deref(), &req.path);
         }
         let (remote, rt, vacated, ops) = (
             Arc::clone(&provider.remote),

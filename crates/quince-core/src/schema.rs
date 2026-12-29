@@ -1357,6 +1357,55 @@ pub const MIGRATIONS: &[&str] = &[
     r#"
     ALTER TABLE outbox ADD COLUMN error_kind TEXT;
     "#,
+    // 74 — Apps Using iCloud's switches go with the account, not the computer: `settings.sync.*`
+    // (0.4.0) to `sync.*`, so the next account to sign in starts with every app on.
+    r#"
+    UPDATE app_state SET key = substr(key, 10) WHERE key LIKE 'settings.sync.%';
+    "#,
+    // 75 — a photo's albums, found by the photo: Free Up Space asked for each one's, and read
+    // every album's every item each time, holding the library meanwhile.
+    r#"
+    CREATE INDEX photo_album_items_by_asset ON photo_album_items (asset);
+    "#,
+    // 76 — whether an event has guests, as Apple (or this computer, for one made here) last
+    // said: a connected app never changes one that does, since Apple emails them. No row: not
+    // known. And Contacts, which a connected app can only read, taken back to that where Read
+    // and Add or Full Access had been chosen for it.
+    r#"
+    CREATE TABLE event_guests (
+        guid TEXT PRIMARY KEY REFERENCES events(guid) ON DELETE CASCADE,
+        has  INTEGER NOT NULL
+    ) STRICT;
+    UPDATE connection_access SET level = 'read'
+        WHERE service = 'contacts' AND level IN ('add', 'full');
+    "#,
+    // 77 — Connections may read iCloud Drive and Photos, and only read them: two more services
+    // a level can be given for. Neither is ever more than Read Only, and nor is Contacts (76).
+    // A CHECK can't be changed, so the table is made again with every app's access as it was.
+    // And Drive by when it changed, newest first, for "the latest files" without reading every
+    // one.
+    r#"
+    CREATE TABLE connection_access_made (
+        client_id TEXT NOT NULL REFERENCES connection_clients (id) ON DELETE CASCADE,
+        service   TEXT NOT NULL
+                  CHECK (service IN ('notes', 'reminders', 'calendar', 'contacts', 'drive', 'photos')),
+        level     TEXT NOT NULL CHECK (level IN ('read', 'add', 'full')),
+        PRIMARY KEY (client_id, service),
+        CHECK (level = 'read' OR service NOT IN ('contacts', 'drive', 'photos'))
+    ) STRICT;
+    INSERT INTO connection_access_made (client_id, service, level)
+        SELECT client_id, service, CASE service WHEN 'contacts' THEN 'read' ELSE level END
+        FROM connection_access;
+    DROP TABLE connection_access;
+    ALTER TABLE connection_access_made RENAME TO connection_access;
+    CREATE INDEX drive_by_modified ON drive_items (modified_at DESC, drivewsid);
+    "#,
+    // 78 — notes read once more from the start, so every heading stored knows its own id
+    // (paragraph field 9), which a link to that section names: linked to without it, the heading
+    // would be given a new one, and links to it made on an iPhone would go nowhere.
+    r#"
+    UPDATE sync_state SET token = NULL, last_full_at = NULL WHERE service = 'notes';
+    "#,
 ];
 
 /// Migrations that need more than SQL, run in the same transaction as the one numbered.

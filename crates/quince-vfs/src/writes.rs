@@ -1274,7 +1274,7 @@ async fn same_bytes(remote: &dyn Remote, item: &DriveItem, staged: &Path) -> boo
 /// byte for byte, a save in place renamed the file to the very name it had, which moved its
 /// version, and the next save, naming the old one, went beside it as a conflicted copy. Case
 /// still counts: "notes.txt" renamed "Notes.txt" is a rename.
-fn same_name(item: &DriveItem, name: &str) -> bool {
+pub(crate) fn same_name(item: &DriveItem, name: &str) -> bool {
     crate::shown_name(&item.display_name(), crate::Names::HERE) == name
 }
 

@@ -10,7 +10,7 @@ export { addressesIn, autolink } from "./decorations";
 
 /** A click on a link (its own, or one found) opens it, as a click does in Notes on the Mac —
  * through the window's one checked way out (lib/follow.ts). */
-export { OPEN_NOTE_EVENT } from "../../lib/links";
+export { OPEN_NOTE_EVENT, type NoteLink } from "../../lib/links";
 
 export function openLinkAt(event: MouseEvent): boolean {
   return followClick(event);

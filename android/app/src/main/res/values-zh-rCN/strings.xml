@@ -34,6 +34,7 @@
     <string name="action_ok">好</string>
     <string name="action_allow">允许</string>
     <string name="action_share">共享</string>
+    <string name="action_copy">拷贝</string>
     <string name="action_rename">重新命名</string>
     <string name="action_sync_now">立即同步</string>
     <string name="settings">设置</string>
@@ -70,6 +71,7 @@
     <string name="signin_title">使用您的 Apple 账户登录</string>
     <string name="signin_apple_id">电子邮件或电话号码</string>
     <string name="signin_password">密码</string>
+    <string name="signin_remember_password">记住密码</string>
     <string name="signin_hide">隐藏</string>
     <string name="signin_show">显示</string>
     <string name="signin_sign_in">登录</string>
@@ -151,6 +153,9 @@
     <string name="keep_photos">照片和视频</string>
     <string name="keep_footer">副本通过无线局域网创建，并占用此手机的存储空间。在 iCloud 中删除的项目会在此保留副本；你删除的副本只有在关闭后重新打开此选项时才会恢复。</string>
     <string name="keep_full">已暂停：此手机存储空间快满了。</string>
+    <string name="backup_not_allowed">已暂停：请允许访问所有照片。</string>
+    <string name="backup_icloud_full">已暂停：您的 iCloud 储存空间已满。</string>
+    <string name="backup_allow_all">允许访问所有照片</string>
     <plurals name="keep_photos_progress">
         <item quantity="other">已复制 %1$d/%2$d 张照片</item>
     </plurals>
@@ -392,6 +397,9 @@
     <string name="photos_play">播放</string>
     <plurals name="photos_items">
     <item quantity="other">%1$d 项</item>
+    </plurals>
+    <plurals name="photos_not_fetched">
+    <item quantity="other">%1$d 项无法从 iCloud 获取</item>
     </plurals>
     <plurals name="photos_items_uploaded">
     <item quantity="other">已上传 %1$d 项</item>
@@ -660,6 +668,27 @@
     <string name="calendar_calendar">日历</string>
     <string name="calendar_day">日</string>
     <string name="calendar_week">周</string>
+    <string name="calendar_list">列表</string>
+    <string name="calendar_three_days">3 天</string>
+    <string name="calendar_year">年</string>
+    <string name="calendar_view">显示方式</string>
+    <string name="calendar_moved">日程已移动</string>
+    <string name="calendar_birthdays">生日</string>
+    <string name="calendar_birthday_of">%1$s的生日</string>
+    <string name="calendar_holidays">节假日</string>
+    <string name="calendar_other">其他</string>
+    <string name="calendar_guests">受邀人</string>
+    <string name="calendar_guest">受邀人</string>
+    <string name="calendar_guest_organizer">组织者</string>
+    <string name="calendar_guest_accepted">已接受</string>
+    <string name="calendar_guest_declined">已拒绝</string>
+    <string name="calendar_guest_maybe">可能</string>
+    <string name="calendar_guest_pending">未回复</string>
+    <string name="calendar_show_as">显示为</string>
+    <string name="calendar_free">空闲</string>
+    <string name="calendar_join">加入 %1$s</string>
+    <string name="calendar_attachments">附件</string>
+    <string name="calendar_duplicate">复制日程</string>
     <string name="calendar_month">月</string>
     <string name="calendar_delete_future">删除所有将来的日程</string>
     <string name="calendar_delete_this">仅删除此日程</string>
@@ -706,9 +735,18 @@
     <string name="calendar_edit_event">编辑日程</string>
     <string name="calendar_from">从 %1$s</string>
     <string name="calendar_to">至 %1$s</string>
-    <string name="calendar_from_to">%1$s 至 %2$s</string>
     <string name="calendar_no_events">无日程</string>
     <string name="calendar_none">无日历</string>
+    <string name="calendar_busy">忙碌</string>
+    <string name="calendar_add_calendar">添加日历</string>
+    <string name="calendar_edit_calendar">编辑日历</string>
+    <string name="calendar_edit_named">编辑“%1$s”</string>
+    <string name="calendar_name">日历名称</string>
+    <string name="calendar_delete_calendar">删除日历</string>
+    <string name="calendar_delete_named">删除“%1$s”？</string>
+    <string name="calendar_delete_all_events">其中的所有日程将从你的所有设备上删除。</string>
+    <string name="calendar_not_kept">无法存储到 iCloud。请检查网络连接，然后重试。</string>
+    <string name="calendar_not_saved">无法存储此日程。</string>
     <string name="contacts_add_phone">添加电话</string>
     <string name="contacts_add_email">添加电子邮件</string>
     <string name="contacts_add_url">添加 URL</string>
@@ -722,6 +760,18 @@
     <string name="contacts_lists">列表</string>
     <string name="contacts_no_results">无结果</string>
     <string name="contacts_none">无联系人</string>
+    <string name="contacts_prefix">前缀</string>
+    <string name="contacts_middle">中间名</string>
+    <string name="contacts_suffix">后缀</string>
+    <string name="contacts_nickname">昵称</string>
+    <string name="contacts_job">职位</string>
+    <string name="contacts_department">部门</string>
+    <string name="contacts_add_field">添加栏位</string>
+    <string name="contacts_custom">自定</string>
+    <string name="contacts_label">标签</string>
+    <string name="contacts_edit">编辑联系人</string>
+    <string name="contacts_share">共享联系人</string>
+    <string name="contacts_not_saved">无法存储此联系人。</string>
     <string name="edit_discard">放弃更改</string>
     <string name="edit_keep">继续编辑</string>
     <string name="edit_discard_question">要放弃更改吗？</string>

@@ -137,7 +137,7 @@ object SignOut {
     ReminderAlerts.stop(context)
     // Cached pictures (Hidden ones included), Drive copies and shared copies are the session's
     // too: re-fetched by whoever signs in next, never left readable from this one.
-    for (dir in listOf("photos", "drive", "share", "send", "drive-new", "drive-thumbs", "drive-parts")) java.io.File(context.cacheDir, dir).deleteRecursively()
+    for (dir in listOf("photos", "drive", "share", "send", "drive-new", "drive-thumbs", "drive-parts", "note-pictures")) java.io.File(context.cacheDir, dir).deleteRecursively()
     io.github.yashwanthkamireddi.skykeep.widgets.WidgetUpdates.scheduleReminders(context)
     return gone
   }
@@ -165,7 +165,7 @@ object SignOut {
    * and calendars go with the account (removeAccount).
    */
   fun forgetHere(context: Context) {
-    for (dir in listOf("photos", "drive", "share", "send", "backup", "drive-upload", "drive-thumbs", "drive-parts")) {
+    for (dir in listOf("photos", "drive", "share", "send", "backup", "drive-upload", "drive-thumbs", "drive-parts", "note-pictures")) {
       java.io.File(context.cacheDir, dir).deleteRecursively()
     }
     for (prefs in listOf("sync-outcome", "photo-backup")) {

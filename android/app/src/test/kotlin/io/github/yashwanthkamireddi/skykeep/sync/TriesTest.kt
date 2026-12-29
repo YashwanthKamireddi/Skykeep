@@ -30,4 +30,33 @@ class TriesTest {
     assertEquals(Tries.MOST, Tries.failed(tries, key))
     assertFalse(key in tries)
   }
+
+  /** An outage costs no photo a try, and ends the run: it is not the photos that failed. */
+  @Test
+  fun anOutageCountsAgainstNoPhoto() {
+    val tries = mutableMapOf<String, Int>()
+    repeat(20) {
+      val run = RunTries(tries)
+      listOf("a", "b", "c").forEach(run::failed)
+      assertEquals(true, run.nothingThrough())
+    }
+    assertEquals(emptyMap<String, Int>(), tries)
+  }
+
+  /** With others getting through, a photo that keeps failing is counted once a run, then let go of. */
+  @Test
+  fun aPhotoThatFailsAmongOthersIsCountedOnceARun() {
+    val tries = mutableMapOf<String, Int>()
+    repeat(Tries.MOST - 1) {
+      val run = RunTries(tries)
+      run.failed("bad")
+      assertEquals(emptyList<String>(), run.through())
+      assertEquals(emptyList<String>(), run.through())
+      assertFalse(run.nothingThrough())
+      assertEquals(it + 1, tries["bad"])
+    }
+    val last = RunTries(tries)
+    last.failed("bad")
+    assertEquals(listOf("bad"), last.through())
+  }
 }

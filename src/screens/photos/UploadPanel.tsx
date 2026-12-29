@@ -66,11 +66,12 @@ export class UploadStore {
   }
 }
 
+/** With the system's decimal mark: "2.3 MB", "2,3 MB". */
 const bytes = (n: number) => {
+  const as = (value: number, places: number, unit: string) => `${value.toLocaleString(undefined, { minimumFractionDigits: places, maximumFractionDigits: places })} ${unit}`;
   if (n < 1024) return `${n} B`;
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(n < 10 * 1024 ? 1 : 0)} KB`;
-  if (n < 1024 * 1024 * 1024) return `${(n / 1024 / 1024).toFixed(1)} MB`;
-  return `${(n / 1024 / 1024 / 1024).toFixed(2)} GB`;
+  if (n < 1024 ** 2) return as(n / 1024, n < 10 * 1024 ? 1 : 0, "KB");
+  return n < 1024 ** 3 ? as(n / 1024 ** 2, 1, "MB") : as(n / 1024 ** 3, 2, "GB");
 };
 
 const items = ({ t, plural }: Words, n: number) => t(`photos.upItem${plural(n)}`, { count: n.toLocaleString() });

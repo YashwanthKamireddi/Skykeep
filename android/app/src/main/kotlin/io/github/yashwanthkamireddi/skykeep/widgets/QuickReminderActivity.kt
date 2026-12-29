@@ -1,5 +1,6 @@
 package io.github.yashwanthkamireddi.skykeep.widgets
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -124,12 +125,13 @@ private fun QuickReminderSheet(
   var lists by remember { mutableStateOf<List<RList>>(emptyList()) }
   var selectedList by remember { mutableStateOf<RList?>(null) }
 
-  var title by remember { mutableStateOf("") }
-  var showNotes by remember { mutableStateOf(false) }
-  var notes by remember { mutableStateOf("") }
-  var dueDate by remember { mutableStateOf(if (defaultToday) today else null) }
-  var dueTime by remember { mutableStateOf<LocalTime?>(null) }
-  var flagged by remember { mutableStateOf(false) }
+  var listGuid by rememberSaveable { mutableStateOf(initialListGuid) }
+  var title by rememberSaveable { mutableStateOf("") }
+  var showNotes by rememberSaveable { mutableStateOf(false) }
+  var notes by rememberSaveable { mutableStateOf("") }
+  var dueDate by rememberSaveable { mutableStateOf(if (defaultToday) today else null) }
+  var dueTime by rememberSaveable { mutableStateOf<LocalTime?>(null) }
+  var flagged by rememberSaveable { mutableStateOf(false) }
 
   var showListMenu by remember { mutableStateOf(false) }
   var pickDate by remember { mutableStateOf(false) }
@@ -147,7 +149,7 @@ private fun QuickReminderSheet(
     }
     signedIn = result.first
     lists = result.second
-    selectedList = lists.firstOrNull { it.guid == initialListGuid } ?: lists.firstOrNull()
+    selectedList = lists.firstOrNull { it.guid == listGuid } ?: lists.firstOrNull()
     loading = false
   }
 
@@ -325,7 +327,7 @@ private fun QuickReminderSheet(
                       leadingIcon = { Box(Modifier.size(12.dp).background(parseHexColour(l.colour), CircleShape)) },
                       text = { Text(l.title) },
                       onClick = {
-                        selectedList = l
+                        selectedList = l; listGuid = l.guid
                         showListMenu = false
                       },
                     )

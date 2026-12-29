@@ -34,6 +34,7 @@
     <string name="action_ok">OK</string>
     <string name="action_allow">Izinkan</string>
     <string name="action_share">Bagikan</string>
+    <string name="action_copy">Salin</string>
     <string name="action_rename">Ubah Nama</string>
     <string name="action_sync_now">Sinkronkan Sekarang</string>
     <string name="settings">Pengaturan</string>
@@ -70,6 +71,7 @@
     <string name="signin_title">Masuk dengan Akun Apple Anda</string>
     <string name="signin_apple_id">Email atau nomor telepon</string>
     <string name="signin_password">Kata Sandi</string>
+    <string name="signin_remember_password">Ingat Kata Sandi</string>
     <string name="signin_hide">Sembunyikan</string>
     <string name="signin_show">Tampilkan</string>
     <string name="signin_sign_in">Masuk</string>
@@ -151,6 +153,9 @@
     <string name="keep_photos">Foto dan Video</string>
     <string name="keep_footer">Salinan dibuat melalui Wi‑Fi dan memakai penyimpanan ponsel ini. Menghapus sesuatu di iCloud tidak menghapus salinannya di sini; salinan yang Anda hapus hanya kembali jika Anda menonaktifkan lalu mengaktifkan ini lagi.</string>
     <string name="keep_full">Dijeda: ponsel ini hampir penuh.</string>
+    <string name="backup_not_allowed">Dijeda: izinkan akses ke semua foto.</string>
+    <string name="backup_icloud_full">Dijeda: penyimpanan iCloud Anda penuh.</string>
+    <string name="backup_allow_all">Izinkan Akses ke Semua Foto</string>
     <plurals name="keep_photos_progress">
         <item quantity="other">%1$d dari %2$d foto disalin</item>
     </plurals>
@@ -392,6 +397,9 @@
     <string name="photos_play">Putar</string>
     <plurals name="photos_items">
     <item quantity="other">%1$d item</item>
+    </plurals>
+    <plurals name="photos_not_fetched">
+    <item quantity="other">%1$d item tidak dapat diambil dari iCloud</item>
     </plurals>
     <plurals name="photos_items_uploaded">
     <item quantity="other">%1$d item diunggah</item>
@@ -660,6 +668,27 @@
     <string name="calendar_calendar">Kalender</string>
     <string name="calendar_day">Hari</string>
     <string name="calendar_week">Minggu</string>
+    <string name="calendar_list">Daftar</string>
+    <string name="calendar_three_days">3 Hari</string>
+    <string name="calendar_year">Tahun</string>
+    <string name="calendar_view">Tampilan</string>
+    <string name="calendar_moved">Acara Dipindahkan</string>
+    <string name="calendar_birthdays">Ulang Tahun</string>
+    <string name="calendar_birthday_of">Ulang Tahun %1$s</string>
+    <string name="calendar_holidays">Hari Libur</string>
+    <string name="calendar_other">Lainnya</string>
+    <string name="calendar_guests">Tamu</string>
+    <string name="calendar_guest">Tamu</string>
+    <string name="calendar_guest_organizer">Penyelenggara</string>
+    <string name="calendar_guest_accepted">Diterima</string>
+    <string name="calendar_guest_declined">Ditolak</string>
+    <string name="calendar_guest_maybe">Mungkin hadir</string>
+    <string name="calendar_guest_pending">Belum ada balasan</string>
+    <string name="calendar_show_as">Tampilkan sebagai</string>
+    <string name="calendar_free">Luang</string>
+    <string name="calendar_join">Gabung ke %1$s</string>
+    <string name="calendar_attachments">Lampiran</string>
+    <string name="calendar_duplicate">Buat Salinan</string>
     <string name="calendar_month">Bulan</string>
     <string name="calendar_delete_future">Hapus Acara Mendatang</string>
     <string name="calendar_delete_this">Hapus Acara Ini Saja</string>
@@ -706,9 +735,18 @@
     <string name="calendar_edit_event">Edit Acara</string>
     <string name="calendar_from">dari %1$s</string>
     <string name="calendar_to">sampai %1$s</string>
-    <string name="calendar_from_to">dari %1$s sampai %2$s</string>
     <string name="calendar_no_events">Tidak Ada Acara</string>
     <string name="calendar_none">Tidak Ada Kalender</string>
+    <string name="calendar_busy">Sibuk</string>
+    <string name="calendar_add_calendar">Tambah Kalender</string>
+    <string name="calendar_edit_calendar">Edit Kalender</string>
+    <string name="calendar_edit_named">Edit %1$s</string>
+    <string name="calendar_name">Nama Kalender</string>
+    <string name="calendar_delete_calendar">Hapus Kalender</string>
+    <string name="calendar_delete_named">Hapus “%1$s”?</string>
+    <string name="calendar_delete_all_events">Semua acara di dalamnya akan dihapus dari semua perangkat Anda.</string>
+    <string name="calendar_not_kept">Ini tidak dapat disimpan ke iCloud. Periksa koneksi Anda, lalu coba lagi.</string>
+    <string name="calendar_not_saved">Acara ini tidak dapat disimpan.</string>
     <string name="contacts_add_phone">tambah telepon</string>
     <string name="contacts_add_email">tambah email</string>
     <string name="contacts_add_url">tambah URL</string>
@@ -722,6 +760,18 @@
     <string name="contacts_lists">Daftar</string>
     <string name="contacts_no_results">Tidak Ada Hasil</string>
     <string name="contacts_none">Tidak Ada Kontak</string>
+    <string name="contacts_prefix">Gelar depan</string>
+    <string name="contacts_middle">Nama tengah</string>
+    <string name="contacts_suffix">Gelar belakang</string>
+    <string name="contacts_nickname">nama panggilan</string>
+    <string name="contacts_job">Jabatan</string>
+    <string name="contacts_department">Departemen</string>
+    <string name="contacts_add_field">tambah bidang</string>
+    <string name="contacts_custom">Kustom</string>
+    <string name="contacts_label">Label</string>
+    <string name="contacts_edit">Edit Kontak</string>
+    <string name="contacts_share">Bagikan Kontak</string>
+    <string name="contacts_not_saved">Kontak ini tidak dapat disimpan.</string>
     <string name="edit_discard">Buang Perubahan</string>
     <string name="edit_keep">Lanjut Mengedit</string>
     <string name="edit_discard_question">Buang perubahan Anda?</string>

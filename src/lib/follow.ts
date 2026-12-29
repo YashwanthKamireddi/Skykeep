@@ -1,12 +1,12 @@
 import { toast } from "../components/Toast";
-import { OPEN_NOTE_EVENT, refusedLink, linkedNote, outsideHref } from "./links";
+import { OPEN_NOTE_EVENT, refusedLink, linkedNote, linkedSection, outsideHref, type NoteLink } from "./links";
 import { wordsNow } from "./i18n";
 
 /**
  * The one way a link is followed, from anywhere in the window. The engine never follows one
  * itself — every click on a link is taken here first (main.tsx) — so a link's address is
  * always checked before it goes anywhere:
- *   - a link to another note opens that note, as it does in Notes;
+ *   - a link to a note opens that note, at the section it names, as it does in Notes;
  *   - a web page, an email, a call or a place goes to the app this computer uses for it (as a
  *     navigation, which the window refuses and hands on; lib.rs, `links`);
  *   - anything else is not opened, and says so.
@@ -14,7 +14,7 @@ import { wordsNow } from "./i18n";
 export function follow(href: string): boolean {
   const note = linkedNote(href);
   if (note) {
-    window.dispatchEvent(new CustomEvent<string>(OPEN_NOTE_EVENT, { detail: note }));
+    window.dispatchEvent(new CustomEvent<NoteLink>(OPEN_NOTE_EVENT, { detail: { note, section: linkedSection(href) } }));
     return true;
   }
   const out = outsideHref(href);

@@ -636,6 +636,7 @@ async fn save_event(data: &Data, draft: EventDraft) -> UiResult<String> {
                 repeat: draft.repeat,
                 scope: draft.scope,
                 free: draft.free,
+                alone: false,
             },
         )
         .map_err(|e| e.to_string())?;

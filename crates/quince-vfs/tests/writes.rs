@@ -248,6 +248,51 @@ fn settled(world: &World, name: &str, want: &[u8]) -> bool {
     false
 }
 
+/// A connection reads a file as the folder shows it: from Apple once, then from here; and once
+/// saved here, the save, though Apple doesn't have it yet.
+#[test]
+fn the_keeper_reads_a_file_as_the_folder_has_it() {
+    if !Path::new("/dev/fuse").exists() {
+        eprintln!("no FUSE here; skipped");
+        return;
+    }
+    let world = Arc::new(World::default());
+    world
+        .folders
+        .lock()
+        .unwrap()
+        .insert(ROOT.into(), Vec::new());
+    let notes = world.file(ROOT, "Notes.txt", b"first line\n");
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (cache, staging, at) = (
+        tempfile::tempdir().unwrap(),
+        tempfile::tempdir().unwrap(),
+        tempfile::tempdir().unwrap(),
+    );
+    let fs = fuse::DriveFs::new(
+        Arc::new(Apple(Arc::clone(&world))),
+        Arc::new(Library(Arc::clone(&world))),
+        Arc::new(Cache::new(cache.path()).unwrap()),
+        rt.handle().clone(),
+    )
+    .with_writes(staging.path())
+    .unwrap();
+    let keeper = fs.keeper();
+    let _session = fuse::mount(fs, at.path()).expect("mounted");
+    assert!(!keeper.here(&notes));
+    let read = |most| rt.block_on(keeper.read(&notes, most)).unwrap();
+    assert_eq!(read(100), b"first line\n");
+    assert!(keeper.here(&notes), "kept once read");
+    assert_eq!(read(5), b"first");
+    std::fs::write(at.path().join("Notes.txt"), b"saved here\n").unwrap();
+    // Closed, as the folder hears of it: a moment after the program's own close.
+    let saved = (0..100).any(|_| {
+        std::thread::sleep(Duration::from_millis(10));
+        read(100) == b"saved here\n"
+    });
+    assert!(saved, "the save, before Apple has it");
+}
+
 #[test]
 fn writes_reach_apple_safely() {
     if !Path::new("/dev/fuse").exists() {
@@ -725,6 +770,63 @@ fn upload_started(world: &World) {
         }
         std::thread::sleep(Duration::from_millis(50));
     }
+}
+
+/// A file opened to write while its last save is on its way, and first written once that save
+/// has landed: the write is taken and goes to Apple. The copy was let go of with the send, and
+/// the write failed. Opened and closed with nothing written, it is not sent again.
+#[test]
+fn a_file_opened_while_it_goes_can_still_be_written_after() {
+    if !Path::new("/dev/fuse").exists() {
+        return;
+    }
+    let world = slow_world();
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (cache, staging, at) = (
+        tempfile::tempdir().unwrap(),
+        tempfile::tempdir().unwrap(),
+        tempfile::tempdir().unwrap(),
+    );
+    let root = at.path();
+    let session = mount(&world, &rt, root, cache.path(), staging.path());
+    let note = root.join("Note.txt");
+    let sends = || world.uploads.lock().unwrap().len() + world.replaced.lock().unwrap().len();
+    std::fs::write(&note, b"one\n").unwrap();
+    upload_started(&world);
+    let open = || {
+        std::fs::OpenOptions::new()
+            .append(true)
+            .open(&note)
+            .unwrap()
+    };
+    let mut f = open();
+    assert!(settled(&world, "Note.txt", b"one\n"));
+    // The send's own end, just after Apple has the bytes.
+    std::thread::sleep(Duration::from_millis(1000));
+    f.write_all(b"two\n").unwrap();
+    drop(f);
+    assert!(settled(&world, "Note.txt", b"one\ntwo\n"));
+    assert_eq!(sends(), 2);
+
+    // Again, and nothing written this time.
+    let mut f = open();
+    f.write_all(b"three\n").unwrap();
+    drop(f);
+    assert!(within(10, || sends() == 3), "on its way");
+    let f = open();
+    assert!(settled(&world, "Note.txt", b"one\ntwo\nthree\n"));
+    std::thread::sleep(Duration::from_millis(1000));
+    drop(f);
+    std::thread::sleep(quince_vfs::writes::SETTLE + Duration::from_millis(1500));
+    assert_eq!(sends(), 3, "an unchanged file is not sent again");
+    assert_eq!(world.names(ROOT), ["Note.txt"]);
+    assert_eq!(std::fs::read(&note).unwrap(), b"one\ntwo\nthree\n");
+    let copies = std::fs::read_dir(staging.path())
+        .unwrap()
+        .filter(|e| e.as_ref().unwrap().path().is_dir())
+        .count();
+    assert_eq!(copies, 0, "its copy here let go of");
+    drop(session);
 }
 
 /// A file deleted while it is on its way to Apple stays deleted: what arrives goes straight

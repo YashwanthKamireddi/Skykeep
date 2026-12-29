@@ -9,6 +9,11 @@ type Status = {
   libraryReady: boolean;
   /** Signed in only while Skykeep runs: no system keyring would keep the session. */
   notKept: boolean;
+  /** The password is to be remembered on this computer, and whether one is. */
+  rememberPassword: boolean;
+  passwordKept: boolean;
+  /** The Apple Account last signed in with here. */
+  appleId: string | null;
 };
 
 /** A change made here waiting for Apple. */
@@ -180,6 +185,8 @@ export const FLUSH = "quince://flush";
 export const NEEDS_CODE = "quince://needs-code";
 /** Apple signed the session out and wants the password again. */
 export const NEEDS_SIGNIN = "quince://needs-signin";
+/** The session is open again, whichever window signed in. */
+export const SIGNED_IN = "quince://signed-in";
 /** Where an Advanced Data Protection approval stands changed (`DataAccess`). */
 export const DATA_ACCESS = "quince://data-access";
 
@@ -211,8 +218,10 @@ export const api = {
   status: () => invoke<Status>("auth_status"),
   /** Where a returning person goes: their library, the code Apple wants, or sign-in. */
   resume: () => invoke<"library" | "code" | "signin">("auth_resume"),
-  signIn: (appleId: string, password: string) =>
-    invoke<SignInResult>("auth_sign_in", { appleId, password }),
+  signIn: (appleId: string, password: string, remember: boolean) =>
+    invoke<SignInResult>("auth_sign_in", { appleId, password, remember }),
+  /** Off erases the password kept, at once; on keeps it from the next sign-in. */
+  rememberPassword: (remember: boolean) => invoke<void>("auth_remember_password", { remember }),
   submitCode: (code: string) => invoke<void>("auth_submit_code", { code }),
   twoFactorOptions: () => invoke<TwoFactorOptions>("auth_two_factor_options"),
   /** Waits for the security key to be touched, then signs in with it. */
@@ -221,7 +230,7 @@ export const api = {
   cancelSecurityKey: () => invoke<void>("auth_cancel_security_key"),
   resendCode: () => invoke<void>("auth_resend_code"),
   /** The code screen is open: Apple sends the code, unless this sign-in already asked. */
-  requestCode: () => invoke<void>("auth_request_code"),
+  requestCode: () => invoke<boolean>("auth_request_code"),
   sendSms: (phoneId: number) => invoke<void>("auth_send_sms", { phoneId }),
   submitSmsCode: (phoneId: number, code: string) =>
     invoke<void>("auth_submit_sms_code", { phoneId, code }),
@@ -231,7 +240,7 @@ export const api = {
   /** What waits to reach Apple, and what Apple turned down. */
   outboxStatus: () => invoke<OutboxStatus>("outbox_status"),
   /** What the network lock lets Skykeep reach: Apple's domains, and each subscribed calendar's host. */
-  networkReach: () => invoke<{ accounts: string[]; apple: string[]; subscribed: string[]; updates: string[]; iphone: string[] }>("network_reach"),
+  networkReach: () => invoke<{ accounts: string[]; apple: string[]; subscribed: string[]; updates: string[] }>("network_reach"),
   /** Skykeep's own updates, as this window shows them (updates.rs). */
   updateStatus: () => invoke<UpdateStatus>("update_status"),
   /** Check for Updates, from Settings: a failure is said. */
@@ -309,6 +318,8 @@ export const api = {
   /** The iCloud Drive folder on this computer: whether it is up, where, and what stopped it. */
   driveFolderStatus: () => invoke<DriveFolder>("drive_folder_status"),
   driveFolderSet: (on: boolean) => invoke<DriveFolder>("drive_folder_set", { on }),
+  /** All of iCloud Drive kept on this computer, or files coming down as they are opened. */
+  driveKeepAll: (on: boolean) => invoke<DriveFolder>("drive_keep_all", { on }),
   driveFolderOpen: () => invoke<void>("drive_folder_open"),
   /** The folder moved to (or, while off, set to go in) a folder just chosen in the dialog. */
   driveFolderMove: (path: string) => invoke<DriveFolder>("drive_folder_move", { path }),
@@ -1267,13 +1278,23 @@ const SAID: Record<string, Key> = {
   [SHARED_CANT_OPEN]: "drive.sharedCantOpen",
   "Files shared with you can’t be downloaded in Skykeep yet.": "drive.sharedCantDownload",
   "Items shared with you can’t be changed in Skykeep yet.": "drive.sharedReadOnly",
+  // photos_unlock_hidden, a wrong password.
+  "That password isn't right.": "notes.wrongPassword",
+  // quince_sync::switch::off_words, for each app switched off in Apps Using iCloud.
+  "Photos is turned off in Settings › Apps Using iCloud.": "sync.offIn.photos",
+  "iCloud Drive is turned off in Settings › Apps Using iCloud.": "sync.offIn.drive",
+  "Notes is turned off in Settings › Apps Using iCloud.": "sync.offIn.notes",
+  "Pin this locked note on your iPhone, iPad or Mac.": "notes.pinLockedElsewhere",
+  "Reminders is turned off in Settings › Apps Using iCloud.": "sync.offIn.reminders",
+  "Contacts is turned off in Settings › Apps Using iCloud.": "sync.offIn.contacts",
+  "Calendars is turned off in Settings › Apps Using iCloud.": "sync.offIn.calendar",
 };
 
 export function messageOf(e: unknown): string {
-  // A command that names its trouble's kind (the sign-in steps) is said in the reader's language.
-  if (isProblem(e)) return problemText(e);
-  const said = typeof e === "string" ? e : e instanceof Error ? e.message : null;
-  if (said === null) return "Something went wrong. Try again.";
+  // A command that names its trouble's kind (the sign-in steps) is said in the reader's language;
+  // one with no kind is its sentence, looked up below as any other.
+  const said = isProblem(e) ? problemText(e) : typeof e === "string" ? e : e instanceof Error ? e.message : null;
+  if (said === null) return t("common.somethingWentWrong");
   const key = SAID[said];
   return key ? t(key) : said;
 }
@@ -1337,6 +1358,19 @@ export type DriveFolder = {
   chosen?: boolean;
   /** Where it was before it moved, when files downloaded there were left behind. */
   left?: string | null;
+  /** All of it kept on this computer, and how far that has come; null while the folder is off. */
+  keepAll?: KeepAll | null;
+};
+export type KeepAll = {
+  on: boolean;
+  listing: boolean;
+  files: number;
+  bytes: number;
+  doneFiles: number;
+  doneBytes: number;
+  failed: number;
+  /** Stopped with room left on the disk: how many bytes more it needs. */
+  short: number | null;
 };
 
 /** How much room the local copy takes on this computer, in bytes on disk (src-tauri/src/settings.rs). */
@@ -1858,34 +1892,3 @@ export const davApi = {
 /** An address book of an account other than iCloud. Its cards' guids begin with its own. */
 export type DavBook = { guid: string; account: string; title: string };
 
-/** The iPhone on this computer (src-tauri/src/phone.rs): its notifications over Bluetooth. */
-type PhoneStatus = "noBluetooth" | "notPaired" | "pairing" | "away" | "connecting" | "needsSharing" | "live" | "recovering";
-export type PhoneView = {
-  supported: boolean;
-  enabled: boolean;
-  status: PhoneStatus | "";
-  name: string | null;
-  battery: number | null;
-  /** While pairing: the code to compare with the iPhone's. */
-  code: string | null;
-  /** Installed as a Snap: Bluetooth needs `snap connect skykeep:bluez` once. */
-  snap: boolean;
-  /** What notifications say is shown (Show Previews); off, only the app's name. */
-  previews: boolean;
-};
-/** An iPhone app that has notified here, and whether it may (Settings › iPhone). */
-export type PhoneApp = { id: string; name: string; allowed: boolean; icon: string | null };
-/** The message a Reply window answers (phone.rs `phone_reply_info`). */
-export type ReplyView = { from: string; said: string };
-export const phoneApi = {
-  view: () => invoke<PhoneView>("phone_view"),
-  setEnabled: (on: boolean) => invoke<PhoneView>("phone_set_enabled", { on }),
-  pair: () => invoke<void>("phone_pair"),
-  cancelPair: () => invoke<void>("phone_cancel_pair"),
-  apps: () => invoke<PhoneApp[]>("phone_apps"),
-  setPreviews: (on: boolean) => invoke<PhoneView>("phone_set_previews", { on }),
-  replyInfo: (key: string) => invoke<ReplyView>("phone_reply_info", { key }),
-  replySend: (key: string, text: string) => invoke<void>("phone_reply_send", { key, text }),
-  replyClose: () => invoke<void>("phone_reply_close"),
-  setAppAllowed: (id: string, allowed: boolean) => invoke<PhoneApp[]>("phone_app_set_allowed", { id, allowed }),
-};

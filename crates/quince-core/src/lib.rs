@@ -237,18 +237,30 @@ pub fn checkpoint(db: &Path) -> bool {
     .is_ok_and(|busy| busy == 0)
 }
 
-/// A library opened by [`Library::open_or_recover`]: where a damaged one was set aside, and
-/// how many of its rows were carried over.
+/// A library opened by [`Library::open_or_recover`]: where a damaged one was set aside, how
+/// many of its rows were carried over, and how many could be read but not kept (damaged rows
+/// this library's tables refuse; they stay in the one set aside).
 pub struct Opened {
     pub library: Library,
     pub set_aside: Option<std::path::PathBuf>,
     pub salvaged: usize,
+    pub refused: usize,
 }
 
-/// Move a damaged `library.db`, and its `-wal` and `-shm` beside it, to
-/// `library.corrupt-<time>.db…`: out of the way of a new one, and kept for whatever can be
-/// got out of it. Answers the set-aside database's path.
-fn set_aside(dir: &Path, why: &str) -> Result<std::path::PathBuf> {
+/// Names the library set aside whose waiting changes are still to be carried over. Written
+/// before that library is moved and removed once everything in it is safe in the new one, so a
+/// recovery cut short (the disk full, a crash) is finished at the next start. Without it, that
+/// start found a sound, empty library and the changes stayed in the old one for good.
+const SALVAGE_OWED: &str = "library.salvage-owed";
+
+/// How the name of a library set aside for a newer Skykeep's begins.
+const FROM_NEWER: &str = "library.from-v";
+
+/// The older Skykeep's copy of the library, made ready to take the newer one's place.
+const RESTORING: &str = "library.restoring.db";
+
+/// A name nothing has yet for `library.db` set aside: `library.<why>-<time>.db`.
+fn aside_name(dir: &Path, why: &str) -> String {
     let stamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
@@ -258,7 +270,12 @@ fn set_aside(dir: &Path, why: &str) -> Result<std::path::PathBuf> {
         name = format!("library.{why}-{stamp}-{n}.db");
         n += 1;
     }
-    let aside = dir.join(&name);
+    name
+}
+
+/// Move `library.db`, and its `-wal` and `-shm` beside it, to `name`: out of the way of a new
+/// one, and kept for whatever can be got out of it.
+fn set_aside(dir: &Path, name: &str) -> Result<()> {
     // The log and its index first: a database moved without them would be read, under its
     // old name, by the next open as a new library's.
     for suffix in ["-wal", "-shm"] {
@@ -267,8 +284,46 @@ fn set_aside(dir: &Path, why: &str) -> Result<std::path::PathBuf> {
             std::fs::rename(&from, dir.join(format!("{name}{suffix}")))?;
         }
     }
-    std::fs::rename(dir.join("library.db"), &aside)?;
-    Ok(aside)
+    std::fs::rename(dir.join("library.db"), dir.join(name))?;
+    files::sync_dir(dir)?;
+    Ok(())
+}
+
+/// Write down, on the disk before anything moves, that `name` is still to be salvaged.
+fn owe_salvage(dir: &Path, name: &str) -> Result<()> {
+    use std::io::Write;
+    let mut file = std::fs::File::create(dir.join(SALVAGE_OWED))?;
+    file.write_all(name.as_bytes())?;
+    file.sync_all()?;
+    files::sync_dir(dir)?;
+    Ok(())
+}
+
+/// The library still to be salvaged, if one is. A name not written whole was cut off before
+/// anything moved, and matches nothing here (`Library::recover`).
+fn salvage_owed(dir: &Path) -> Result<Option<String>> {
+    match std::fs::read(dir.join(SALVAGE_OWED)) {
+        Ok(name) => Ok(Some(String::from_utf8_lossy(&name).into_owned())),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e.into()),
+    }
+}
+
+/// Nothing is owed any more: gone from the disk too, or the next start would salvage again
+/// over what has been changed and sent since.
+fn salvage_settled(dir: &Path) -> Result<()> {
+    std::fs::remove_file(dir.join(SALVAGE_OWED))?;
+    files::sync_dir(dir)?;
+    Ok(())
+}
+
+/// A failure reading a set-aside library that passes: worth another start, where damage is not.
+fn passes(e: &rusqlite::Error) -> bool {
+    use rusqlite::ErrorCode::{DatabaseBusy, DatabaseLocked, DiskFull, OutOfMemory};
+    matches!(
+        e.sqlite_error_code(),
+        Some(DatabaseBusy | DatabaseLocked | DiskFull | OutOfMemory)
+    )
 }
 
 /// A handle to the local library.
@@ -299,21 +354,21 @@ impl Library {
     /// pass. Any other failure — a full disk, a folder that can't be written, a library from
     /// a newer Skykeep — is returned as it is, for the person to be told.
     pub fn open_or_recover(dir: &Path) -> Result<Opened> {
+        if let Some(name) = salvage_owed(dir)? {
+            return Self::recover(dir, &name);
+        }
         match Self::open(dir) {
             Ok(library) => Ok(Opened {
                 library,
                 set_aside: None,
                 salvaged: 0,
+                refused: 0,
             }),
             Err(e) if e.is_corrupt() => {
-                let aside = set_aside(dir, "corrupt")?;
-                let mut library = Self::open(dir)?;
-                let salvaged = library.salvage(&aside);
-                Ok(Opened {
-                    library,
-                    set_aside: Some(aside),
-                    salvaged,
-                })
+                let name = aside_name(dir, "corrupt");
+                owe_salvage(dir, &name)?;
+                set_aside(dir, &name)?;
+                Self::recover(dir, &name)
             }
             // A newer Skykeep changed the library, and this older one was put back (the newer
             // one wouldn't start, say). The copy the newer one made of it as this version left
@@ -328,79 +383,145 @@ impl Library {
                 // The copy is made beside it first: a copy that fails (the disk full, the
                 // snapshot unreadable) has moved nothing, and the newer library is still in
                 // place. Made after the newer one was moved aside, a failed copy left no
-                // library at all, and the next start a new, empty one with the newer library's
-                // waiting edits never carried over.
-                let restoring = dir.join("library.restoring.db");
-                if let Err(e) = std::fs::copy(&snapshot, &restoring) {
+                // library at all.
+                let restoring = dir.join(RESTORING);
+                let copied = std::fs::copy(&snapshot, &restoring).and_then(|_| {
+                    std::fs::File::options()
+                        .write(true)
+                        .open(&restoring)?
+                        .sync_all()
+                });
+                if let Err(e) = copied {
                     let _ = std::fs::remove_file(&restoring);
                     return Err(e.into());
                 }
-                let aside = match set_aside(dir, &format!("from-v{found}")) {
-                    Ok(aside) => aside,
-                    Err(e) => {
-                        let _ = std::fs::remove_file(&restoring);
-                        return Err(e);
-                    }
-                };
-                std::fs::rename(&restoring, dir.join("library.db"))?;
-                let mut library = Self::open(dir)?;
-                // The snapshot's queue is stale: what it holds was sent or still waits in the
-                // newer library. Only the newer library's is kept, or an edit sent since would be
-                // sent again.
-                library
-                    .conn
-                    .execute_batch("DELETE FROM outbox; DELETE FROM photo_uploads;")?;
-                let salvaged = library.salvage(&aside);
-                Ok(Opened {
-                    library,
-                    set_aside: Some(aside),
-                    salvaged,
-                })
+                let name = aside_name(dir, &format!("from-v{found}"));
+                if let Err(e) = owe_salvage(dir, &name).and_then(|()| set_aside(dir, &name)) {
+                    let _ = std::fs::remove_file(&restoring);
+                    return Err(e);
+                }
+                Self::recover(dir, &name)
             }
             Err(e) => Err(e),
         }
     }
 
+    /// The new library in place of the one set aside as `name`, with what only that one holds
+    /// carried over: begun by [`Library::open_or_recover`], and gone on with from wherever it
+    /// was cut short at the next start. Until it is finished no library is handed to the app,
+    /// so nothing is edited or sent in between, and carrying the same rows over again (each
+    /// under its own id) changes nothing.
+    fn recover(dir: &Path, name: &str) -> Result<Opened> {
+        let db = dir.join("library.db");
+        let aside = dir.join(name);
+        if !(name.starts_with("library.") && aside.is_file()) {
+            // Never moved, or gone from the folder since: nothing to salvage. A library whose
+            // log had been moved before it gets the log back, and is opened as it was.
+            if name.starts_with("library.") && db.exists() {
+                for suffix in ["-wal", "-shm"] {
+                    let moved = dir.join(format!("{name}{suffix}"));
+                    let back = dir.join(format!("library.db{suffix}"));
+                    if moved.exists() && !back.exists() {
+                        std::fs::rename(moved, back)?;
+                    }
+                }
+            }
+            salvage_settled(dir)?;
+            return Self::open_or_recover(dir);
+        }
+        let newer = name.starts_with(FROM_NEWER);
+        let restoring = dir.join(RESTORING);
+        if newer && !db.exists() && restoring.exists() {
+            std::fs::rename(&restoring, &db)?;
+        }
+        let mut library = match Self::open(dir) {
+            // The new one damaged in its turn, before anything was carried into it.
+            Err(e) if e.is_corrupt() => {
+                set_aside(dir, &aside_name(dir, "corrupt"))?;
+                Self::open(dir)?
+            }
+            opened => opened?,
+        };
+        let (salvaged, refused) = library.salvage(&aside, newer)?;
+        salvage_settled(dir)?;
+        Ok(Opened {
+            library,
+            set_aside: Some(aside),
+            salvaged,
+            refused,
+        })
+    }
+
     /// Copy what only this computer holds out of a set-aside library: every row that can
-    /// still be read, stopping at the first that can't. Answers how many came over.
-    fn salvage(&mut self, from: &Path) -> usize {
+    /// still be read, stopping at the first that can't. Answers how many came over, and how
+    /// many this library's tables refused. Which apps sync (`sync.*`) comes too: the changes
+    /// waiting for an app turned off stay held. So does where the backup goes: without it,
+    /// backup stopped with nothing said.
+    ///
+    /// All of it or none: a row that could not be saved (the disk full) fails the lot, to be
+    /// done again. `instead`: this library's own queue is stale and goes first. It is a copy from
+    /// before the newer Skykeep, and what it holds was sent or still waits in the newer library;
+    /// kept, an edit sent since would be sent again.
+    fn salvage(&mut self, from: &Path, instead: bool) -> Result<(usize, usize)> {
         use rusqlite::OpenFlags;
-        let Ok(old) = Connection::open_with_flags(from, OpenFlags::SQLITE_OPEN_READ_ONLY) else {
-            return 0;
+        let old = match Connection::open_with_flags(from, OpenFlags::SQLITE_OPEN_READ_ONLY) {
+            Ok(old) => Some(old),
+            Err(e) if passes(&e) => return Err(e.into()),
+            Err(_) => None,
         };
         // The account's name goes with its changes: without it, a library holding one
         // account's changes named no owner, and was given to whoever signed in next.
         let computer =
-            format!("SELECT * FROM app_state WHERE {COMPUTER_KEYS} OR key = '{ACCOUNT_KEY}'");
-        let mut moved = 0;
-        for (table, select) in [
-            ("outbox", "SELECT * FROM outbox ORDER BY id".to_string()),
-            ("photo_uploads", "SELECT * FROM photo_uploads".to_string()),
-            ("app_state", computer),
-        ] {
-            moved += self.carry_over(&old, table, &select);
-        }
-        moved
+            format!("SELECT * FROM app_state WHERE {COMPUTER_KEYS} OR key = '{ACCOUNT_KEY}' OR key LIKE 'sync.%' \
+             OR key IN ('backup.folder', 'backup.hidden', 'backup.drive', 'backup.shared')");
+        self.atomically(|library| {
+            if instead {
+                library
+                    .conn
+                    .execute_batch("DELETE FROM outbox; DELETE FROM photo_uploads;")?;
+            }
+            let (mut moved, mut refused) = (0, 0);
+            for (table, select) in [
+                ("outbox", "SELECT * FROM outbox ORDER BY id"),
+                ("photo_uploads", "SELECT * FROM photo_uploads"),
+                ("app_state", &computer),
+            ] {
+                let Some(old) = &old else { break };
+                let (m, r) = library.carry_over(old, table, select)?;
+                moved += m;
+                refused += r;
+            }
+            Ok((moved, refused))
+        })
     }
 
-    /// Rows of `select` on `old` into this library's `table`, by the columns both have.
-    fn carry_over(&mut self, old: &Connection, table: &str, select: &str) -> usize {
-        let Ok(mut stmt) = old.prepare(select) else {
-            return 0;
+    /// Rows of `select` on `old` into this library's `table`, by the columns both have: how
+    /// many went in, and how many the table refused.
+    fn carry_over(
+        &mut self,
+        old: &Connection,
+        table: &str,
+        select: &str,
+    ) -> Result<(usize, usize)> {
+        let mut stmt = match old.prepare(select) {
+            Ok(stmt) => stmt,
+            Err(e) if passes(&e) => return Err(e.into()),
+            Err(_) => return Ok((0, 0)),
         };
         let theirs: Vec<String> = stmt.column_names().map(str::to_owned).collect();
         let ours: Vec<String> = self
             .conn
-            .prepare(&format!("SELECT * FROM {table} LIMIT 0"))
-            .map(|s| s.column_names().map(str::to_owned).collect())
-            .unwrap_or_default();
+            .prepare(&format!("SELECT * FROM {table} LIMIT 0"))?
+            .column_names()
+            .map(str::to_owned)
+            .collect();
         let shared: Vec<(usize, &String)> = theirs
             .iter()
             .enumerate()
             .filter(|(_, c)| ours.contains(c))
             .collect();
         if shared.is_empty() {
-            return 0;
+            return Ok((0, 0));
         }
         let names: Vec<&str> = shared.iter().map(|(_, c)| c.as_str()).collect();
         let marks = vec!["?"; names.len()].join(", ");
@@ -408,24 +529,34 @@ impl Library {
             "INSERT OR REPLACE INTO {table} ({}) VALUES ({marks})",
             names.join(", ")
         );
-        let Ok(mut rows) = stmt.query([]) else {
-            return 0;
-        };
-        let mut moved = 0;
+        let mut rows = stmt.query([])?;
+        let (mut moved, mut refused) = (0, 0);
         // Each row as it is read: a damaged page part way keeps every row before it.
-        while let Ok(Some(row)) = rows.next() {
+        loop {
+            let row = match rows.next() {
+                Ok(Some(row)) => row,
+                Err(e) if passes(&e) => return Err(e.into()),
+                Ok(None) | Err(_) => break,
+            };
             let values: rusqlite::Result<Vec<rusqlite::types::Value>> =
                 shared.iter().map(|(i, _)| row.get(*i)).collect();
             let Ok(values) = values else { break };
-            if self
+            match self
                 .conn
                 .execute(&insert, rusqlite::params_from_iter(values))
-                .is_ok()
             {
-                moved += 1;
+                Ok(_) => moved += 1,
+                // The row's own damage (no value where there must be one, say): no later try
+                // would take it, and failing on it would keep Skykeep from ever starting.
+                Err(e)
+                    if e.sqlite_error_code() == Some(rusqlite::ErrorCode::ConstraintViolation) =>
+                {
+                    refused += 1;
+                }
+                Err(e) => return Err(e.into()),
             }
         }
-        moved
+        Ok((moved, refused))
     }
 
     /// A second, read-only handle on the library under `dir`, which must already be open (and
@@ -754,15 +885,21 @@ mod tests {
                 .unwrap();
             lib.set_state("settings.alerts", "on").unwrap();
             lib.set_state("account", "someone").unwrap();
+            lib.set_state("backup.folder", "/mnt/backup").unwrap();
             lib.conn
                 .execute_batch("PRAGMA wal_checkpoint(TRUNCATE)")
                 .unwrap();
         }
         let mut fresh = Library::in_memory().unwrap();
         assert_eq!(
-            fresh.salvage(&old),
-            3,
-            "the change waiting, the setting and whose they are"
+            fresh.salvage(&old, false).unwrap(),
+            (4, 0),
+            "the change waiting, the settings and whose they are"
+        );
+        assert_eq!(
+            fresh.state("backup.folder").unwrap().as_deref(),
+            Some("/mnt/backup"),
+            "backup carries on"
         );
         assert_eq!(fresh.outbox_count().unwrap(), 1);
         assert_eq!(
@@ -774,6 +911,104 @@ mod tests {
             Some("someone"),
             "the change stays the account's that made it"
         );
+    }
+
+    /// A recovery cut short after the old library was set aside is finished at the next start,
+    /// and one cut short after everything came over, before that was written down, brings
+    /// nothing over twice. The new, empty library used to be taken as it was, the edits waiting
+    /// in the old one never sent.
+    #[test]
+    fn a_recovery_cut_short_is_finished_at_the_next_start() {
+        let dir = tempfile::tempdir().unwrap();
+        {
+            let mut lib = Library::open(dir.path()).unwrap();
+            lib.outbox_push("reminders", "R1", "done", "{}").unwrap();
+            lib.set_state("settings.alerts", "on").unwrap();
+        }
+        let name = aside_name(dir.path(), "corrupt");
+        owe_salvage(dir.path(), &name).unwrap();
+        set_aside(dir.path(), &name).unwrap();
+        // The new library made, and the app gone before anything was carried over.
+        drop(Library::open(dir.path()).unwrap());
+        for _ in 0..2 {
+            let opened = Library::open_or_recover(dir.path()).unwrap();
+            assert_eq!(opened.set_aside, Some(dir.path().join(&name)));
+            assert_eq!((opened.salvaged, opened.refused), (2, 0));
+            assert_eq!(opened.library.outbox_count().unwrap(), 1);
+            assert_eq!(
+                opened.library.state("settings.alerts").unwrap().as_deref(),
+                Some("on")
+            );
+            assert!(salvage_owed(dir.path()).unwrap().is_none(), "settled");
+            // As if stopped just before that was written down.
+            owe_salvage(dir.path(), &name).unwrap();
+        }
+        // The one set aside gone from the folder: the library here is opened as it is.
+        std::fs::remove_file(dir.path().join(&name)).unwrap();
+        let opened = Library::open_or_recover(dir.path()).unwrap();
+        assert!(opened.set_aside.is_none());
+        assert_eq!(opened.library.outbox_count().unwrap(), 1);
+        assert!(salvage_owed(dir.path()).unwrap().is_none());
+    }
+
+    /// Cut short between the log and the library itself being moved: the log goes back, so an
+    /// edit only it holds is still there.
+    #[test]
+    fn a_library_whose_log_alone_was_moved_gets_it_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut lib = Library::open(dir.path()).unwrap();
+        lib.outbox_push("reminders", "R1", "done", "{}").unwrap();
+        // Copied while open, as a crash leaves them: the edit is in the log only.
+        let crashed = tempfile::tempdir().unwrap();
+        std::fs::copy(
+            dir.path().join("library.db"),
+            crashed.path().join("library.db"),
+        )
+        .unwrap();
+        let name = aside_name(crashed.path(), "corrupt");
+        std::fs::copy(
+            dir.path().join("library.db-wal"),
+            crashed.path().join(format!("{name}-wal")),
+        )
+        .unwrap();
+        owe_salvage(crashed.path(), &name).unwrap();
+        let opened = Library::open_or_recover(crashed.path()).unwrap();
+        assert_eq!(opened.library.outbox_count().unwrap(), 1);
+    }
+
+    /// A row that cannot be saved fails the salvage whole, to be done again; one the table will
+    /// never take is counted, and the rest come over.
+    #[test]
+    fn a_failed_insert_is_never_passed_over() {
+        let dir = tempfile::tempdir().unwrap();
+        let old = dir.path().join("old.db");
+        let conn = Connection::open(&old).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE app_state (key TEXT, value TEXT);
+             INSERT INTO app_state VALUES ('settings.a', 'on'), ('settings.b', NULL);",
+        )
+        .unwrap();
+        let mut fresh = Library::in_memory().unwrap();
+        assert_eq!(fresh.salvage(&old, false).unwrap(), (1, 1));
+
+        conn.execute(
+            "UPDATE app_state SET value = ?1 WHERE key = 'settings.b'",
+            ["x".repeat(1 << 20)],
+        )
+        .unwrap();
+        let mut full = Library::in_memory().unwrap();
+        let pages: i64 = full
+            .conn
+            .query_row("PRAGMA page_count", [], |r| r.get(0))
+            .unwrap();
+        full.conn
+            .query_row(&format!("PRAGMA max_page_count = {}", pages + 4), [], |r| {
+                r.get::<_, i64>(0)
+            })
+            .unwrap();
+        let err = full.salvage(&old, false).unwrap_err();
+        assert_eq!(err.trouble(), Some(Trouble::Full));
+        assert_eq!(full.state("settings.a").unwrap(), None, "all or nothing");
     }
 
     /// A library from a newer Skykeep is refused, untouched, rather than written to by a
@@ -963,6 +1198,8 @@ mod tests {
         lib.set_state("contacts.me", "C1").unwrap();
         lib.set_state("settings.alerts.events", "1").unwrap();
         lib.set_state("drive_folder_on", "1").unwrap();
+        // Apps Using iCloud is the account's: Photos turned off is not the next account's.
+        lib.set_state("sync.photos", "off").unwrap();
         lib.mark_synced("drive", Some("token")).unwrap();
         assert!(lib.holds_account().unwrap());
         assert_eq!(
@@ -971,6 +1208,11 @@ mod tests {
             "the settings and the folder, nothing of the account's"
         );
         lib.forget_account().unwrap();
+        assert_eq!(
+            lib.state("sync.photos").unwrap(),
+            None,
+            "every app on for the next account"
+        );
         assert!(!lib.holds_account().unwrap(), "nothing left to set aside");
         // The id a library makes for itself as it opens is no account's records.
         lib.set_state("documents.writer", "W").unwrap();
@@ -1242,5 +1484,42 @@ mod tests {
         assert!(changed);
         let ((), changed) = library.changing(&["sync_state"], |_| {});
         assert!(!changed);
+    }
+}
+
+#[cfg(test)]
+mod sync_switch_tests {
+    /// 0.4.0 kept Apps Using iCloud's switches as this computer's (`settings.sync.*`): opened
+    /// by this version, each becomes the account's own (`sync.*`), as it was set.
+    #[test]
+    fn a_switch_from_0_4_0_moves_to_the_account() {
+        let mut conn = rusqlite::Connection::open_in_memory().unwrap();
+        // As 0.4.0 left it: before migration 74, whatever has come since.
+        let before = 73;
+        crate::migrate_with(
+            &mut conn,
+            &crate::schema::MIGRATIONS[..before],
+            crate::schema::FIXUPS,
+        )
+        .unwrap();
+        conn.execute_batch(
+            "INSERT INTO app_state (key, value) VALUES ('settings.sync.photos', 'off'),
+                                                      ('settings.alerts.events', '1');",
+        )
+        .unwrap();
+        crate::migrate_with(&mut conn, crate::schema::MIGRATIONS, crate::schema::FIXUPS).unwrap();
+        let value = |k: &str| {
+            conn.query_row("SELECT value FROM app_state WHERE key = ?1", [k], |r| {
+                r.get::<_, String>(0)
+            })
+            .ok()
+        };
+        assert_eq!(value("sync.photos").as_deref(), Some("off"));
+        assert_eq!(value("settings.sync.photos"), None);
+        assert_eq!(
+            value("settings.alerts.events").as_deref(),
+            Some("1"),
+            "other settings untouched"
+        );
     }
 }

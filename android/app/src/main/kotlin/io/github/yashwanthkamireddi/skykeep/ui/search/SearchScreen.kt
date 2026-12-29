@@ -199,8 +199,9 @@ private fun marked(text: String, marks: List<IntRange>): AnnotatedString = build
  */
 private fun whenOf(context: android.content.Context, app: SearchApp, hit: Hit): String? {
   val at = (hit.at ?: return null) * 1000
-  // An all-day event is a day in UTC in Android's calendar, whatever the phone's time zone.
-  val utc = app == SearchApp.Calendar && hit.allDay
+  // An all-day event is a day in UTC in Android's calendar, whatever the phone's time zone, and so
+  // is an all-day reminder in the engine's index, as Apple keeps it.
+  val utc = (app == SearchApp.Calendar || app == SearchApp.Reminders) && hit.allDay
   val zone = if (utc) java.util.TimeZone.getTimeZone("UTC") else java.util.TimeZone.getDefault()
   val year = java.util.Calendar.getInstance(zone).apply { timeInMillis = at }.get(java.util.Calendar.YEAR)
   val thisYear = java.util.Calendar.getInstance(zone).get(java.util.Calendar.YEAR)
@@ -214,6 +215,9 @@ private fun whenOf(context: android.content.Context, app: SearchApp, hit: Hit): 
 private fun HitRow(engine: AccountInterface, app: SearchApp, hit: Hit, onClick: () -> Unit) {
   val context = LocalContext.current
   val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+  // At the largest text the date goes under the name, not over it.
+  val day = whenOf(context, app, hit)
+  val under = LocalDensity.current.fontScale > 1.5f
   Row(
     Modifier.fillMaxWidth().clickable(onClick = onClick).semantics(mergeDescendants = true) {}
       .heightIn(min = Space.row).padding(horizontal = Space.x4, vertical = 10.dp),
@@ -244,8 +248,9 @@ private fun HitRow(engine: AccountInterface, app: SearchApp, hit: Hit, onClick: 
       detail?.let {
         Text(marked(it, hit.detailMarks), style = MaterialTheme.typography.bodyMedium, color = quiet, maxLines = if (app == SearchApp.Notes) 2 else 1, overflow = TextOverflow.Ellipsis)
       }
+      if (under) day?.let { Text(it, style = MaterialTheme.typography.bodyMedium.tabular, color = quiet, maxLines = 1) }
     }
-    whenOf(context, app, hit)?.let {
+    day?.takeIf { !under }?.let {
       Spacer(Modifier.width(Space.x2))
       Text(it, style = MaterialTheme.typography.bodyMedium.tabular, color = quiet, maxLines = 1)
     }

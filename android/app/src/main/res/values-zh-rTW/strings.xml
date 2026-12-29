@@ -34,6 +34,7 @@
     <string name="action_ok">好</string>
     <string name="action_allow">允許</string>
     <string name="action_share">分享</string>
+    <string name="action_copy">拷貝</string>
     <string name="action_rename">重新命名</string>
     <string name="action_sync_now">立即同步</string>
     <string name="settings">設定</string>
@@ -70,6 +71,7 @@
     <string name="signin_title">使用你的 Apple 帳號登入</string>
     <string name="signin_apple_id">電子郵件或電話號碼</string>
     <string name="signin_password">密碼</string>
+    <string name="signin_remember_password">記住密碼</string>
     <string name="signin_hide">隱藏</string>
     <string name="signin_show">顯示</string>
     <string name="signin_sign_in">登入</string>
@@ -151,6 +153,9 @@
     <string name="keep_photos">照片和影片</string>
     <string name="keep_footer">副本會透過 Wi‑Fi 建立，並佔用此手機的儲存空間。在 iCloud 中刪除的項目會在此保留副本；你刪除的副本只有在關閉後重新開啟此選項時才會恢復。</string>
     <string name="keep_full">已暫停：此手機儲存空間快滿了。</string>
+    <string name="backup_not_allowed">已暫停：請允許取用所有照片。</string>
+    <string name="backup_icloud_full">已暫停：你的 iCloud 儲存空間已滿。</string>
+    <string name="backup_allow_all">允許取用所有照片</string>
     <plurals name="keep_photos_progress">
         <item quantity="other">已複製 %1$d/%2$d 張照片</item>
     </plurals>
@@ -392,6 +397,9 @@
     <string name="photos_play">播放</string>
     <plurals name="photos_items">
     <item quantity="other">%1$d 個項目</item>
+    </plurals>
+    <plurals name="photos_not_fetched">
+    <item quantity="other">無法從 iCloud 取得 %1$d 個項目</item>
     </plurals>
     <plurals name="photos_items_uploaded">
     <item quantity="other">已上傳 %1$d 個項目</item>
@@ -660,6 +668,27 @@
     <string name="calendar_calendar">行事曆</string>
     <string name="calendar_day">日</string>
     <string name="calendar_week">週</string>
+    <string name="calendar_list">列表</string>
+    <string name="calendar_three_days">3 天</string>
+    <string name="calendar_year">年</string>
+    <string name="calendar_view">顯示方式</string>
+    <string name="calendar_moved">行程已移動</string>
+    <string name="calendar_birthdays">生日</string>
+    <string name="calendar_birthday_of">%1$s的生日</string>
+    <string name="calendar_holidays">節日</string>
+    <string name="calendar_other">其他</string>
+    <string name="calendar_guests">受邀者</string>
+    <string name="calendar_guest">受邀者</string>
+    <string name="calendar_guest_organizer">主辦人</string>
+    <string name="calendar_guest_accepted">已接受</string>
+    <string name="calendar_guest_declined">已拒絕</string>
+    <string name="calendar_guest_maybe">可能</string>
+    <string name="calendar_guest_pending">未回覆</string>
+    <string name="calendar_show_as">顯示為</string>
+    <string name="calendar_free">有空</string>
+    <string name="calendar_join">加入 %1$s</string>
+    <string name="calendar_attachments">附件</string>
+    <string name="calendar_duplicate">複製</string>
     <string name="calendar_month">月</string>
     <string name="calendar_delete_future">刪除所有未來的行程</string>
     <string name="calendar_delete_this">僅刪除此行程</string>
@@ -706,9 +735,18 @@
     <string name="calendar_edit_event">編輯行程</string>
     <string name="calendar_from">從 %1$s</string>
     <string name="calendar_to">至 %1$s</string>
-    <string name="calendar_from_to">%1$s 至 %2$s</string>
     <string name="calendar_no_events">沒有行程</string>
     <string name="calendar_none">沒有行事曆</string>
+    <string name="calendar_busy">忙碌</string>
+    <string name="calendar_add_calendar">加入行事曆</string>
+    <string name="calendar_edit_calendar">編輯行事曆</string>
+    <string name="calendar_edit_named">編輯「%1$s」</string>
+    <string name="calendar_name">行事曆名稱</string>
+    <string name="calendar_delete_calendar">刪除行事曆</string>
+    <string name="calendar_delete_named">要刪除「%1$s」嗎？</string>
+    <string name="calendar_delete_all_events">其中的所有行程會從你的所有裝置上刪除。</string>
+    <string name="calendar_not_kept">無法儲存到 iCloud。請檢查網路連線，然後再試一次。</string>
+    <string name="calendar_not_saved">無法儲存此行程。</string>
     <string name="contacts_add_phone">加入電話</string>
     <string name="contacts_add_email">加入電子郵件</string>
     <string name="contacts_add_url">加入 URL</string>
@@ -722,6 +760,18 @@
     <string name="contacts_lists">列表</string>
     <string name="contacts_no_results">沒有結果</string>
     <string name="contacts_none">沒有聯絡人</string>
+    <string name="contacts_prefix">字首</string>
+    <string name="contacts_middle">中間名</string>
+    <string name="contacts_suffix">字尾</string>
+    <string name="contacts_nickname">暱稱</string>
+    <string name="contacts_job">職稱</string>
+    <string name="contacts_department">部門</string>
+    <string name="contacts_add_field">加入欄位</string>
+    <string name="contacts_custom">自訂</string>
+    <string name="contacts_label">標籤</string>
+    <string name="contacts_edit">編輯聯絡人</string>
+    <string name="contacts_share">分享聯絡人</string>
+    <string name="contacts_not_saved">無法儲存此聯絡人。</string>
     <string name="edit_discard">放棄變更</string>
     <string name="edit_keep">繼續編輯</string>
     <string name="edit_discard_question">要放棄變更嗎？</string>

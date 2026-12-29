@@ -113,6 +113,10 @@ pub struct Session {
     /// lapsed session signs itself back in. Signing out erases it.
     #[serde(default)]
     pub password_kept: bool,
+    /// The person chose that the password is never kept (issue #854): a session that lapses
+    /// asks for it again, and nothing of it is ever written. Goes with the account at sign-out.
+    #[serde(default)]
+    pub password_unkept_by_choice: bool,
 
     /// The account's name and address as Apple gives them at sign-in (`dsInfo`), for the
     /// account shown in the sidebar and Settings.
@@ -166,7 +170,7 @@ pub fn backoff_seconds(failures: u32) -> u64 {
         2 => 15,
         3 => 60,
         4 => 180,
-        _ => 600,
+        _ => crate::RATE_LIMIT_WAIT,
     }
 }
 
@@ -553,7 +557,7 @@ mod credential {
 /// a v1 item without `target` found too), so a session kept by an earlier build reads as it was.
 #[cfg(target_os = "linux")]
 mod secret_service {
-    use dbus_secret_service::{EncryptionType, Item, SecretService};
+    use dbus_secret_service::{Collection, EncryptionType, Item, SecretService};
     use std::collections::HashMap;
     use std::sync::Mutex;
 
@@ -625,10 +629,35 @@ mod secret_service {
         if !items.is_empty() {
             return one(items);
         }
-        // As keyring v1 made them: no `target`, in the default collection.
-        let default = ss.get_default_collection()?;
+        // As keyring v1 made them: no `target`, in the default collection. With none (a new KDE
+        // account has no wallet until something makes one) nothing is kept: read as a failure,
+        // a first start said the keyring was locked.
+        let default = match ss.get_default_collection() {
+            Ok(default) => default,
+            Err(dbus_secret_service::Error::NoResult) => return Ok(None),
+            Err(e) => return Err(e),
+        };
         let legacy = HashMap::from([("service", service), ("username", user)]);
         one(default.search_items(legacy)?)
+    }
+
+    /// The default collection to keep a secret in. Where none is named, one that lasts past the
+    /// login; where there is none at all, a new one, as libsecret makes it (the keyring asks for
+    /// its password itself). Refused instead, no sign-in was ever kept there, and each start of
+    /// Skykeep was a new sign-in to Apple until Apple asked to wait.
+    fn default_or_made(ss: &SecretService) -> Result<Collection<'_>, dbus_secret_service::Error> {
+        match ss.get_default_collection() {
+            Err(dbus_secret_service::Error::NoResult) => {}
+            found => return found,
+        }
+        let lasting = ss
+            .get_all_collections()?
+            .into_iter()
+            .find(|c| !c.path.ends_with("/session"));
+        match lasting {
+            Some(collection) => Ok(collection),
+            None => ss.create_collection("Default keyring", "default"),
+        }
     }
 
     pub(super) fn get(service: &str, user: &str) -> Result<Option<String>, String> {
@@ -647,7 +676,7 @@ mod secret_service {
             {
                 return Ok(());
             }
-            let collection = ss.get_default_collection()?;
+            let collection = default_or_made(ss)?;
             collection.ensure_unlocked()?;
             let mut attrs = attributes(service, user);
             attrs.insert("application", "rust-keyring");
@@ -2236,6 +2265,43 @@ mod password_secret_service_tests {
 #[cfg(all(test, target_os = "linux"))]
 mod secret_service_tests {
     use super::*;
+
+    fn on_the_isolated_bus() -> bool {
+        let Ok(bus) = std::env::var("QUINCE_ISOLATED_KEYRING") else {
+            return false;
+        };
+        assert_eq!(
+            std::env::var("DBUS_SESSION_BUS_ADDRESS").ok().as_deref(),
+            Some(bus.as_str()),
+            "refusing: not on the isolated bus"
+        );
+        true
+    }
+
+    /// A keyring with no default collection (KWallet before its first wallet) holds nothing: a
+    /// first start is a sign-in, not "your keyring is locked".
+    #[test]
+    #[ignore = "needs an isolated Secret Service with no default collection"]
+    fn a_keyring_with_no_default_holds_nothing() {
+        if on_the_isolated_bus() {
+            assert_eq!(
+                SystemKeyring("org.example.NoDefault").get("session"),
+                Ok(None)
+            );
+        }
+    }
+
+    /// With another lasting collection there, a secret is kept in that one and read back.
+    #[test]
+    #[ignore = "needs an isolated Secret Service with a collection that is not its default"]
+    fn a_keyring_with_no_default_keeps_in_the_one_it_has() {
+        if on_the_isolated_bus() {
+            let ours = SystemKeyring("org.example.NoDefault");
+            ours.set("kept", "trust").unwrap();
+            assert_eq!(ours.get("kept").unwrap().as_deref(), Some("trust"));
+            ours.delete("kept").unwrap();
+        }
+    }
 
     #[test]
     #[ignore = "needs an isolated Secret Service; see the_move_through_a_real_secret_service"]

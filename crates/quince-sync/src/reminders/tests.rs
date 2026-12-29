@@ -84,6 +84,21 @@ async fn send_all(lib: &LibraryLock, server: &MockServer) -> crate::queue::Outco
     .outcome
 }
 
+/// The type of each record made, in the order sent.
+async fn made(server: &MockServer) -> Vec<String> {
+    server
+        .received_requests()
+        .await
+        .unwrap()
+        .iter()
+        .filter(|r| r.url.path().ends_with("/records/modify"))
+        .filter_map(|r| serde_json::from_slice::<Value>(&r.body).ok())
+        .flat_map(|b| b["operations"].as_array().cloned().unwrap_or_default())
+        .filter(|o| o["operationType"] == "create")
+        .map(|o| o["record"]["recordType"].as_str().unwrap_or("").to_string())
+        .collect()
+}
+
 /// What was asked of each record: `create`, `update` (writes) in the order sent.
 async fn writes(server: &MockServer) -> Vec<String> {
     server
@@ -104,9 +119,10 @@ async fn writes(server: &MockServer) -> Vec<String> {
         .collect()
 }
 
-/// A new reminder's date and flag go in a second write after the create. Apple failing that
-/// one kept the change queued, and sent again it made nothing twice: the date reached Apple.
-/// Before, the change came off the queue as sent and the date was gone for good (#240).
+/// A new reminder's date and flag go in a second write after the create, then the alarm its
+/// time rings by. Apple failing that one kept the change queued, and sent again it made nothing
+/// twice: the date reached Apple. Before, the change came off the queue as sent and the date
+/// was gone for good (#240).
 #[tokio::test]
 async fn a_new_reminders_date_waits_until_apple_takes_it() {
     let mut l = library_with_list();
@@ -118,6 +134,8 @@ async fn a_new_reminders_date_waits_until_apple_takes_it() {
             due_at: Some(1_800_000_000),
             all_day: Some(false),
             flagged: Some(true),
+            notes: None,
+            priority: None,
         },
     )
     .unwrap();
@@ -146,10 +164,9 @@ async fn a_new_reminders_date_waits_until_apple_takes_it() {
         .outbox_pending(REMINDERS)
         .unwrap()
         .is_empty());
-    assert!(
-        !writes(&free).await.iter().any(|w| w == "create"),
-        "made once, never twice"
-    );
+    // Made once, never twice; and its time brought its alarm, as on the phone, which a new
+    // reminder once went without, so it rang on no device.
+    assert_eq!(made(&free).await, ["Alarm", "AlarmTrigger"]);
     let sent = free.received_requests().await.unwrap();
     let date = sent
         .iter()
@@ -293,6 +310,82 @@ fn clear_takes_only_the_completed_older_than_the_choice() {
 
     assert_eq!(record_clear_completed(&mut l, "List/A", None).unwrap(), 1);
     assert_eq!(left(&l), ["Reminder/Open"]);
+}
+
+/// Clear leaves what is still to do under a completed reminder: the open subtask becomes a
+/// reminder of its own, here and in what is queued ahead of its parent's delete.
+#[test]
+fn clear_keeps_a_subtask_still_to_do() {
+    let mut l = library_with_list();
+    let done = |guid: &str, parent: Option<&str>| Reminder {
+        completed_at: Some(1_000),
+        ..reminder(guid, parent)
+    };
+    l.put_reminders(&[
+        done("Reminder/P", None),
+        done("Reminder/Done", Some("Reminder/P")),
+        reminder("Reminder/Open", Some("Reminder/P")),
+    ])
+    .unwrap();
+
+    assert_eq!(record_clear_completed(&mut l, "List/A", None).unwrap(), 2);
+    let open = l.reminder("Reminder/Open").unwrap().expect("still to do");
+    assert_eq!(open.parent_guid, None);
+    let queued = l.outbox_pending(REMINDERS).unwrap();
+    let kinds: Vec<(&str, &str)> = queued
+        .iter()
+        .map(|p| (p.record.as_str(), p.kind.as_str()))
+        .collect();
+    assert_eq!(kinds, [("Reminder/Open", "edit"), ("Reminder/P", "delete")]);
+    let edit: Edit = serde_json::from_str(&queued[0].payload).unwrap();
+    assert_eq!(edit.parent_guid, Some(None));
+    let delete: Delete = serde_json::from_str(&queued[1].payload).unwrap();
+    let with_it: Vec<&str> = delete.children.iter().map(|c| c.guid.as_str()).collect();
+    assert_eq!(with_it, ["Reminder/Done"]);
+}
+
+/// A subtask moved to another list on its own leaves its parent, so deleting the old parent
+/// leaves it alone; one whose parent moves goes along still under it.
+#[test]
+fn a_subtask_moved_on_its_own_leaves_its_parent() {
+    let mut l = library_with_list();
+    l.put_reminder_lists(&["List/A", "List/B"].map(|guid| ReminderList {
+        guid: guid.into(),
+        title: guid.into(),
+        enabled: true,
+        ..Default::default()
+    }))
+    .unwrap();
+    l.put_reminders(&[
+        reminder("Reminder/P", None),
+        reminder("Reminder/Alone", Some("Reminder/P")),
+        reminder("Reminder/With", Some("Reminder/P")),
+    ])
+    .unwrap();
+    let to_b = ReminderEdit {
+        list_guid: Some("List/B".into()),
+        ..Default::default()
+    };
+    let alone = l.reminder("Reminder/Alone").unwrap().unwrap();
+    record_reminder_edit(&mut l, &alone, &to_b).unwrap();
+    assert_eq!(
+        l.reminder("Reminder/Alone").unwrap().unwrap().parent_guid,
+        None
+    );
+    let sent: Edit =
+        serde_json::from_str(&l.outbox_pending(REMINDERS).unwrap()[0].payload).unwrap();
+    assert_eq!(sent.parent_guid, Some(None), "at Apple too");
+
+    let parent = l.reminder("Reminder/P").unwrap().unwrap();
+    record_reminder_edit(&mut l, &parent, &to_b).unwrap();
+    let with = l.reminder("Reminder/With").unwrap().unwrap();
+    assert_eq!(with.list_guid, "List/B");
+    assert_eq!(with.parent_guid.as_deref(), Some("Reminder/P"));
+
+    let parent = l.reminder("Reminder/P").unwrap().unwrap();
+    record_reminder_delete(&mut l, &parent).unwrap();
+    assert!(l.reminder("Reminder/Alone").unwrap().is_some());
+    assert!(l.reminder("Reminder/With").unwrap().is_none());
 }
 
 /// Sort By chosen here orders the list at once, holds over a pass from Apple that still has

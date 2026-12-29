@@ -1,5 +1,6 @@
 package io.github.yashwanthkamireddi.skykeep.ui
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -15,7 +16,7 @@ import io.github.yashwanthkamireddi.skykeep.R
 /** A name asked for: a folder's, or a new name for an item. Names Apple can't hold are refused here. */
 @Composable
 internal fun NameDialog(title: String, initial: String, onDismiss: () -> Unit, onDone: (String) -> Unit) {
-  var name by remember { mutableStateOf(initial) }
+  var name by rememberSaveable { mutableStateOf(initial) }
   val clean = name.trim()
   // The keyboard goes with the dialog, whichever way it closes.
   val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current

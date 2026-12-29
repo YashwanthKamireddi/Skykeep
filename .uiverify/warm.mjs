@@ -4,7 +4,7 @@
 // 16.7 ms warm). Checks nothing itself.
 import { engine } from "./engine.mjs";
 import { SERVICES, installStub, openScreen } from "./stub.mjs";
-const b = await engine.launch();
+const b = await engine.launch({ realTime: true });
 const ctx = await b.newContext({ viewport: { width: 1280, height: 800 } });
 await ctx.addInitScript(installStub, { screen: "library", services: SERVICES, twoFactor: null });
 const page = await ctx.newPage();

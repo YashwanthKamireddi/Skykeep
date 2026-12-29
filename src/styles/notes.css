@@ -105,7 +105,7 @@
 .note-row[aria-selected="true"] { background: var(--fill-selected); box-shadow: none; }
 .note-rows:focus-within .note-row[aria-selected="true"] { background: var(--control-accent-fill); color: var(--control-accent-on); }
 .note-rows:focus-within .note-row[aria-selected="true"] :is(.note-row-when, .note-row-lock) { color: var(--control-accent-on); }
-.note-rows:focus-within .note-row[aria-selected="true"] .note-row-snippet { color: color-mix(in srgb, var(--control-accent-on) 88%, transparent); }
+.note-rows:focus-within .note-row[aria-selected="true"] .note-row-snippet { color: var(--control-accent-on); }
 .note-row:focus-visible { outline: var(--focus-ring); outline-offset: -1px; }
 .note-row-title {
   display: flex;
@@ -226,6 +226,8 @@ textarea.note-title::placeholder { color: var(--text-3); }
 }
 /* Narrower still, one column at a time, as on iPhone: the list, or the note it opened. */
 @media (max-width: 720px) {
+  /* One column: no column edge to drag, nor to catch a click over the list. */
+  .notes-folders-edge { display: none; }
   .notes { grid-template-columns: minmax(0, 1fr); }
   .notes-list { padding: 0; border-right: 0; }
   .notes.is-detail .notes-list,
@@ -608,7 +610,7 @@ textarea.note-title::placeholder { color: var(--text-3); }
 .note-lock-title { margin: 0; color: var(--text); font-size: var(--t-17); font-weight: 600; letter-spacing: -0.01em; }
 .note-lock-lede { margin: 0 0 12px; color: var(--text-2); font-size: var(--t-13); }
 .note-lock-form { display: flex; flex-direction: column; gap: 8px; width: min(100%, 248px); }
-.note-lock-field { width: 100%; text-align: center; }
+.note-lock-field { width: 100%; text-align: center; padding-inline-start: 30px; }
 .note-lock-field::placeholder { text-align: center; }
 .note-lock-open { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; }
 /* The line a wrong password leaves: room kept for it, so nothing below shifts when it comes. */
@@ -673,6 +675,12 @@ textarea.note-title::placeholder { color: var(--text-3); }
 }
 .link-box-field { cursor: text; }
 .link-box-field .icon-button { margin-right: -6px; }
+.link-box-sections { display: grid; gap: 2px; min-width: 0; padding-top: 2px; }
+.link-box-caption { padding: 0 6px; font-size: var(--t-11); font-weight: 600; color: var(--text-2); }
+/* Six and a half headings: the half says there are more. */
+.link-box-list { max-height: 156px; overflow-y: auto; }
+.link-box-list .row-menu-item { padding-inline-start: calc(8px + var(--depth, 0) * 14px); }
+.note-rich .nf-p[data-section] { scroll-margin-top: 12px; }
 .link-box-wrong { margin: 0 4px; color: var(--danger); font-size: var(--t-12); line-height: 1.35; }
 
 /* Sections that fold (NoteEditor, sectionFold): the arrow sits in the margin left of a Title,

@@ -65,7 +65,7 @@ SUITES=(
   notes-flush notes-autosave-quiet notes-trash notes-shared notes-link-schemes notes-merge
   notes-table-typing reminders-instant reminders-repeat-end photos-show-over photos-search-place
   drive-delete-uploading signin-resume signin-code-route security-key signout
-  reveal-addressed outbox-pending pending-writes boundary
+  reveal-addressed outbox-pending pending-writes typed-kept boundary
 )
 
 # The app must serve its own bundle. Pointing it at a dev server made it depend on `npm run

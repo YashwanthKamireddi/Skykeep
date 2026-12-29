@@ -874,8 +874,8 @@ export function CalendarView() {
     let cancelled = false;
     read().catch((e) => {
       if (!cancelled) {
+        // Not `loaded`: what could not be read is not said to be empty.
         setError(messageOf(e));
-        setLoaded(true);
       }
     });
     return () => {
@@ -1114,6 +1114,9 @@ export function CalendarView() {
       });
       // Turned down, there is nothing of it to take back.
       if (!saved && step && lastAct.current === step) lastAct.current = null;
+      // And what was typed is back in front, to send again: closed, it was gone, and only a line
+      // saying so was left. Not over another event opened meanwhile.
+      if (!saved && close) setDraft((now) => now ?? d);
       return saved;
     },
     [write, events, t]
@@ -2009,7 +2012,7 @@ export function CalendarView() {
                     >
                       <span className="cx-dot" aria-hidden="true" />
                       <span className="cx-found-text">
-                        <span className="cx-found-title"><Marked text={e.title} query={query} /></span>
+                        <span className="cx-found-title" dir="auto"><Marked text={e.title} query={query} /></span>
                         {e.location && <span className="cx-found-where"><Marked text={e.location} query={query} /></span>}
                       </span>
                       <span className="cx-found-when">
@@ -2648,7 +2651,7 @@ const MonthView = memo(function MonthView({
           <span key={d.getDay()}>{weekdayShort(words, d)}</span>
         ))}
       </div>
-      <div className={`cal-grid${carry ? " is-carrying" : ""}${making ? " is-making" : ""}`} role="grid" aria-label={t("ui.month")} ref={grid}>
+      <div className={`cal-grid${carry ? " is-carrying" : ""}${making ? " is-making" : ""}${tiny ? " is-tiny" : ""}`} role="grid" aria-label={t("ui.month")} ref={grid}>
         {weeks.map((row, w) => {
           const all = weekSpans(barred, row[0]);
           // Only the lanes that fit under the dates are drawn: in a short week the rest ran on
@@ -2716,7 +2719,7 @@ const MonthView = memo(function MonthView({
                         ? dateText(day, { month: "short", day: "numeric" })
                         : day.getDate()}
                     </span>
-                    <ul className={`cx-items${dots ? " is-dots" : ""}${tiny ? " is-tiny" : ""}`} inert={tiny} style={{ marginTop: `${lanesHere * LANE}px` }}>
+                    <ul className={`cx-items${dots ? " is-dots" : ""}${tiny ? " is-tiny" : ""}`} inert={tiny} style={{ marginTop: `${lanesHere * (tiny ? 8 : LANE)}px` }}>
                       {visible.map((item) =>
                         item.kind === "event" ? (
                           <li key={item.event.guid}>
@@ -2731,7 +2734,7 @@ const MonthView = memo(function MonthView({
                               onClick={(e) => !swallowClick.current && onOpen(item.event, { x: e.clientX, y: e.clientY }, e.detail === 0)}
                             >
                               <span className="cx-dot" aria-hidden="true" />
-                              <span className="cx-item-title">{item.event.title}</span>
+                              <span className="cx-item-title" dir="auto">{item.event.title}</span>
                               <span className="cx-item-time">{clock(words, item.event.startsAt)}</span>
                             </button>
                           </li>
@@ -2744,7 +2747,7 @@ const MonthView = memo(function MonthView({
                               title={dots && !item.reminder.allDay ? `${item.reminder.title} · ${clock(words, item.at)}` : item.reminder.title}
                             >
                               <Ring reminder={item.reminder} quiet />
-                              <span className="cx-item-title">{item.reminder.title}</span>
+                              <span className="cx-item-title" dir="auto">{item.reminder.title}</span>
                               {/* A day's reminder has no time: "12 AM" beside it said it had one. */}
                               {!item.reminder.allDay && <span className="cx-item-time">{clock(words, item.at)}</span>}
                             </span>
@@ -3339,7 +3342,7 @@ const TimeGrid = memo(function TimeGrid({
               }}
             >
               <Ring reminder={r} quiet />
-              <span className="cx-reminder-title">{r.title}</span>
+              <span className="cx-reminder-title" dir="auto">{r.title}</span>
             </span>
           )))}
           {carriedUp && (
@@ -3445,7 +3448,7 @@ const TimeGrid = memo(function TimeGrid({
                         }
                       }}
                     >
-                      <span className="cx-block-title">{p.event.title}</span>
+                      <span className="cx-block-title" dir="auto">{p.event.title}</span>
                       <span className="cx-block-time">{clock(words, p.event.startsAt)}</span>
                       {p.event.location && <span className="cx-block-where">{p.event.location}</span>}
                       {canWrite(p.event.calendarGuid) && p.length >= 30 && (
@@ -3490,7 +3493,7 @@ const TimeGrid = memo(function TimeGrid({
                       }}
                     >
                       <Ring reminder={r} quiet />
-                      <span className="cx-reminder-title">{r.title}</span>
+                      <span className="cx-reminder-title" dir="auto">{r.title}</span>
                     </span>
                   );
                 })}
@@ -3504,7 +3507,7 @@ const TimeGrid = memo(function TimeGrid({
                       width: `calc(${100 / layouts[column].pending!.columns}% - 3px)`,
                     }}
                   >
-                    <span className="cx-block-title">{pending.title.trim() || t("calendar.newEvent")}</span>
+                    <span className="cx-block-title" dir="auto">{pending.title.trim() || t("calendar.newEvent")}</span>
                     <span className="cx-block-time">{clock(words, pending.startsAt)}</span>
                   </span>
                 )}
@@ -3520,7 +3523,7 @@ const TimeGrid = memo(function TimeGrid({
                       } as React.CSSProperties
                     }
                   >
-                    <span className="cx-block-title">{carriedDown.event.title}</span>
+                    <span className="cx-block-title" dir="auto">{carriedDown.event.title}</span>
                     <span className="cx-block-time">{clock(words, onClockOf(d, carriedDown.into.minutes))}</span>
                   </span>
                 )}
@@ -3537,7 +3540,7 @@ const TimeGrid = memo(function TimeGrid({
                       className="cx-block is-draft"
                       style={{ top: `${(from / 60) * HOUR}px`, height: `${((to - from) / 60) * HOUR}px` }}
                     >
-                      <span className="cx-block-title">{t("ui.newEvent")}</span>
+                      <span className="cx-block-title" dir="auto">{t("ui.newEvent")}</span>
                     </span>
                   );
                 })()}
@@ -3925,7 +3928,7 @@ function ReminderCard({ reminder, at, list, onClose }: {
       >
         <div className="cx-rcard-head">
           <Ring reminder={reminder} />
-          <h3 className="cx-info-title">{reminder.title}</h3>
+          <h3 className="cx-info-title" dir="auto">{reminder.title}</h3>
         </div>
         <div className="cx-rcard-body">
         {when && <p className="cx-info-line">{when}</p>}
@@ -4425,7 +4428,7 @@ function EventPopover({
         style={{ left: pos.left, top: pos.top, "--cal": tint(calendar) } as React.CSSProperties}
         onSubmit={(e) => { e.preventDefault(); onClose(); }}
       >
-        <h3 className="cx-info-title">{draft.title}</h3>
+        <h3 className="cx-info-title" dir="auto">{draft.title}</h3>
         <JoinButton event={draft} />
         {draft.location && (
           <p className="cx-info-line cx-info-place">
@@ -4645,6 +4648,7 @@ function EventPopover({
       <Guests guid={draft.guid} onAnswer={onAnswer} />
       <textarea
         className="cx-pop-notes"
+        dir="auto"
         value={draft.notes}
         placeholder={t("calendar.addNotes")}
         aria-label={t("calendar.notes")}
@@ -4720,7 +4724,7 @@ const DayPane = memo(function DayPane({
           onMenu(e, { x: ev.clientX, y: ev.clientY });
         }}
       >
-        <span className="cx-pane-title">{e.title}</span>
+        <span className="cx-pane-title" dir="auto">{e.title}</span>
         <span className="cx-pane-when">{when}</span>
         {e.location && <span className="cx-pane-where">{e.location}</span>}
       </button>
@@ -4745,7 +4749,7 @@ const DayPane = memo(function DayPane({
             <li key={r.guid}>
               <div className="cx-pane-reminder" style={listColour(r)} {...showReminder(r)}>
                 <Ring reminder={r} quiet />
-                <span className="cx-pane-title">{r.title}</span>
+                <span className="cx-pane-title" dir="auto">{r.title}</span>
                 <span className="cx-pane-when">{r.allDay ? t("calendar.allDayLower") : clock(words, r.dueAt ?? 0)}</span>
               </div>
             </li>

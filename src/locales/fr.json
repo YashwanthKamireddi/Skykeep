@@ -1,5 +1,6 @@
 {
   "common": {
+    "capsLockOn": "Verrouillage des majuscules activé",
     "cancel": "Annuler",
     "done": "Terminé",
     "delete": "Supprimer",
@@ -60,7 +61,15 @@
     "didntUpdate": "La mise à jour n’a pas abouti",
     "off": "Synchronisation désactivée",
     "turnOn": "Activer",
-    "photosPreparing": "Apple prépare encore votre photothèque. Elle apparaîtra ici dès qu’elle sera prête."
+    "photosPreparing": "Apple prépare encore votre photothèque. Elle apparaîtra ici dès qu’elle sera prête.",
+    "offIn": {
+      "photos": "Photos est désactivé dans Réglages › Apps utilisant iCloud.",
+      "drive": "iCloud Drive est désactivé dans Réglages › Apps utilisant iCloud.",
+      "notes": "Notes est désactivé dans Réglages › Apps utilisant iCloud.",
+      "reminders": "Rappels est désactivé dans Réglages › Apps utilisant iCloud.",
+      "contacts": "Contacts est désactivé dans Réglages › Apps utilisant iCloud.",
+      "calendar": "Calendriers est désactivé dans Réglages › Apps utilisant iCloud."
+    }
   },
   "settings": {
     "yourAppleAccount": "Votre compte Apple",
@@ -153,6 +162,13 @@
     "exportCancelled": "Exportation annulée. Aucun fichier n’a été conservé.",
     "exportedTo": "Exporté dans {folder}",
     "thisComputer": "Cet ordinateur",
+    "keepAll": "Conserver tous les fichiers sur cet ordinateur",
+    "keepAllChecking": "Vérification des fichiers à télécharger…",
+    "keepAllDownloading": "{done} sur {total} téléchargés",
+    "keepAllShort": "{size} d’espace libre supplémentaire nécessaires",
+    "keepAllFailedOne": "{count} fichier n’a pas encore pu être téléchargé",
+    "keepAllFailedMany": "{count} fichiers n’ont pas encore pu être téléchargés",
+    "keepAllDone": "{size} sur cet ordinateur",
     "driveFolder": "Dossier Drive",
     "driveUpToDate": "À jour · {path}",
     "driveFilesWaitingOne": "1 fichier en attente — {failure}",
@@ -234,8 +250,6 @@
     "whatSkykeepTalksTo": "Les services contactés par Skykeep",
     "apple": "Apple",
     "appleReachDesc": "et toutes leurs adresses secondaires, pour votre iCloud. Ces connexions ne peuvent joindre aucun autre service.",
-    "iphoneIcons": "Icônes et pochettes de l’iPhone",
-    "iphoneIconsReachDesc": "L’App Store d’Apple, pour l’icône de chaque app de l’iPhone dont les notifications arrivent ici, et la pochette de ce que joue l’iPhone. Seuls l’identifiant de l’app et le titre, l’artiste et l’album du morceau sont envoyés, rien sur vous.",
     "calendarAccounts": "Comptes de calendrier",
     "calendarSubscriptions": "Abonnements aux calendriers",
     "updates": "Mises à jour",
@@ -284,13 +298,14 @@
     "appleAccount": "Compte Apple",
     "reachIcloud": "iCloud",
     "reachGithub": "GitHub",
-    "reachAppStore": "App Store",
     "serverCountOne": "{count} serveur",
     "serverCountMany": "{count} serveurs",
     "yourData": "Vos données",
     "onThisComputer": "Sur cet ordinateur",
     "applePassword": "Mot de passe du compte Apple",
     "neverSent": "Jamais envoyé",
+    "rememberPassword": "Mémoriser le mot de passe",
+    "passwordDetailNotKept": "Skykeep prouve à Apple que vous le connaissez sans l’envoyer. Il n’est pas conservé sur cet ordinateur.",
     "passwordDetail": "Skykeep prouve à Apple que vous le connaissez sans l’envoyer, et le conserve avec votre session dans le trousseau du système.",
     "analytics": "Analyse",
     "skykeepServers": "Serveurs Skykeep",
@@ -307,12 +322,13 @@
     "signingIn": "Connexion",
     "notNow": "Plus tard",
     "tryAgainIn": "Réessayez dans {wait} s",
+    "rememberPassword": "Mémoriser le mot de passe",
     "passwordAssurance": "Votre mot de passe ne quitte jamais cet ordinateur.",
     "independence": "Skykeep est indépendant et n’est pas développé par Apple.",
     "privacySummary": "Comment Skykeep protège votre vie privée",
     "accountOrPasswordIncorrect": "Le compte Apple ou le mot de passe est incorrect. Vérifiez les deux et réessayez.",
     "privacyDetail1Title": "La confidentialité dès la conception.",
-    "privacyDetail1Text": "Votre mot de passe ne quitte jamais cet ordinateur. Skykeep prouve que vous le connaissez sans l’envoyer et conserve votre session dans le trousseau système. Aucun compte Skykeep et aucune analyse d’utilisation : votre iCloud circule uniquement entre cet ordinateur et Apple.",
+    "privacyDetail1Text": "Votre mot de passe ne quitte jamais cet ordinateur. Skykeep prouve que vous le connaissez sans l’envoyer et conserve votre mot de passe et votre session dans le trousseau système. Aucun compte Skykeep et aucune analyse d’utilisation : votre iCloud circule uniquement entre cet ordinateur et Apple.",
     "privacyDetail2Title": "Le mot de passe principal de votre compte Apple.",
     "privacyDetail2Text": "Un mot de passe pour application donne uniquement accès aux e-mails, contacts et calendriers. Notes, Rappels, Drive et Photos nécessitent une connexion complète avec votre code d’authentification à deux facteurs, comme sur icloud.com.",
     "privacyDetail3Title": "Les comptes Apple personnels.",
@@ -397,7 +413,7 @@
     "tryAgain": "Réessayer",
     "webAccessOffTitle": "Vos données iCloud ne sont pas accessibles sur le web",
     "webAccessOffDesc1": "Votre compte Apple utilise la protection avancée des données avec « Accéder aux données iCloud sur le web » désactivé. Apple empêche donc toute application extérieure à vos appareils, y compris Skykeep, de lire votre iCloud.",
-    "webAccessOffDesc2": "Pour utiliser Skykeep, activez cette option : sur votre iPhone, ouvrez <b>Réglages</b>, touchez votre nom, puis <b>iCloud</b>, et activez <b>Accéder aux données iCloud sur le web</b>. Reconnectez-vous ensuite à Skykeep.",
+    "webAccessOffDesc2": "Pour utiliser Skykeep, activez cette option : sur votre iPhone, ouvrez <b>Réglages</b>, touchez votre nom, puis <b>iCloud</b>, et activez <b>Accéder aux données iCloud sur le web</b>. Cliquez ensuite sur Réessayer.",
     "emptyServices": "Apple n’a pas encore rendu Rappels, Notes, iCloud Drive, Calendrier ou Contacts disponibles pour ce compte.",
     "signinBrowserActionTerms": "Connectez-vous à <b>icloud.com</b> dans votre navigateur, suivez les instructions et acceptez les conditions. Cliquez ensuite sur Réessayer."
   },
@@ -539,6 +555,7 @@
     "linkPlaceholder": "Saisissez ou collez un lien",
     "linkText": "Texte",
     "linkTextPlaceholder": "Texte à afficher (facultatif)",
+    "linkToSection": "Lien vers une section",
     "linkWrong": "Notes ne peut pas ouvrir ce lien. Essayez une adresse web ou e-mail.",
     "opening": "Ouverture",
     "openInDefaultApp": "Ouvrir dans l’application par défaut",
@@ -590,7 +607,8 @@
     "openInWindow": "Ouvrir la note dans une nouvelle fenêtre",
     "showFoldersIn": "Afficher les dossiers de {name}",
     "hideFoldersIn": "Masquer les dossiers de {name}",
-    "movedNamed": "« {name} » placée dans Suppressions récentes"
+    "movedNamed": "« {name} » placée dans Suppressions récentes",
+    "pinLockedElsewhere": "Épinglez cette note verrouillée sur votre iPhone, iPad ou Mac."
   },
   "photos": {
     "title": "Titre",
@@ -2218,16 +2236,22 @@
     "meaning": {
       "off": "Ne peut rien voir ni modifier ici.",
       "read": "Peut voir vos {things}. Ne peut rien ajouter, modifier ni supprimer.",
+      "readDrive": "Peut trouver vos fichiers et lire ceux au format texte. Ne peut rien ajouter, modifier ni supprimer.",
+      "readPhotos": "Peut trouver vos photos par date, nom ou album. Ne voit jamais les images. Ne peut rien ajouter, modifier ni supprimer.",
       "add": "Peut voir vos {things} et en ajouter. Ne peut rien modifier ni supprimer.",
-      "full": "Peut voir, ajouter et modifier. Demande avant de supprimer."
+      "full": "Peut voir, ajouter et modifier. Demande avant de supprimer.",
+      "fullNotes": "Peut voir vos notes, en ajouter et les compléter. Ne peut rien supprimer.",
+      "fullCalendar": "Peut voir, ajouter et modifier. Demande avant de supprimer. Ne modifie jamais un événement avec des invités."
     },
     "things": {
       "notes": "notes",
       "reminders": "rappels",
       "calendar": "événements",
-      "contacts": "contacts"
+      "contacts": "contacts",
+      "drive": "fichiers",
+      "photos": "photos"
     },
-    "lockedNotes": "Les notes verrouillées ne sont jamais incluses.",
+    "lockedNotes": "Les notes verrouillées et les photos masquées ne sont jamais incluses.",
     "askHeading": "Demander d’abord",
     "askChanges": "Avant d’ajouter ou de modifier quoi que ce soit",
     "askAfterOthers": "Après avoir lu quelque chose que d’autres peuvent modifier",
@@ -2353,7 +2377,8 @@
       "sharedNoteWithMany": "La note {title} est partagée avec {count} personnes : ce qui y est écrit est visible par chacune d’elles.",
       "sharedNoteOthers": "La note {title} est partagée avec d’autres : ce qui y est écrit est visible par toutes les personnes avec qui elle est partagée.",
       "publishedNote": "La note {title} est publiée : toute personne disposant de son lien peut voir ce qui y est écrit.",
-      "noRecentlyDeleted": "Rappels n’a pas de dossier Suppressions récentes. Une fois synchronisé, cela ne peut pas être récupéré.",
+      "undoInActivity": "Vous pouvez annuler ceci dans Activité pendant 30 jours.",
+      "cantUndo": "Une fois synchronisé, cela ne peut pas être annulé.",
       "expired": "Pas de réponse à temps : la demande a été refusée. Rien n’a changé."
     },
     "words": {
@@ -2369,7 +2394,17 @@
         "reminderUncompleteMany": "marquer {count} rappels comme non terminés",
         "noteAdd": "ajouter une note à {place}",
         "noteAppend": "ajouter du texte à la note {title}",
-        "eventAdd": "ajouter un événement à {place}"
+        "eventAdd": "ajouter un événement à {place}",
+        "reminderUpdateOne": "modifier le rappel {title}",
+        "reminderUpdateMany": "modifier {count} rappels",
+        "reminderDeleteOne": "supprimer le rappel {title}",
+        "reminderDeleteMany": "supprimer {count} rappels",
+        "eventUpdate": "modifier l’événement {title}",
+        "eventUpdateFuture": "modifier l’événement {title} et tous les suivants",
+        "eventUpdateAll": "modifier tous les événements de la série {title}",
+        "eventDelete": "supprimer l’événement {title}",
+        "eventDeleteFuture": "supprimer l’événement {title} et tous les suivants",
+        "eventDeleteAll": "supprimer tous les événements de la série {title}"
       },
       "did": {
         "reminderAddOne": "{name} a ajouté {title} à {place}",
@@ -2380,7 +2415,17 @@
         "reminderUncompleteMany": "{name} a marqué {count} rappels comme non terminés",
         "noteAdd": "{name} a ajouté la note {title} à {place}",
         "noteAppend": "{name} a ajouté du texte à la note {title}",
-        "eventAdd": "{name} a ajouté l’événement {title} à {place}"
+        "eventAdd": "{name} a ajouté l’événement {title} à {place}",
+        "reminderUpdateOne": "{name} a modifié le rappel {title}",
+        "reminderUpdateMany": "{name} a modifié {count} rappels",
+        "reminderDeleteOne": "{name} a supprimé le rappel {title}",
+        "reminderDeleteMany": "{name} a supprimé {count} rappels",
+        "eventUpdate": "{name} a modifié l’événement {title}",
+        "eventUpdateFuture": "{name} a modifié l’événement {title} et tous les suivants",
+        "eventUpdateAll": "{name} a modifié tous les événements de la série {title}",
+        "eventDelete": "{name} a supprimé l’événement {title}",
+        "eventDeleteFuture": "{name} a supprimé l’événement {title} et tous les suivants",
+        "eventDeleteAll": "{name} a supprimé tous les événements de la série {title}"
       },
       "read": {
         "noteOne": "{name} a lu {count} note",
@@ -2391,6 +2436,10 @@
         "eventMany": "{name} a lu {count} événements",
         "contactOne": "{name} a lu {count} contact",
         "contactMany": "{name} a lu {count} contacts",
+        "fileOne": "{name} a lu {count} fichier",
+        "fileMany": "{name} a lu {count} fichiers",
+        "photoOne": "{name} a lu {count} photo",
+        "photoMany": "{name} a lu {count} photos",
         "title": "{name} a lu {title}"
       },
       "triedRead": "{name} a tenté de lire {service}",
@@ -2400,13 +2449,42 @@
       "allDay": "{date}, toute la journée",
       "addsOne": "Ajoute {count} caractère",
       "addsMany": "Ajoute {count} caractères",
+      "goesOne": "{place}. Sa sous-tâche est supprimée avec lui.",
+      "goesMany": "{place}. Ses {count} sous-tâches sont supprimées avec lui.",
+      "change": "{field} : {from} → {to}",
+      "field": {
+        "title": "Titre",
+        "notes": "Notes",
+        "due": "Échéance",
+        "flag": "Drapeau",
+        "priority": "Priorité",
+        "list": "Liste",
+        "when": "Horaire",
+        "location": "Lieu",
+        "calendar": "Calendrier"
+      },
+      "fact": {
+        "none": "Rien",
+        "on": "Activé",
+        "off": "Désactivé"
+      },
+      "priority": {
+        "none": "Aucune",
+        "low": "Basse",
+        "medium": "Moyenne",
+        "high": "Haute"
+      },
       "others": {
         "note": "{title}, une note peut-être partagée avec d’autres",
         "noteShared": "{title}, une note que quelqu’un a partagée avec vous",
         "noteSharedBy": "{title}, une note que {owner} a partagée avec vous",
         "reminder": "{title}, un rappel dans une liste peut-être partagée avec d’autres",
         "eventTheirs": "{title}, un événement dans un calendrier tenu par quelqu’un d’autre",
-        "eventInvite": "{title}, un événement qui est peut-être une invitation de quelqu’un d’autre"
+        "eventInvite": "{title}, un événement qui est peut-être une invitation de quelqu’un d’autre",
+        "file": "{title}, un fichier qui contient peut-être du texte de quelqu’un d’autre",
+        "fileShared": "{title}, que quelqu’un a partagé avec vous dans Drive",
+        "fileSharedBy": "{title}, que {owner} a partagé avec vous dans Drive",
+        "photo": "{title}, une photo de votre photothèque partagée"
       },
       "why": "{name} a lu {what}. Un texte écrit par quelqu’un d’autre pourrait orienter {name}. Autoriser cette modification ?"
     },
@@ -2445,6 +2523,12 @@
       "changedSince": "Ceci a été modifié après son ajout, donc Annuler ne le supprimera pas : les modifications ultérieures disparaîtraient avec.",
       "repeatingMoved": "Ce rappel récurrent est déjà passé à sa prochaine date, ce qui ne peut pas être annulé d’ici.",
       "noteChanged": "La note a changé depuis, et le texte ajouté n’est plus à la fin.",
+      "changedAgain": "Ce qui a été modifié de nouveau depuis reste tel quel.",
+      "sentForGood": "iCloud a déjà cette modification, et Skykeep ne peut pas l’annuler.",
+      "goneSince": "Cet élément n’existe plus, il n’y a donc rien à rétablir.",
+      "alreadyBack": "Ce rappel est déjà de retour.",
+      "listGone": "La liste où il se trouvait n’existe plus, il ne peut donc pas être récupéré.",
+      "eventHeld": "Cet événement ne peut pas être rétabli d’ici : il a maintenant des invités, ou son calendrier ne peut pas être modifié.",
       "notRunning": "Les connexions ne sont pas encore prêtes. Réessayez dans un instant.",
       "notWaiting": "Cette demande n’attend plus : elle a reçu une réponse, a expiré ou l’app l’a arrêtée.",
       "nameLength": "Une connexion a besoin d’un nom de 1 à 60 caractères.",
@@ -2457,48 +2541,6 @@
       "davPortInUse": "Le port {port} est déjà utilisé par un autre programme. Choisissez un autre port.",
       "davListenFailed": "Impossible d’écouter sur le port {port} : {reason}"
     }
-  },
-  "phone": {
-    "title": "iPhone",
-    "show": "Afficher les notifications de l’iPhone",
-    "pair": "Jumeler un iPhone…",
-    "cancel": "Annuler",
-    "unsupported": "Bientôt disponible sur ce système.",
-    "code": "Vérifiez que votre iPhone affiche {code}, puis touchez Jumeler sur l’iPhone.",
-    "status": {
-      "noBluetooth": "Le Bluetooth est désactivé ou cet ordinateur n’en a pas.",
-      "notPaired": "Aucun iPhone jumelé.",
-      "pairing": "Sur votre iPhone, ouvrez Réglages › Bluetooth et laissez-le ouvert.",
-      "away": "Pas à proximité. Les notifications reviendront dès qu’il sera à portée.",
-      "connecting": "Connexion…",
-      "needsSharing": "Sur votre iPhone, ouvrez Réglages › Bluetooth, touchez ⓘ à côté de cet ordinateur et activez Partager les notifications système.",
-      "live": "Notifications reçues",
-      "recovering": "Réinitialisation du Bluetooth…"
-    },
-    "snapConnect": "Skykeep installé depuis le Snap Store a besoin de l’autorisation d’utiliser le Bluetooth. Exécutez ceci une fois dans un terminal, puis réactivez cette option :",
-    "apps": {
-      "title": "Autoriser les notifications de",
-      "none": "Les apps de votre iPhone apparaissent ici dès qu’elles ont envoyé une notification.",
-      "try": "Essayez : demandez à Siri sur l’iPhone un minuteur de 5 secondes. Chaque app apparaît ici dès qu’elle a envoyé une notification."
-    },
-    "previews": "Afficher les aperçus",
-    "replyHint": "Répondez à un message depuis sa notification. La première fois, sur l’iPhone, ouvrez Réglages › Bluetooth, touchez ⓘ à côté de cet ordinateur et activez Afficher les notifications."
-  },
-  "reply": {
-    "to": "Répondre à {name}",
-    "placeholder": "Message",
-    "send": "Envoyer",
-    "sending": "Envoi depuis votre iPhone…",
-    "hint": "Envoyé depuis votre iPhone. Entrée pour envoyer, Maj-Entrée pour une nouvelle ligne.",
-    "notAllowed": "Votre iPhone n’autorise pas encore cet ordinateur à envoyer des messages. Sur l’iPhone, ouvrez Réglages › Bluetooth, touchez ⓘ à côté de cet ordinateur et activez Afficher les notifications.",
-    "unknownSender": "Impossible de savoir avec certitude de qui il vient : rien n’a été envoyé. Répondez sur l’iPhone.",
-    "notPaired": "Votre iPhone n’est pas jumelé à cet ordinateur.",
-    "off": "Les notifications de l’iPhone sont désactivées dans Skykeep.",
-    "gone": "Ce message n’est plus là.",
-    "timeout": "Votre iPhone n’a pas répondu. Vérifiez qu’il est à proximité, Bluetooth activé.",
-    "unsupported": "Répondre n’est pas encore disponible sur ce système.",
-    "failed": "Envoi impossible : {why}",
-    "maybeSent": "Votre iPhone ne l’a pas confirmé, mais il l’a peut-être envoyé. Vérifiez Messages sur l’iPhone avant de le renvoyer."
   },
   "empty": {
     "noResults": "Aucun résultat",

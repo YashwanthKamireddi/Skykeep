@@ -239,6 +239,18 @@ impl Host for AppHost {
         }
     }
 
+    fn file_here(&self, item: &quince_core::drive::DriveItem) -> Option<bool> {
+        crate::mount::file_here(item)
+    }
+
+    fn file(&self, item: &quince_core::drive::DriveItem, most: u64) -> broker::FileBytes {
+        Box::pin(crate::mount::file_bytes(
+            self.app.clone(),
+            item.clone(),
+            most,
+        ))
+    }
+
     fn asked(&self, approval: &ApprovalView) {
         self.app.emit(APPROVAL, approval).ok();
         self.app.emit(CHANGED, ()).ok();
@@ -253,16 +265,13 @@ impl Host for AppHost {
             .get()
             .replace("{name}", &approval.client_name)
             .replace("{service}", service);
-        // What the AI app wrote is shown as text, never read as the server's markup (a
-        // dunst or KDE notification would draw `<b>` or follow `<a href>`).
         let body = approval
             .items
             .iter()
             .take(5)
-            .map(|i| crate::alerts::plain(&i.title))
+            .map(|i| i.title.as_str())
             .collect::<Vec<_>>()
             .join("\n");
-        let title = crate::alerts::plain(&title);
         // One add or change: Allow and Deny. A delete or a bulk change: only Review, so
         // nothing irreversible is one click from a notification.
         let actions: Vec<(&'static str, &'static str)> = approval
@@ -396,12 +405,13 @@ fn listen() {
     let Some(broker) = BROKER.get() else {
         return;
     };
-    match Listener::bind(&endpoint) {
-        Ok(listener) => {
-            tauri::async_runtime::spawn(Arc::clone(broker).serve(listener));
+    let broker = Arc::clone(broker);
+    tauri::async_runtime::spawn(async move {
+        match Listener::bind(&endpoint).await {
+            Ok(listener) => broker.serve(listener).await,
+            Err(e) => quiet!("connections: the channel could not be opened: {e}"),
         }
-        Err(e) => quiet!("connections: the channel could not be opened: {e}"),
-    }
+    });
 }
 
 /// Signing out: whatever waits for the person is denied, and every connection forgotten, so
@@ -991,7 +1001,8 @@ pub async fn connections_activity(
             ActivityView {
                 client_name: who.map_or_else(String::new, |c| c.name.clone()),
                 client_removed: who.is_none_or(|c| c.removed_at.is_some()),
-                can_undo: matches!(state, Some("waiting" | "synced")),
+                can_undo: matches!(state, Some("waiting" | "synced"))
+                    && line.changes.iter().any(quince_connect::writes::undoable),
                 state,
                 words: line
                     .words

@@ -7,7 +7,8 @@
 //! `SCALE` is the number of photos (100,000 when unset); `SCALE_DIR` where the library is made
 //! (a tmpfs is best; the system's temporary folder when unset).
 
-use quince_core::photos::{Kind, Order, OrderBy, Photo, Source, View};
+use quince_core::drive::{DriveItem, DriveSearch, ROOT};
+use quince_core::photos::{Kind, Media, Order, OrderBy, Photo, PhotoSearch, Source, View};
 use quince_core::Library;
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -218,6 +219,99 @@ fn a_heavy_library() {
     });
     measure("search_photos \"sunset bay\"", || {
         lib.search_photos("sunset bay", 500).unwrap()
+    });
+    // What a connection asks (quince-connect photos.rs and files.rs): a page, whatever is asked.
+    let asks = |what: PhotoSearch| lib.find_photos(&what, 50).unwrap().0.len();
+    measure("find_photos, the newest", || asks(PhotoSearch::default()));
+    measure("find_photos, favorites", || {
+        asks(PhotoSearch {
+            favorites: true,
+            ..PhotoSearch::default()
+        })
+    });
+    measure("find_photos, screenshots, none in range", || {
+        asks(PhotoSearch {
+            media: Some(Media::Screenshot),
+            until: Some(1_500_000_000),
+            ..PhotoSearch::default()
+        })
+    });
+    measure("find_photos, screenshots of a few", || {
+        asks(PhotoSearch {
+            media: Some(Media::Screenshot),
+            favorites: true,
+            ..PhotoSearch::default()
+        })
+    });
+    measure("find_photos \"img\", in every photo", || {
+        asks(PhotoSearch {
+            query: Some("img".into()),
+            ..PhotoSearch::default()
+        })
+    });
+    let file = |i: usize| DriveItem {
+        drivewsid: format!("FILE::com.apple.CloudDocs::{i:08}-7B1C-4E2F-9A3D"),
+        parent_id: None,
+        name: format!("Report {i}"),
+        extension: Some(if i.is_multiple_of(3) { "pdf" } else { "txt" }.into()),
+        kind: "FILE".into(),
+        size: Some(10_000),
+        child_count: None,
+        created_at: None,
+        modified_at: Some(1_600_000_000 + i as i64),
+        etag: Some(format!("e{i}")),
+        share: None,
+    };
+    let folder = |i: usize| DriveItem {
+        drivewsid: format!("FOLDER::com.apple.CloudDocs::{i:04}"),
+        name: format!("Folder {i}"),
+        extension: None,
+        kind: "FOLDER".into(),
+        size: None,
+        ..file(i)
+    };
+    measure("store 100000 Drive files", || {
+        lib.atomically(|l| {
+            let folders: Vec<_> = (0..500).map(folder).collect();
+            l.put_drive_children(ROOT, &folders)?;
+            for (i, f) in folders.iter().enumerate() {
+                let files: Vec<_> = (i * 200..(i + 1) * 200).map(file).collect();
+                l.put_drive_children(&f.drivewsid, &files)?;
+            }
+            Ok::<_, quince_core::Error>(())
+        })
+        .unwrap()
+    });
+    let asks = |what: DriveSearch| lib.find_drive(&what, 50).unwrap().0.len();
+    measure("find_drive, the latest files", || {
+        asks(DriveSearch {
+            folders: Some(false),
+            ..DriveSearch::default()
+        })
+    });
+    measure("find_drive \"report\", in every name", || {
+        asks(DriveSearch {
+            query: Some("report".into()),
+            ..DriveSearch::default()
+        })
+    });
+    measure("find_drive \"report 4711.txt\"", || {
+        asks(DriveSearch {
+            query: Some("report 4711.txt".into()),
+            ..DriveSearch::default()
+        })
+    });
+    measure("find_drive, in one folder", || {
+        asks(DriveSearch {
+            folder: Some(folder(7).drivewsid),
+            ..DriveSearch::default()
+        })
+    });
+    measure("find_drive, a kind there is none of", || {
+        asks(DriveSearch {
+            extensions: vec!["mov"],
+            ..DriveSearch::default()
+        })
     });
     measure("whole library read as photos (old grid path)", || {
         lib.photos(View::Library).unwrap().len()

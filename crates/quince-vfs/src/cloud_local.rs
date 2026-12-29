@@ -124,6 +124,20 @@ fn scan(root: &Path, known: Option<&Vacated>) -> Vec<PathBuf> {
     out
 }
 
+/// How many files under `root` are not at Apple yet, or were saved since.
+#[must_use]
+pub fn unsent(root: &Path) -> usize {
+    scan(root, None)
+        .iter()
+        .filter(|p| {
+            !p.is_dir()
+                && p.file_name()
+                    .and_then(|n| n.to_str())
+                    .is_some_and(|n| !scratch(n) && !windows_own(n))
+        })
+        .count()
+}
+
 /// Windows' change notices for everything under `root`, as paths, until `stop`.
 fn listen(
     root: &Path,
@@ -194,6 +208,17 @@ fn listen(
             let name = unsafe { std::slice::from_raw_parts(info.FileName.as_ptr(), len) };
             let path = root.join(String::from_utf16_lossy(name));
             if info.Action != FILE_ACTION_REMOVED && info.Action != FILE_ACTION_RENAMED_OLD_NAME {
+                // A folder of ours renamed or moved: Windows names it alone, and what was
+                // waiting in it was known by the old path, now gone. A file saved a moment
+                // before stayed unsent until Skykeep started again.
+                if (info.Action == FILE_ACTION_RENAMED_NEW_NAME || info.Action == FILE_ACTION_ADDED)
+                    && path.is_dir()
+                    && placeholder_state(&path).is_some()
+                {
+                    for within in scan(&path, None) {
+                        let _ = tx.send(within);
+                    }
+                }
                 let _ = tx.send(path);
             }
             if info.NextEntryOffset == 0 {
@@ -244,7 +269,16 @@ async fn settle_and_send(
                     .collect();
                 for path in due {
                     touched.remove(&path);
-                    let went = sync_path(remote.as_ref(), &staging, &path, add_only, &vacated).await;
+                    let within = Again::default();
+                    let went =
+                        sync_path(remote.as_ref(), &staging, &path, add_only, &vacated, &within)
+                            .await;
+                    for left in within
+                        .into_inner()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    {
+                        touched.entry(left).or_insert_with(Instant::now);
+                    }
                     if let Err(e) = &went {
                         crate::note_about(&format!("sending a saved file: {e}"), &path.display().to_string());
                     }
@@ -344,13 +378,25 @@ pub fn held_by_programs() -> u32 {
     u32::try_from(now.len()).unwrap_or(u32::MAX)
 }
 
-/// One path made Apple's: a new folder made there, a new or saved file sent.
+/// What was in a folder just made at Apple and is still to go, each looked at on its own next.
+type Again = std::sync::Mutex<Vec<PathBuf>>;
+
+fn later(again: &Again, path: PathBuf) {
+    again
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .push(path);
+}
+
+/// One path made Apple's: a new folder made there, a new or saved file sent. What is in a new
+/// folder goes with it; anything of it not done is left in `again`.
 async fn sync_path(
     remote: &dyn Remote,
     staging: &Path,
     path: &Path,
     add_only: bool,
     vacated: &Vacated,
+    again: &Again,
 ) -> Result<Went, crate::Failed> {
     let Some(name) = path
         .file_name()
@@ -399,7 +445,25 @@ async fn sync_path(
         convert(path, Some(&made)).map_err(|e| e.to_string())?;
         // What was copied in with it.
         for entry in std::fs::read_dir(path).into_iter().flatten().flatten() {
-            Box::pin(sync_path(remote, staging, &entry.path(), add_only, vacated)).await?;
+            let within = entry.path();
+            // Each on its own, and what isn't done yet goes again by itself. One that failed used
+            // to end the folder's whole send, and the folder, made by then, was not looked into
+            // again: the rest sat unsent until Skykeep started anew.
+            let went = Box::pin(sync_path(
+                remote, staging, &within, add_only, vacated, again,
+            ))
+            .await;
+            match went {
+                Ok(Went::Done) => {}
+                Err(e) if e.settled => {
+                    crate::note_about(
+                        &format!("sending a file in a new folder: {e}"),
+                        &within.display().to_string(),
+                    );
+                }
+                Ok(Went::BecameCopy(here)) => later(again, here),
+                Ok(_) | Err(_) => later(again, within),
+            }
         }
         return Ok(Went::Done);
     }
@@ -637,7 +701,15 @@ async fn become_copy(
         // Another file in sync at the name (Apple's, come down since the copy was made): the
         // copy is a file of its own already, and this one is looked at as any other.
         Owed::settled(staging, path);
-        return Box::pin(sync_path(remote, staging, path, false, vacated)).await;
+        return Box::pin(sync_path(
+            remote,
+            staging,
+            path,
+            false,
+            vacated,
+            &Again::default(),
+        ))
+        .await;
     }
     if state.is_none() {
         // A save that replaced the file while the copy waited (Word's dance): it is the copy's
@@ -678,7 +750,7 @@ async fn read_here(
     let now = remote.list(&folder.drivewsid).await?;
     Ok(now
         .iter()
-        .find(|i| i.drivewsid == read.id && i.display_name() == name)
+        .find(|i| i.drivewsid == read.id && crate::writes::same_name(i, name))
         .map(|i| read.of(i)))
 }
 
@@ -736,7 +808,16 @@ async fn let_go_of_moved(
         );
         return;
     }
-    if let Err(e) = Box::pin(sync_path(remote, staging, moved, add_only, vacated)).await {
+    if let Err(e) = Box::pin(sync_path(
+        remote,
+        staging,
+        moved,
+        add_only,
+        vacated,
+        &Again::default(),
+    ))
+    .await
+    {
         crate::note_about(&format!("sending a copy a save set aside: {e}"), &said);
     }
 }
@@ -960,7 +1041,7 @@ async fn keep_or_free(path: &Path) {
     }
 }
 
-fn hydrate(path: &Path) -> windows::core::Result<()> {
+pub(crate) fn hydrate(path: &Path) -> windows::core::Result<()> {
     let handle = crate::cloud::open_attributes(path)?;
     // SAFETY: our handle; the whole file (length -1).
     unsafe { CfHydratePlaceholder(handle.0, 0, -1, CF_HYDRATE_FLAG_NONE, None) }

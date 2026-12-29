@@ -38,6 +38,11 @@ pub(crate) struct Status {
     library_ready: bool,
     /// Signed in for as long as Skykeep runs only: no keyring would keep the session.
     not_kept: bool,
+    /// The password is to be remembered on this computer, and whether one is.
+    remember_password: bool,
+    password_kept: bool,
+    /// The Apple Account last signed in with here.
+    apple_id: Option<String>,
 }
 
 #[tauri::command]
@@ -62,6 +67,9 @@ pub(crate) async fn auth_status(auth: State<'_, Auth>, data: State<'_, Data>) ->
             && facts.account.is_some()
             && owner == facts.account,
         not_kept: facts.signed_in && facts.unsaved,
+        remember_password: facts.remember_password,
+        password_kept: facts.password_kept,
+        apple_id: facts.apple_id,
     })
 }
 
@@ -125,6 +133,9 @@ const NEEDS_CODE: &str = "quince://needs-code";
 /// A session Apple will take back only with the password.
 const NEEDS_SIGNIN: &str = "quince://needs-signin";
 
+/// The session is open again: every window takes back what it said of a lapse.
+const SIGNED_IN: &str = "quince://signed-in";
+
 /// Make sure the session is alive before a refresh uses it, signing back in if it lapsed.
 ///
 /// A window left open past the life of Apple's cookies, or of its session token, had every
@@ -183,7 +194,9 @@ pub(crate) async fn keep_signed_in(
             }
         }
         Kept::Alive => {
-            TOLD.store(false, std::sync::atomic::Ordering::Relaxed);
+            if TOLD.swap(false, std::sync::atomic::Ordering::Relaxed) {
+                app.emit(SIGNED_IN, ()).ok();
+            }
             // New iCloud terms waiting at icloud.com (or the account to finish there): asked
             // again each pass, so the whole session opens by itself once the person has agreed
             // — one request every few minutes, and only while they are waiting. The session
@@ -326,6 +339,7 @@ async fn signed_in_as(
         load_subscriptions(app).await;
     }
     LIVE.store(true, Ordering::SeqCst);
+    app.emit(SIGNED_IN, ()).ok();
     if let Some(auth) = app.try_state::<Auth>() {
         *auth
             .known
@@ -364,7 +378,7 @@ fn said(e: quince_auth::Error) -> Problem {
 /// The kind of a sign-in step's error. The ones a person meets most have their own words in
 /// every language; the rarer ones (an account Apple wants repaired, a region move) say what to
 /// do in a sentence only the English has, and go as that.
-fn sign_in_problem(e: &quince_auth::Error) -> Problem {
+pub(crate) fn sign_in_problem(e: &quince_auth::Error) -> Problem {
     use quince_auth::Error as E;
     let kind = match e {
         E::BadCredentials => Kind::BadCredentials,
@@ -379,13 +393,14 @@ fn sign_in_problem(e: &quince_auth::Error) -> Problem {
     let problem = Problem::new(kind, e.to_string());
     match e {
         E::CoolingDown { seconds } => problem.with("seconds", *seconds),
+        E::RateLimited => problem.with("seconds", quince_auth::RATE_LIMIT_WAIT),
         _ => problem,
     }
 }
 
 /// What a command that reaches the sign-in screens fails with: a [`Problem`], which the window
 /// says in the reader's language (`messageOf`).
-type SignInResult<T> = Result<T, Problem>;
+pub(crate) type SignInResult<T> = Result<T, Problem>;
 
 /// The client held for a step that changes whose session this is: a sign-in, a code, a
 /// sign-out, a resume. Taken after the session's look lock ([`Client::looking`]), so a look
@@ -427,6 +442,7 @@ static LIVE: AtomicBool = AtomicBool::new(false);
 pub(crate) async fn auth_sign_in(
     apple_id: String,
     password: String,
+    remember: bool,
     app: tauri::AppHandle,
     auth: State<'_, Auth>,
 ) -> SignInResult<&'static str> {
@@ -438,7 +454,10 @@ pub(crate) async fn auth_sign_in(
     let _guard = InFlight(&auth.signing_in);
 
     let mut client = changing_session(&auth.client).await;
-    match client.sign_in(&apple_id, &password).await {
+    match client
+        .sign_in_remembering(&apple_id, &password, remember)
+        .await
+    {
         Ok(SignInOutcome::Complete) => {
             signed_in_as(&app, &mut client, data_access::Ask::Person).await?;
             drop(client);
@@ -448,6 +467,16 @@ pub(crate) async fn auth_sign_in(
         Ok(SignInOutcome::NeedsTwoFactor) => Ok("needs_two_factor"),
         Err(e) => Err(said(e)),
     }
+}
+
+/// Settings › Privacy's Remember Password: off erases the one kept, at once.
+#[tauri::command]
+pub(crate) async fn auth_remember_password(
+    remember: bool,
+    auth: State<'_, Auth>,
+) -> SignInResult<()> {
+    let mut client = changing_session(&auth.client).await;
+    client.remember_password_choice(remember).map_err(said)
 }
 
 #[tauri::command]
@@ -511,11 +540,21 @@ pub(crate) async fn auth_two_factor_options(
 
 /// The code screen opened: Apple is asked for the code now, unless this sign-in already asked
 /// (the person typed their password a moment ago). A lapse mended in the background leaves it
-/// unasked, so nothing reaches the person's phone until they are here for it.
+/// unasked, so nothing reaches the person's phone until they are here for it. `true` when Apple
+/// opened the session with no code after all.
 #[tauri::command]
-pub(crate) async fn auth_request_code(auth: State<'_, Auth>) -> SignInResult<()> {
-    let mut client = auth.client.lock().await;
-    client.request_code().await.map_err(said)
+pub(crate) async fn auth_request_code(
+    app: tauri::AppHandle,
+    auth: State<'_, Auth>,
+) -> SignInResult<bool> {
+    let mut client = changing_session(&auth.client).await;
+    let open = client.request_code().await.map_err(said)?;
+    if open {
+        signed_in_as(&app, &mut client, data_access::Ask::Person).await?;
+        drop(client);
+        folders_up(&app).await;
+    }
+    Ok(open)
 }
 
 #[tauri::command]
@@ -673,6 +712,12 @@ mod tests {
         assert_eq!(kind(E::NoTrustToken), Kind::SignInAgain);
         assert_eq!(kind(E::Unavailable(503)), Kind::Busy);
         assert_eq!(kind(E::RateLimited), Kind::Unknown);
+        let asked = sign_in_problem(&E::RateLimited);
+        assert_eq!(
+            asked.params.get("seconds"),
+            Some(&quince_auth::RATE_LIMIT_WAIT.into()),
+            "the button is held from then, not from the next press"
+        );
         assert_eq!(kind(E::Moved), Kind::Unknown);
         let wait = sign_in_problem(&E::CoolingDown { seconds: 30 });
         assert_eq!(wait.kind, Kind::CoolingDown);

@@ -25,11 +25,12 @@ import { copyText } from "../lib/clipboard";
 import {
   CHANGED,
   DAV_LEVELS,
-  LEVELS,
   SERVICES,
   coalesced,
   connectionsApi,
   levelOf,
+  levelsFor,
+  meaningOf,
   showApproval,
   useWaiting,
   type ActivityLine,
@@ -552,21 +553,18 @@ function DetailPage({
             const rawLevel = levelOf(c, s);
             const level: Level = isDav && rawLevel !== "off" ? "read" : rawLevel;
             const service = appName(s) ?? s;
-            const choices = isDav ? DAV_LEVELS : LEVELS;
             return (
               <div className="settings-row" key={s}>
                 <img className="prefs-app-icon" src={SERVICE_ICONS[s]} alt="" draggable={false} />
                 <span className="settings-label settings-stack">
                   {service}
-                  <span className="settings-hint">
-                    {t(`connections.meaning.${level}`, { things: t(`connections.things.${s}`) })}
-                  </span>
+                  <span className="settings-hint">{t(meaningOf(s, level), { things: t(`connections.things.${s}`) })}</span>
                 </span>
                 <Picker
                   className="connect-level"
                   label={t("connections.accessFor", { service })}
                   value={level}
-                  options={choices.map((l) => ({ value: l, label: t(`connections.level.${l}`) }))}
+                  options={(isDav ? DAV_LEVELS : levelsFor(s)).map((l) => ({ value: l, label: t(`connections.level.${l}`) }))}
                   onChange={(v) => v !== level && setLevel(s, v as Level)}
                 />
               </div>

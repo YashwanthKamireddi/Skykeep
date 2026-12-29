@@ -110,6 +110,11 @@ impl SignIn {
         matches!(self, SignIn::Code { lapse: true, .. })
     }
 
+    /// Apple took the password and wants a code, whether or not the person is at the code screen.
+    pub(crate) fn code_wanted(&self) -> bool {
+        matches!(self, SignIn::Code { .. })
+    }
+
     /// The code this sign-in wants has already been asked for.
     pub(crate) fn code_sent(&self) -> bool {
         matches!(self, SignIn::Code { sent: true, .. })

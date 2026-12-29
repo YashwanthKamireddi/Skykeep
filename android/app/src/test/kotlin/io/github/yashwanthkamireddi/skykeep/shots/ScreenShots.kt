@@ -117,6 +117,7 @@ abstract class ScreenShots(private val scheme: String) {
 
   private fun text(id: Int) = app.getString(id)
   private fun waitFor(text: String) = rule.waitUntil(10_000) { rule.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty() }
+  private fun waitForLabel(label: String) = rule.waitUntil(10_000) { rule.onAllNodes(hasContentDescription(label, substring = true)).fetchSemanticsNodes().isNotEmpty() }
   private fun shown(text: String) = rule.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
   /**
    * Taps [text], scrolling the screen's list to it first if it is below the fold (a lazy list
@@ -195,6 +196,13 @@ abstract class ScreenShots(private val scheme: String) {
     tap(text(R.string.notes_all_icloud)); tap("Lisbon in spring"); waitFor("Things to do"); shot("14-note")
   }
 
+  /** An Arabic note, read and typed in from the right (#818). */
+  @Test fun noteRightToLeft() {
+    app(Tab.Notes); tap(text(R.string.notes_all_icloud))
+    rule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("رحلة الربيع", substring = true))
+    tap("رحلة الربيع"); waitFor("قبل السفر"); shot("14f-note-rtl")
+  }
+
   /** The note being typed in: its title, headings, checklist and bullets as they are while reading. */
   @Test fun noteTyping() {
     app(Tab.Notes)
@@ -249,20 +257,42 @@ abstract class ScreenShots(private val scheme: String) {
     shot("22-search")
   }
 
-  @Test fun calendarMonth() { app(Tab.Calendar); waitFor("Design review"); shot("40-calendar-month") }
+  /** Calendar opened, one of its views chosen from the View menu. */
+  private fun openCalendar(view: Int? = null) {
+    app(Tab.Calendar); waitForLabel("Design review")
+    if (view != null) { tapLabel(text(R.string.calendar_view)); tap(text(view), exact = true) }
+  }
 
-  @Test fun calendarWeek() { app(Tab.Calendar); waitFor("Design review"); tap(text(R.string.calendar_week), exact = true); waitFor("Standup"); shot("41-calendar-week") }
+  /** Today tapped in the full month: its events come up under it. */
+  private fun calendarDayOpen() { openCalendar(); rule.onAllNodes(hasContentDescription("Design review", substring = true)).onFirst().performClick(); waitFor("Studio") }
 
-  @Test fun calendarDay() { app(Tab.Calendar); waitFor("Design review"); tap(text(R.string.calendar_day), exact = true); waitFor("Lunch with Priya"); shot("42-calendar-day") }
+  @Test fun calendarMonth() { openCalendar(); shot("40-calendar-month") }
 
-  @Test fun calendarEvent() { app(Tab.Calendar); tap("Design review"); waitFor("Bring the new"); shot("43-calendar-event") }
+  @Test fun calendarMonthDay() { calendarDayOpen(); shot("40b-calendar-month-day") }
+
+  @Test fun calendarList() { openCalendar(R.string.calendar_list); waitFor("Sprint planning"); shot("40c-calendar-list") }
+
+  @Test fun calendarWeek() { openCalendar(R.string.calendar_week); waitFor("Standup"); shot("41-calendar-week") }
+
+  @Test fun calendarThree() { openCalendar(R.string.calendar_three_days); waitFor("Lunch with Priya"); shot("41b-calendar-three") }
+
+  @Test fun calendarDay() { openCalendar(R.string.calendar_day); waitFor("Lunch with Priya"); shot("42-calendar-day") }
+
+  @Test fun calendarYear() { openCalendar(R.string.calendar_year); shot("42b-calendar-year") }
+
+  @Test fun calendarEvent() { calendarDayOpen(); tap("Design review"); waitFor("Bring the new"); shot("43-calendar-event") }
 
   @Test fun calendarEdit() {
-    app(Tab.Calendar); tap("Design review"); waitFor("Bring the new")
+    calendarDayOpen(); tap("Design review"); waitFor("Bring the new")
     tap(text(R.string.action_edit), exact = true); waitFor(text(R.string.calendar_starts)); shot("44-calendar-edit")
   }
 
-  @Test fun calendarNew() { app(Tab.Calendar); waitFor("Design review"); tapLabel(text(R.string.calendar_new_event)); waitFor(text(R.string.calendar_starts)); shot("45-calendar-new") }
+  @Test fun calendarSheet() {
+    openCalendar(); tapLabel(text(R.string.calendar_view)); tap(text(R.string.calendar_calendars), exact = true); waitFor(text(R.string.calendar_birthdays)); shot("45b-calendar-calendars")
+    tap(text(R.string.calendar_add_calendar)); waitFor(text(R.string.action_done)); shot("45c-calendar-add")
+  }
+
+  @Test fun calendarNew() { openCalendar(); tapLabel(text(R.string.calendar_new_event)); waitFor(text(R.string.calendar_starts)); shot("45-calendar-new") }
 
   @Test fun contactsList() { app(Tab.Contacts); waitFor("Ahuja"); shot("46-contacts") }
 
@@ -270,8 +300,10 @@ abstract class ScreenShots(private val scheme: String) {
 
   @Test fun contactEdit() { app(Tab.Contacts); tap("Ahuja"); waitFor("Loves filter coffee"); tap(text(R.string.action_edit), exact = true); waitFor(text(R.string.contacts_add_phone)); shot("48-contact-edit") }
 
+  @Test fun contactNew() { app(Tab.Contacts); waitFor("Ahuja"); tapLabel(text(R.string.contacts_new)); waitFor(text(R.string.contacts_add_phone)); shot("48b-contact-new") }
+
   @Config(qualifiers = "+w840dp-h1000dp")
-  @Test fun calendarTablet() { app(Tab.Calendar); waitFor("Design review"); shot("49-calendar-tablet"); tap("Design review"); waitFor("Bring the new"); shot("49b-calendar-tablet-event") }
+  @Test fun calendarTablet() { calendarDayOpen(); shot("49-calendar-tablet"); tap("Design review"); waitFor("Bring the new"); shot("49b-calendar-tablet-event") }
 
   @Config(qualifiers = "+w840dp-h1000dp")
   @Test fun contactsTablet() { app(Tab.Contacts); tap("Ahuja"); waitFor("Loves filter coffee"); shot("50-contacts-tablet") }

@@ -64,6 +64,29 @@ pub fn rename_within(from: &Path, to: &Path, within: Duration) -> io::Result<()>
     })
 }
 
+/// A folder's entries — a file made in it, moved into it, taken out of it — on the disk, as a
+/// file's own bytes are by `sync_all`. Elsewhere than Unix a folder can't be asked, and NTFS
+/// journals its own; a file system that has no such request (some network ones) is no failure.
+pub fn sync_dir(dir: &Path) -> io::Result<()> {
+    #[cfg(unix)]
+    match std::fs::File::open(dir)?.sync_all() {
+        Err(e)
+            if matches!(
+                e.kind(),
+                io::ErrorKind::InvalidInput | io::ErrorKind::Unsupported
+            ) =>
+        {
+            Ok(())
+        }
+        done => done,
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = dir;
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

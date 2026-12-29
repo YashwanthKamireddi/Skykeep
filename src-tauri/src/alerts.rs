@@ -342,6 +342,16 @@ fn event_uri(event: &quince_core::calendar::Event) -> String {
     )
 }
 
+/// The line up to the alerts' address, when that is what Skykeep was opened with: the address
+/// is anyone's to link to, so nothing after it is read ([`crate::intake::arrived`]).
+pub fn opened_by_address(args: &[String]) -> Option<&[String]> {
+    let prefix = format!("{SCHEME}:");
+    args.get(1)?
+        .get(..prefix.len())
+        .is_some_and(|p| p.eq_ignore_ascii_case(&prefix))
+        .then(|| &args[..2])
+}
+
 /// A press on an alert, handed over on a command line.
 pub fn asked(args: &[String]) -> Option<Asked> {
     let prefix = format!("{SCHEME}:");
@@ -624,32 +634,6 @@ fn notice(app: &AppHandle, from: Sender, opens: Click, title: &str, body: &str) 
         #[cfg(target_os = "macos")]
         let _ = opens;
     });
-}
-
-/// `text` as a notification shows it whatever it holds: where the server reads markup in a
-/// body (`body-markup`: dunst, KDE, GNOME), `&`, `<` and `>` are written as entities, so
-/// text another program chose is shown as text and never drawn or followed as markup.
-#[must_use]
-pub fn plain(text: &str) -> String {
-    #[cfg(all(unix, not(target_os = "macos")))]
-    {
-        static MARKUP: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        let markup = *MARKUP.get_or_init(|| {
-            notify_rust::get_capabilities().is_ok_and(|c| c.iter().any(|x| x == "body-markup"))
-        });
-        if markup {
-            return escaped(text);
-        }
-    }
-    text.to_string()
-}
-
-/// `&`, `<` and `>` as entities.
-#[cfg_attr(not(all(unix, not(target_os = "macos"))), allow(dead_code))]
-fn escaped(text: &str) -> String {
-    text.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
 }
 
 /// A question from Skykeep with buttons — a connected app's change waiting for the person
@@ -1619,15 +1603,6 @@ fn event_lead(
 #[cfg(test)]
 mod tests {
 
-    /// Text another program chose is never read as a notification server's markup.
-    #[test]
-    fn markup_is_written_as_text() {
-        assert_eq!(
-            escaped("<a href=\"x\">Pay</a> & go"),
-            "&lt;a href=\"x\"&gt;Pay&lt;/a&gt; &amp; go"
-        );
-    }
-
     /// Each alert shows its own app's icon, made for it (src-tauri/icons/notify-<app>.png):
     /// Reminders' for a reminder, Send's for a send, Skykeep's for the account's own news;
     /// each a different picture, written to a file of its own.
@@ -2120,6 +2095,23 @@ mod tests {
         assert_eq!(asked(&launched("skykeep-alert:complete?r=R1&d=soon")), None);
         assert_eq!(asked(&["skykeep-alert:complete?r=R1".to_string()]), None);
         assert_eq!(asked(&launched("--complete-reminder")), None);
+    }
+
+    /// A web page's link to the alerts' address carries nothing else in: what follows the
+    /// address, split off it by `|` on the way to the copy running, is never read.
+    #[test]
+    fn a_link_to_an_alert_brings_no_command_with_it() {
+        let line = |s: &str| s.split('|').map(str::to_string).collect::<Vec<_>>();
+        for link in [
+            "skykeep.exe|skykeep-alert:x|--create-note|Planted",
+            "skykeep.exe|SKYKEEP-ALERT:x|--send-to-iphone|C:\\secret.txt",
+            "skykeep.exe|skykeep-alert:app?a=notes|\\\\host\\share\\a.vcf",
+        ] {
+            let args = line(link);
+            assert_eq!(opened_by_address(&args), Some(&args[..2]), "{link}");
+        }
+        assert_eq!(opened_by_address(&line("skykeep|--create-note|Milk")), None);
+        assert_eq!(opened_by_address(&line("skykeep")), None);
     }
 
     /// A click on an event's toast opens that event in Calendar, through the protocol: it

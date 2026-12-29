@@ -1,63 +1,54 @@
 package io.github.yashwanthkamireddi.skykeep.ui.calendar
 
-import android.content.Context
 import android.text.format.DateFormat
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import io.github.yashwanthkamireddi.skykeep.Clock
-import io.github.yashwanthkamireddi.skykeep.ui.theme.LocalExtras
 import io.github.yashwanthkamireddi.skykeep.ui.theme.Space
 import io.github.yashwanthkamireddi.skykeep.ui.theme.tabular
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
-import java.time.LocalTime
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -65,7 +56,9 @@ import java.time.format.TextStyle
 import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
 
 /**
  * The week's first day as this phone is set: Android's regional preference (Settings › System ›
@@ -90,13 +83,28 @@ internal fun monthTitle(m: YearMonth): String = m.format(pattern("MMMMy", LocalC
 /** An occurrence's day-local start and end, in milliseconds. */
 internal fun zoned(ms: Long, zone: ZoneId) = Instant.ofEpochMilli(ms).atZone(zone)
 
-/** The occurrences of [from]..[to] in [calendars], read off the main thread, again on each [generation]. */
+/** Tells one occurrence from another, in a list's keys and on the screen. */
+internal val Occurrence.key get() = "$kind:${ref ?: eventId}:$begin"
+
+/**
+ * The occurrences of [from]..[to] in [calendars], read off the main thread, again on each
+ * [generation]. Birthdays, holidays and reminders each come when they are ready: the first read
+ * of the holidays waits on the network, and the events never wait for it.
+ */
 @Composable
 internal fun rememberOccurrences(source: CalendarSource, from: LocalDate, to: LocalDate, calendars: Set<Long>, generation: Int): List<Occurrence> {
-  val got by produceState(emptyList<Occurrence>(), source, from, to, calendars, generation) {
-    value = withContext(Dispatchers.IO) { runCatching { source.occurrences(from, to, calendars) }.getOrDefault(emptyList()) }
+  val parts = remember(source) { mutableStateMapOf<Long, List<Occurrence>>() }
+  LaunchedEffect(source, from, to, calendars, generation) {
+    fun read(part: Long, of: Set<Long>) = launch {
+      parts[part] = if (of.isEmpty()) emptyList() else try {
+        runInterruptible(Dispatchers.IO) { source.occurrences(from, to, of) }
+      } catch (x: CancellationException) { throw x } catch (_: Exception) { emptyList() }
+    }
+    read(0, calendars.filterTo(HashSet()) { it >= 0 })
+    for (id in MADE) read(id, if (id in calendars) setOf(id) else emptySet())
   }
-  return got
+  val all by remember(source) { derivedStateOf { parts.values.flatten().sortedBy { it.begin } } }
+  return all
 }
 
 /**
@@ -124,78 +132,6 @@ internal fun dayCircle(): Dp = 34.dp * LocalDensity.current.fontScale.coerceIn(1
 /** Whether [o] happens on [day] (a timed one ending at midnight belongs to the day before). */
 internal fun Occurrence.on(day: LocalDate) = day >= firstDay && day <= lastDay
 
-/**
- * A month as iPhone's Calendar draws it: the week's days across the top, each of the month's days
- * a number (today's in the app's red, the one chosen in a filled circle) over up to three dots in
- * its events' colours. Always six rows, so swiping between months never moves what is under it.
- */
-@Composable
-internal fun MonthGrid(
-  month: YearMonth,
-  first: DayOfWeek,
-  selected: LocalDate,
-  today: LocalDate,
-  occurrences: List<Occurrence>,
-  onPick: (LocalDate) -> Unit,
-) {
-  val start = weekStart(month.atDay(1), first)
-  val accent = MaterialTheme.colorScheme.primary
-  val ink = MaterialTheme.colorScheme.onSurface
-  val dayLabel = pattern("yMMMMEEEEd", LocalConfiguration.current.locales[0])
-  // Each day's colours, by day: built once for the month, not per cell.
-  val dots = remember(occurrences, month) {
-    val out = HashMap<LocalDate, MutableList<Int>>()
-    for (o in occurrences) {
-      var d = maxOf(o.firstDay, start)
-      val last = minOf(o.lastDay, start.plusDays(41))
-      while (d <= last) { out.getOrPut(d) { mutableListOf() }.let { if (it.size < 3) it += o.colour }; d = d.plusDays(1) }
-    }
-    out
-  }
-  Column(Modifier.fillMaxWidth().padding(horizontal = Space.x2)) {
-    for (week in 0 until 6) {
-      Row(Modifier.fillMaxWidth()) {
-        for (i in 0 until 7) {
-          val day = start.plusDays((week * 7 + i).toLong())
-          val inMonth = YearMonth.from(day) == month
-          Box(Modifier.weight(1f).heightIn(min = 52.dp), contentAlignment = Alignment.TopCenter) {
-            if (inMonth) {
-              val chosen = day == selected
-              val isToday = day == today
-              Column(
-                Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small)
-                  .clickable(role = Role.Button) { onPick(day) }
-                  .semantics { contentDescription = day.format(dayLabel); this.selected = chosen }
-                  .padding(vertical = Space.x1),
-                horizontalAlignment = Alignment.CenterHorizontally,
-              ) {
-                Box(
-                  Modifier.size(dayCircle()).background(if (chosen) (if (isToday) accent else ink) else Color.Transparent, CircleShape),
-                  contentAlignment = Alignment.Center,
-                ) {
-                  Text(
-                    day.dayOfMonth.toString(),
-                    style = dayNumber().copy(fontWeight = if (isToday || chosen) FontWeight.SemiBold else FontWeight.Normal),
-                    color = when {
-                      chosen -> MaterialTheme.colorScheme.surface
-                      isToday -> accent
-                      else -> ink
-                    },
-                    maxLines = 1,
-                  )
-                }
-                Row(Modifier.height(8.dp).padding(top = 3.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                  for (c in dots[day].orEmpty()) Box(Modifier.size(5.dp).background(Color(c), CircleShape))
-                }
-              }
-            }
-          }
-        }
-      }
-    }
-  }
-}
-
 /** The week's day names over the columns, in the phone's language, from its first day. */
 @Composable
 internal fun WeekdayHeader(first: DayOfWeek, modifier: Modifier = Modifier, leading: Dp = 0.dp) {
@@ -213,30 +149,34 @@ internal fun WeekdayHeader(first: DayOfWeek, modifier: Modifier = Modifier, lead
 }
 
 /**
- * A week of days as the day view's strip shows them: each day's number in a circle (today's red,
- * the chosen one filled), tapped to choose it.
+ * Days across the top of their columns or, in the day view, a week to choose from: each day's name
+ * over its number, today's in the app's red, the chosen one in a filled circle.
  */
 @Composable
-internal fun WeekStrip(start: LocalDate, selected: LocalDate, today: LocalDate, onPick: (LocalDate) -> Unit) {
+internal fun DayHeads(days: List<LocalDate>, selected: LocalDate?, today: LocalDate, modifier: Modifier = Modifier, onPick: (LocalDate) -> Unit) {
+  val locale = LocalConfiguration.current.locales[0]
   val accent = MaterialTheme.colorScheme.primary
   val ink = MaterialTheme.colorScheme.onSurface
-  val dayLabel = pattern("yMMMMEEEEd", LocalConfiguration.current.locales[0])
-  Row(Modifier.fillMaxWidth().padding(horizontal = Space.x2)) {
-    for (i in 0 until 7) {
-      val day = start.plusDays(i.toLong())
+  val label = pattern("yMMMMEEEEd", locale)
+  Row(modifier.fillMaxWidth()) {
+    for (day in days) {
       val chosen = day == selected
       val isToday = day == today
-      Box(
-        Modifier.weight(1f).heightIn(min = 44.dp).clip(MaterialTheme.shapes.small)
-          .clickable(role = Role.Button) { onPick(day) }
-          .semantics { contentDescription = day.format(dayLabel); this.selected = chosen },
-        contentAlignment = Alignment.Center,
+      Column(
+        Modifier.weight(1f).clip(MaterialTheme.shapes.small).clickable(role = Role.Button) { onPick(day) }
+          .clearAndSetSemantics { contentDescription = day.format(label); this.selected = chosen; role = Role.Button; onClick { onPick(day); true } }
+          .padding(vertical = Space.x1),
+        horizontalAlignment = Alignment.CenterHorizontally,
       ) {
-        Box(Modifier.size(dayCircle()).background(if (chosen) (if (isToday) accent else ink) else Color.Transparent, CircleShape), contentAlignment = Alignment.Center) {
+        Text(
+          day.dayOfWeek.getDisplayName(if (days.size > 3) TextStyle.NARROW_STANDALONE else TextStyle.SHORT_STANDALONE, locale), maxLines = 1,
+          style = MaterialTheme.typography.labelMedium, color = if (isToday) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Box(Modifier.size(dayCircle()).background(if (isToday && (chosen || selected == null)) accent else if (chosen) ink else Color.Transparent, CircleShape), contentAlignment = Alignment.Center) {
           Text(
             day.dayOfMonth.toString(), maxLines = 1,
             style = dayNumber().copy(fontWeight = if (isToday || chosen) FontWeight.SemiBold else FontWeight.Normal),
-            color = if (chosen) MaterialTheme.colorScheme.surface else if (isToday) accent else ink,
+            color = if (chosen || (isToday && selected == null)) MaterialTheme.colorScheme.surface else if (isToday) accent else ink,
           )
         }
       }
@@ -244,206 +184,50 @@ internal fun WeekStrip(start: LocalDate, selected: LocalDate, today: LocalDate, 
   }
 }
 
-/** All-day events over a timeline's columns: a tinted chip each, in its calendar's colour. */
-@Composable
-internal fun AllDayRow(days: List<LocalDate>, occurrences: List<Occurrence>, leading: Dp, onOpen: (Occurrence) -> Unit) {
-  val allDay = occurrences.filter { it.allDay }
-  if (allDay.isEmpty()) return
-  Row(Modifier.fillMaxWidth().padding(start = leading, end = Space.x1, bottom = Space.x1)) {
-    for (day in days) {
-      Column(Modifier.weight(1f).padding(horizontal = 1.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        for (o in allDay.filter { it.on(day) }.take(3)) EventChip(o, onOpen, compact = days.size > 1)
-      }
-    }
-  }
-}
-
-@Composable
-private fun EventChip(o: Occurrence, onOpen: (Occurrence) -> Unit, compact: Boolean) {
-  val c = Color(o.colour)
-  Text(
-    o.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
-    style = (if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelLarge).let { st ->
-      val scale = LocalDensity.current.fontScale
-      val k = if (compact) scale.coerceAtMost(1.3f) / scale else 1f
-      st.copy(fontSize = st.fontSize * k, lineHeight = st.lineHeight * k)
-    },
-    color = MaterialTheme.colorScheme.onSurface,
-    modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.extraSmall).background(c.copy(alpha = 0.22f))
-      .clickable(role = Role.Button) { onOpen(o) }.padding(horizontal = 6.dp, vertical = 3.dp),
-  )
-}
-
-/** An hour's label on the phone's clock: "09:00" on 24 hours, "9 AM" on 12. */
-internal fun hourFormat(context: Context, locale: Locale): DateTimeFormatter =
-  pattern(if (DateFormat.is24HourFormat(context)) "Hm" else "ha", locale)
+/** Whether it is shown over the hours, not among them: an all-day event, or one a day long or more. */
+internal val Occurrence.whole get() = allDay || end - begin >= 24 * 3_600_000L
 
 /**
- * A day or a week of hours, as iPhone's Calendar lays a day out: the hours down the side on the
- * phone's clock, each timed event a tinted block in its calendar's colour from its start to its
- * end (events at the same time side by side), and now as a line in the app's red across today.
- * Opens near now (or at 8 AM on another day). A long press on an empty hour makes an event there.
+ * The all-day events over their columns, one running over several days unbroken. More than fit
+ * wait behind "+2", which opens them all.
  */
 @Composable
-internal fun Timeline(
-  days: List<LocalDate>,
-  occurrences: List<Occurrence>,
-  today: LocalDate,
-  now: LocalTime,
-  onOpen: (Occurrence) -> Unit,
-  onCreate: (LocalDate, Int) -> Unit,
-  modifier: Modifier = Modifier,
-) {
-  val context = LocalContext.current
-  val locale = LocalConfiguration.current.locales[0]
-  val zone = ZoneId.systemDefault()
-  val density = LocalDensity.current
-  // Taller hours at larger text, so a block still holds its title.
-  val hour = 52.dp * density.fontScale.coerceIn(1f, 1.6f)
-  val hourPx = with(density) { hour.toPx() }
-  val gutter = timeGutter()
-  val startHour = if (today in days) (now.hour - 1).coerceIn(0, 16) else 8
-  val scroll = rememberScrollState((startHour * hourPx).toInt())
-  val line = LocalExtras.current.separator
-  val accent = MaterialTheme.colorScheme.primary
-  val hours = remember(locale) { hourFormat(context, locale) }
-  val timed = occurrences.filter { !it.allDay }
-  Box(modifier.fillMaxSize().verticalScroll(scroll)) {
-    Box(Modifier.fillMaxWidth().height(hour * 24 + Space.x4)) {
-      // The hours and their lines.
-      Canvas(Modifier.fillMaxSize().padding(start = gutter)) {
-        for (h in 0..24) drawLine(line, Offset(0f, h * hourPx + 8.dp.toPx()), Offset(size.width, h * hourPx + 8.dp.toPx()), 1f)
-      }
-      for (h in 1 until 24) {
-        Text(
-          LocalTime.of(h, 0).format(hours), style = MaterialTheme.typography.labelSmall.tabular.let { st -> st.copy(fontSize = st.fontSize * (density.fontScale.coerceAtMost(1.4f) / density.fontScale)) },
-          color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.End, maxLines = 1,
-          modifier = Modifier.width(gutter - Space.x2).offset { IntOffset(0, (h * hourPx).toInt()) },
-        )
-      }
-      Row(Modifier.fillMaxSize().padding(start = gutter, top = 8.dp)) {
-        for (day in days) {
-          BoxWithConstraints(
-            Modifier.weight(1f).fillMaxHeight().pointerInput(day) {
-              detectTapGestures(onLongPress = { at -> onCreate(day, (at.y / hourPx).toInt().coerceIn(0, 23)) })
-            },
-          ) {
-            val width = maxWidth
-            val dayStart = day.atStartOfDay(zone).toInstant().toEpochMilli()
-            val dayEnd = day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
-            val placed = remember(timed, day) { lanes(timed.filter { it.begin < dayEnd && it.end > dayStart }, dayStart, dayEnd) }
-            for (p in placed) {
-              val top = (p.from - dayStart) / 60_000f / 60f * hourPx
-              val height = maxOf((p.to - p.from) / 60_000f / 60f * hourPx, with(density) { 22.dp.toPx() })
-              val w = width / p.lanes
-              EventBlock(
-                p.o, compact = days.size > 1,
-                modifier = Modifier.offset { IntOffset((w * p.lane).roundToPx(), top.toInt()) }
-                  .width(w).height(with(density) { height.toDp() }).padding(end = 2.dp, bottom = 1.dp),
-                times = "${zoned(p.o.begin, zone).toLocalTime().format(Clock.time(context, locale))}",
-              ) { onOpen(p.o) }
-            }
-            if (day == today) {
-              val y = now.toSecondOfDay() / 3600f * hourPx
-              Canvas(Modifier.fillMaxWidth().height(10.dp).offset { IntOffset(0, (y - 5.dp.toPx()).toInt()) }) {
-                val mid = size.height / 2
-                drawLine(accent, Offset(0f, mid), Offset(size.width, mid), 2.dp.toPx())
-                drawCircle(accent, 4.dp.toPx(), Offset(0f, mid))
-              }
-            }
-          }
+internal fun AllDayRow(days: List<LocalDate>, occurrences: List<Occurrence>, onOpen: (Occurrence) -> Unit) {
+  val spans = remember(days, occurrences) { spansOf(days.first(), occurrences.filter { it.whole }, days.size) }
+  if (spans.isEmpty()) return
+  var all by remember(days) { mutableStateOf(false) }
+  val count = spans.maxOf { it.line } + 1
+  val fold = count > 3 && !all
+  val shown = if (fold) 2 else count
+  val scale = LocalDensity.current.fontScale
+  val style = MaterialTheme.typography.labelMedium.let { it.copy(fontSize = it.fontSize * (scale.coerceAtMost(1.4f) / scale), lineHeight = it.lineHeight * (scale.coerceAtMost(1.4f) / scale), letterSpacing = it.letterSpacing * 0) }
+  val tall = 24.dp * scale.coerceIn(1f, 1.4f)
+  Row(Modifier.fillMaxWidth().padding(end = Space.x1, bottom = Space.x1), verticalAlignment = Alignment.Bottom) {
+    Box(Modifier.width(timeGutter()).padding(end = Space.x2), contentAlignment = Alignment.CenterEnd) {
+      if (count > 3) Text(
+        if (fold) "+${spans.count { it.line >= shown }}" else "–", style = style.tabular, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.clip(MaterialTheme.shapes.small).clickable(role = Role.Button) { all = !all }.padding(horizontal = Space.x2, vertical = Space.x1),
+      )
+    }
+    BoxWithConstraints(Modifier.weight(1f).height(tall * shown)) {
+      val cell = maxWidth / days.size
+      for (span in spans.filter { it.line < shown }) {
+        val c = Color(span.o.colour)
+        Row(
+          Modifier.offset(x = cell * span.from, y = tall * span.line).width(cell * (span.to - span.from + 1)).height(tall).padding(1.dp)
+            .clip(MaterialTheme.shapes.extraSmall).background(c.copy(alpha = 0.24f)).clickable(role = Role.Button) { onOpen(span.o) },
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          if (span.o.kind == Kind.Reminder) Ring(c, 10.dp, Modifier.padding(start = Space.x1))
+          Text(span.o.title, style = style, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip, modifier = Modifier.padding(horizontal = 6.dp))
         }
       }
     }
   }
 }
 
-private class Placed(val o: Occurrence, val from: Long, val to: Long, var lane: Int = 0, var lanes: Int = 1)
-
-/** Events at overlapping times side by side, each group as wide as it needs, as iOS lays them. */
-private fun lanes(list: List<Occurrence>, dayStart: Long, dayEnd: Long): List<Placed> {
-  val placed = list.map { Placed(it, maxOf(it.begin, dayStart), minOf(maxOf(it.end, it.begin + 15 * 60_000), dayEnd)) }
-    .sortedWith(compareBy({ it.from }, { -it.to }))
-  var group = ArrayList<Placed>()
-  var groupEnd = Long.MIN_VALUE
-  fun close() {
-    val n = (group.maxOfOrNull { it.lane } ?: 0) + 1
-    group.forEach { it.lanes = n }
-    group = ArrayList()
-  }
-  for (p in placed) {
-    if (p.from >= groupEnd && group.isNotEmpty()) close()
-    val taken = group.filter { it.to > p.from }.map { it.lane }.toSet()
-    p.lane = generateSequence(0) { it + 1 }.first { it !in taken }
-    group += p
-    groupEnd = maxOf(groupEnd, p.to)
-  }
-  if (group.isNotEmpty()) close()
-  return placed
-}
-
+/** An open reminder's circle, in its list's colour, where it is too small to tick. */
 @Composable
-private fun EventBlock(o: Occurrence, compact: Boolean, modifier: Modifier, times: String, onClick: () -> Unit) {
-  val c = Color(o.colour)
-  Box(modifier) {
-    Row(
-      Modifier.fillMaxSize().clip(MaterialTheme.shapes.extraSmall).background(c.copy(alpha = 0.2f)).clickable(role = Role.Button, onClick = onClick),
-    ) {
-      Box(Modifier.width(3.dp).fillMaxHeight().background(c))
-      Column(Modifier.padding(horizontal = if (compact) 3.dp else 4.dp, vertical = 2.dp)) {
-        Text(
-          o.title,
-          style = (if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium).let { st ->
-            // A week's narrow columns hold a title only up to 130% text, as iOS's week does.
-            val scale = LocalDensity.current.fontScale
-            val k = if (compact) scale.coerceAtMost(1.3f) / scale else 1f
-            st.copy(fontWeight = FontWeight.SemiBold, fontSize = st.fontSize * k, lineHeight = st.lineHeight * k)
-          },
-          color = MaterialTheme.colorScheme.onSurface, maxLines = if (compact) 3 else 2, overflow = TextOverflow.Ellipsis,
-        )
-        if (!compact) {
-          Text(
-            listOfNotNull(times, o.location).joinToString(" · "), style = MaterialTheme.typography.labelSmall.tabular,
-            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
-          )
-        }
-      }
-    }
-  }
-}
-
-/**
- * One event in a day's list (under the month): its times on the phone's clock (or all-day), a
- * bar in its calendar's colour, its name and place.
- */
-@Composable
-internal fun EventRow(o: Occurrence, day: LocalDate, allDayText: String, onClick: () -> Unit) {
-  val context = LocalContext.current
-  val locale = LocalConfiguration.current.locales[0]
-  val zone = ZoneId.systemDefault()
-  val time = Clock.time(context, locale)
-  val (top, bottom) = when {
-    o.allDay -> allDayText to null
-    else -> {
-      val s = zoned(o.begin, zone)
-      val e = zoned(o.end, zone)
-      (if (s.toLocalDate() < day) null else s.toLocalTime().format(time)) to (if (e.toLocalDate() > day) null else e.toLocalTime().format(time))
-    }
-  }
-  Row(
-    Modifier.fillMaxWidth().clickable(onClick = onClick).semantics(mergeDescendants = true) {}
-      .heightIn(min = Space.row).padding(horizontal = Space.x4, vertical = 10.dp),
-    verticalAlignment = Alignment.CenterVertically,
-  ) {
-    Column(Modifier.width(72.dp * LocalDensity.current.fontScale.coerceIn(1f, 2f))) {
-      Text(top ?: allDayText, style = MaterialTheme.typography.bodyMedium.tabular, maxLines = 1)
-      bottom?.let { Text(it, style = MaterialTheme.typography.bodyMedium.tabular, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1) }
-    }
-    Box(Modifier.width(4.dp).height(36.dp).background(Color(o.colour), MaterialTheme.shapes.extraSmall))
-    Spacer(Modifier.width(Space.x3))
-    Column(Modifier.weight(1f)) {
-      Text(o.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-      o.location?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-    }
-  }
+internal fun Ring(colour: Color, size: Dp, modifier: Modifier = Modifier) {
+  Box(modifier.size(size).border(1.5.dp, colour, CircleShape))
 }

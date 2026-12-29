@@ -229,6 +229,11 @@ internal fun colourOf(raw: String?, fallback: Color = Color(Palette.Smart.TODAY)
 }
 
 /** Asks for a Reminders sync now: what was changed here goes, and Apple's is read. */
+/** A reminder changed outside Reminders' own screens: its alert, its widgets and its sync follow. */
+internal fun remindersChanged(context: android.content.Context) {
+  Work.scope.launch { ReminderAlerts.schedule(context); WidgetUpdates.reminders(context); syncReminders(context) }
+}
+
 private fun syncReminders(context: android.content.Context) {
   phoneAccount(context)?.let {
     ContentResolver.requestSync(it, REMINDERS_AUTHORITY, Bundle().apply {
@@ -263,11 +268,12 @@ fun RemindersPage(engine: AccountInterface, key: Key, nav: Nav) {
   var changes by rememberKept("reminders.changes") { 0 }
   val here = listKey?.let { placeOf(it, lists, stringResource(R.string.app_reminders)) }
   var showDone by rememberSaveable { mutableStateOf(false) }
-  var editing by remember { mutableStateOf<RItem?>(null) }
+  // Its sheet stays open, with what was changed in it, through a rotation; one on each page.
+  var editing by rememberKept<RItem?>("reminders.editing.$listKey") { null }
   // A reminder to open with the list (a widget's or an alert's tap), until it has been found.
   var pendingEditGuid by rememberSaveable { mutableStateOf(listKey?.open) }
-  var listInfo by remember { mutableStateOf<RList?>(null) }
-  var newList by remember { mutableStateOf(false) }
+  var listInfo by rememberKept<RList?>("reminders.info.$listKey") { null }
+  var newList by rememberSaveable { mutableStateOf(false) }
   var deleting by remember { mutableStateOf<RList?>(null) }
   // The library unreadable (cleared by the next read that works): shown apart from a refusal.
   var unreadable by remember { mutableStateOf<String?>(null) }
@@ -340,6 +346,15 @@ fun RemindersPage(engine: AccountInterface, key: Key, nav: Nav) {
   // screen), a pull on the overview, the interval and every change made here keep current.
   val notify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
   fun dated() { if (notifyNeeded(context)) { notifyAsked = true; notify.launch(Manifest.permission.POST_NOTIFICATIONS) } }
+  // And once ever as Reminders opens on one still to ring: made on the iPhone, it needed no date
+  // set here, so nothing asked, and it never rang on this phone.
+  LaunchedEffect(Unit) {
+    val prefs = context.getSharedPreferences("reminder-ask", android.content.Context.MODE_PRIVATE)
+    if (!notifyNeeded(context) || prefs.getBoolean("asked", false)) return@LaunchedEffect
+    val now = System.currentTimeMillis() / 1000
+    val soon = withContext(Dispatchers.IO) { runCatching { engine.remindersDueBetween(now, now + 365 * 86_400L) }.getOrDefault(emptyList()) }
+    if (soon.isNotEmpty()) { prefs.edit().putBoolean("asked", true).apply(); dated() }
+  }
   val undo = LocalUndo.current
 
   /**
@@ -665,8 +680,8 @@ private val COLOUR_NAMES = mapOf(
  */
 @Composable
 private fun ListInfo(list: RList?, onDismiss: () -> Unit, onDone: (String, String?) -> Unit) {
-  var title by remember { mutableStateOf(list?.title ?: "") }
-  var colour by remember { mutableStateOf<String?>(null) }
+  var title by rememberSaveable { mutableStateOf(list?.title ?: "") }
+  var colour by rememberSaveable { mutableStateOf<String?>(null) }
   val current = list?.colour?.let { colourOf(it) }
   val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
   AlertDialog(
@@ -783,7 +798,7 @@ private fun ReminderRowContent(r: RItem, colour: Color, sub: Boolean, onTick: ()
  * to touch; TalkBack hears a checkbox.
  */
 @Composable
-private fun TickCircle(done: Boolean, colour: Color, onTick: () -> Unit) {
+internal fun TickCircle(done: Boolean, colour: Color, onTick: () -> Unit) {
   val fill by animateFloatAsState(if (done) 1f else 0f, moving(Motion.expressiveFast()), label = "tick")
   val said = stringResource(if (done) R.string.reminders_completed else R.string.reminders_not_completed)
   val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
@@ -900,16 +915,16 @@ private fun ToggleRow(icon: Int, colour: Color, title: String, on: Boolean, onCh
 @Composable
 private fun EditSheet(r: RItem, lists: List<RList>, onDismiss: () -> Unit, onSave: (REdit) -> Unit, onDelete: () -> Unit) {
   val zone = ZoneId.systemDefault()
-  var title by remember { mutableStateOf(r.title) }
-  var notes by remember { mutableStateOf(r.notes ?: "") }
-  var hasDate by remember { mutableStateOf(r.dueAt != null) }
-  var allDay by remember { mutableStateOf(r.allDay || r.dueAt == null) }
+  var title by rememberSaveable(r.guid) { mutableStateOf(r.title) }
+  var notes by rememberSaveable(r.guid) { mutableStateOf(r.notes ?: "") }
+  var hasDate by rememberSaveable(r.guid) { mutableStateOf(r.dueAt != null) }
+  var allDay by rememberSaveable(r.guid) { mutableStateOf(r.allDay || r.dueAt == null) }
   val start = r.dueAt?.let { Instant.ofEpochSecond(it).atZone(zone) }
-  var day by remember { mutableStateOf(start?.toLocalDate() ?: LocalDate.now(zone)) }
-  var time by remember { mutableStateOf(start?.toLocalTime()?.takeUnless { r.allDay } ?: LocalTime.of(9, 0)) }
-  var flagged by remember { mutableStateOf(r.flagged) }
-  var priority by remember { mutableStateOf(r.priority) }
-  var listGuid by remember { mutableStateOf(r.listGuid) }
+  var day by rememberSaveable(r.guid) { mutableStateOf(start?.toLocalDate() ?: LocalDate.now(zone)) }
+  var time by rememberSaveable(r.guid) { mutableStateOf(start?.toLocalTime()?.takeUnless { r.allDay } ?: LocalTime.of(9, 0)) }
+  var flagged by rememberSaveable(r.guid) { mutableStateOf(r.flagged) }
+  var priority by rememberSaveable(r.guid) { mutableStateOf(r.priority) }
+  var listGuid by rememberSaveable(r.guid) { mutableStateOf(r.listGuid) }
   var pickDay by remember { mutableStateOf(false) }
   var pickTime by remember { mutableStateOf(false) }
 
@@ -952,7 +967,8 @@ private fun EditSheet(r: RItem, lists: List<RList>, onDismiss: () -> Unit, onSav
         }
         if (hasDate) {
           row {
-            Row(Modifier.fillMaxWidth().heightIn(min = Space.row).padding(start = 56.dp, end = Space.x4), horizontalArrangement = Arrangement.spacedBy(Space.x2), verticalAlignment = Alignment.CenterVertically) {
+            // The time under the day where larger text leaves no room beside it.
+            androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth().heightIn(min = Space.row).padding(start = 56.dp, end = Space.x4, top = Space.x2, bottom = Space.x2), horizontalArrangement = Arrangement.spacedBy(Space.x2), verticalArrangement = Arrangement.spacedBy(Space.x2), itemVerticalAlignment = Alignment.CenterVertically) {
               Chip(day.format(dayFormat)) { pickDay = true }
               if (!allDay) Chip(time.format(Clock.time(LocalContext.current))) { pickTime = true }
             }

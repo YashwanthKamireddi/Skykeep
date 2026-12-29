@@ -201,7 +201,7 @@ private fun span(idx: PIndex, range: String): String? {
   }
 }
 
-/** Photos handed to another app: each fetched at the viewer's size and shared as one copy. */
+/** Photos handed to another app: each fetched at the viewer's size and shared as one copy; how many couldn't be is said. */
 internal suspend fun share(context: Context, engine: AccountInterface, ids: List<String>) {
   val uris = withContext(Dispatchers.IO) {
     // Copies shared before stay a day (the app they went to may still be reading), then go.
@@ -217,6 +217,8 @@ internal suspend fun share(context: Context, engine: AccountInterface, ids: List
       FileProvider.getUriForFile(context, "${context.packageName}.share", file)
     }
   }
+  val missing = ids.size - uris.size
+  if (missing > 0) android.widget.Toast.makeText(context, context.resources.getQuantityString(R.plurals.photos_not_fetched, missing, missing), android.widget.Toast.LENGTH_LONG).show()
   if (uris.isEmpty()) return
   val send = if (uris.size == 1) Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris[0]).setType("*/*")
   else Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris)).setType("*/*")

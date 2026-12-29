@@ -1,5 +1,6 @@
 {
   "common": {
+    "capsLockOn": "Caps Lock aktif",
     "cancel": "Batalkan",
     "done": "Selesai",
     "delete": "Hapus",
@@ -60,7 +61,15 @@
     "didntUpdate": "Tidak diperbarui",
     "off": "Sinkronisasi Mati",
     "turnOn": "Nyalakan",
-    "photosPreparing": "Apple masih menyiapkan pustaka foto Anda. Pustaka akan muncul di sini setelah siap."
+    "photosPreparing": "Apple masih menyiapkan pustaka foto Anda. Pustaka akan muncul di sini setelah siap.",
+    "offIn": {
+      "photos": "Foto dimatikan di Pengaturan › App yang Menggunakan iCloud.",
+      "drive": "iCloud Drive dimatikan di Pengaturan › App yang Menggunakan iCloud.",
+      "notes": "Catatan dimatikan di Pengaturan › App yang Menggunakan iCloud.",
+      "reminders": "Pengingat dimatikan di Pengaturan › App yang Menggunakan iCloud.",
+      "contacts": "Kontak dimatikan di Pengaturan › App yang Menggunakan iCloud.",
+      "calendar": "Kalender dimatikan di Pengaturan › App yang Menggunakan iCloud."
+    }
   },
   "settings": {
     "yourAppleAccount": "Akun Apple Anda",
@@ -153,6 +162,13 @@
     "exportCancelled": "Ekspor dibatalkan. Tidak ada yang tertinggal.",
     "exportedTo": "Diekspor ke {folder}",
     "thisComputer": "Komputer Ini",
+    "keepAll": "Simpan Semua File di Komputer Ini",
+    "keepAllChecking": "Memeriksa apa yang perlu diunduh…",
+    "keepAllDownloading": "{done} dari {total} diunduh",
+    "keepAllShort": "Perlu {size} ruang kosong lagi",
+    "keepAllFailedOne": "{count} file belum dapat diunduh",
+    "keepAllFailedMany": "{count} file belum dapat diunduh",
+    "keepAllDone": "{size} di komputer ini",
     "driveFolder": "Folder Drive",
     "driveUpToDate": "Terbaru · {path}",
     "driveFilesWaitingOne": "1 file menunggu — {failure}",
@@ -234,8 +250,6 @@
     "whatSkykeepTalksTo": "Koneksi Skykeep",
     "apple": "Apple",
     "appleReachDesc": "dan setiap alamat di bawahnya, untuk iCloud Anda. Koneksi ini tidak dapat menjangkau apa pun selain itu.",
-    "iphoneIcons": "Ikon App dan Sampul iPhone",
-    "iphoneIconsReachDesc": "App Store Apple, untuk ikon setiap app iPhone yang notifikasinya tiba di sini, dan sampul dari apa yang diputar iPhone. Hanya pengenal app serta judul, artis, dan album lagu yang dikirim, tidak ada apa pun tentang Anda.",
     "calendarAccounts": "Akun Kalender",
     "calendarSubscriptions": "Langganan Kalender",
     "updates": "Pembaruan",
@@ -284,13 +298,14 @@
     "appleAccount": "Akun Apple",
     "reachIcloud": "iCloud",
     "reachGithub": "GitHub",
-    "reachAppStore": "App Store",
     "serverCountOne": "{count} server",
     "serverCountMany": "{count} server",
     "yourData": "Data Anda",
     "onThisComputer": "Di komputer ini",
     "applePassword": "Kata Sandi Akun Apple",
     "neverSent": "Tidak pernah dikirim",
+    "rememberPassword": "Ingat Kata Sandi",
+    "passwordDetailNotKept": "Skykeep membuktikan kepada Apple bahwa Anda mengetahuinya tanpa mengirimkannya. Kata sandi tidak disimpan di komputer ini.",
     "passwordDetail": "Skykeep membuktikan kepada Apple bahwa Anda mengetahuinya tanpa mengirimkannya, dan menyimpannya bersama sesi Anda di keyring sistem.",
     "analytics": "Analitik",
     "skykeepServers": "Server Skykeep",
@@ -307,12 +322,13 @@
     "signingIn": "Sedang masuk",
     "notNow": "Nanti",
     "tryAgainIn": "Coba lagi dalam {wait} dtk",
+    "rememberPassword": "Ingat kata sandi",
     "passwordAssurance": "Kata sandi Anda tidak pernah keluar dari komputer ini.",
     "independence": "Skykeep bersifat independen, bukan buatan Apple.",
     "privacySummary": "Cara Skykeep melindungi privasi Anda",
     "accountOrPasswordIncorrect": "Akun Apple atau kata sandi salah. Periksa keduanya, lalu coba lagi.",
     "privacyDetail1Title": "Dirancang untuk menjaga privasi.",
-    "privacyDetail1Text": "Kata sandi Anda tidak pernah keluar dari komputer ini. Skykeep membuktikan bahwa Anda mengetahui kata sandi tersebut tanpa mengirimkannya, lalu menyimpan sesi Anda di keyring sistem. Skykeep tidak memerlukan akun atau analitik: data iCloud Anda hanya berpindah antara komputer ini dan Apple.",
+    "privacyDetail1Text": "Kata sandi Anda tidak pernah keluar dari komputer ini. Skykeep membuktikan bahwa Anda mengetahui kata sandi tersebut tanpa mengirimkannya, lalu menyimpan kata sandi dan sesi Anda di keyring sistem. Skykeep tidak memerlukan akun atau analitik: data iCloud Anda hanya berpindah antara komputer ini dan Apple.",
     "privacyDetail2Title": "Kata sandi lengkap Akun Apple Anda.",
     "privacyDetail2Text": "Kata sandi khusus aplikasi hanya memberi aplikasi lain akses ke Mail, Kontak, dan Kalender. Catatan, Pengingat, Drive, dan Foto memerlukan proses masuk penuh dengan kode autentikasi dua faktor, seperti yang digunakan di icloud.com.",
     "privacyDetail3Title": "Akun Apple pribadi.",
@@ -397,7 +413,7 @@
     "tryAgain": "Coba Lagi",
     "webAccessOffTitle": "Data iCloud Anda tidak dapat diakses melalui web",
     "webAccessOffDesc1": "Akun Apple Anda menggunakan Perlindungan Data Lanjutan, tetapi opsi “Akses Data iCloud di Web” dinonaktifkan. Karena itu, Apple tidak mengizinkan aplikasi di luar perangkat Anda — termasuk Skykeep — untuk membaca data iCloud.",
-    "webAccessOffDesc2": "Untuk menggunakan Skykeep, aktifkan opsi tersebut: di iPhone, buka <b>Pengaturan</b>, ketuk nama Anda, pilih <b>iCloud</b>, lalu aktifkan <b>Akses Data iCloud di Web</b>. Setelah itu, masuk kembali ke Skykeep.",
+    "webAccessOffDesc2": "Untuk menggunakan Skykeep, aktifkan opsi tersebut: di iPhone, buka <b>Pengaturan</b>, ketuk nama Anda, pilih <b>iCloud</b>, lalu aktifkan <b>Akses Data iCloud di Web</b>. Setelah itu, klik Coba Lagi.",
     "emptyServices": "Apple belum menyediakan layanan Pengingat, Catatan, iCloud Drive, Kalender, atau Kontak untuk akun ini.",
     "signinBrowserActionTerms": "Masuk di <b>icloud.com</b> pada browser Anda, ikuti petunjuknya, lalu setujui syaratnya. Setelah itu, klik Coba Lagi."
   },
@@ -539,6 +555,7 @@
     "linkPlaceholder": "Ketik atau tempel tautan",
     "linkText": "Teks",
     "linkTextPlaceholder": "Teks yang ditampilkan (opsional)",
+    "linkToSection": "Tautkan ke Bagian",
     "linkWrong": "Itu bukan tautan yang dapat dibuka Catatan. Coba alamat web atau email.",
     "opening": "Membuka",
     "openInDefaultApp": "Buka dengan Aplikasi Bawaan",
@@ -590,7 +607,8 @@
     "openInWindow": "Buka Catatan di Jendela Baru",
     "showFoldersIn": "Tampilkan folder di {name}",
     "hideFoldersIn": "Sembunyikan folder di {name}",
-    "movedNamed": "“{name}” dipindahkan ke Baru Dihapus"
+    "movedNamed": "“{name}” dipindahkan ke Baru Dihapus",
+    "pinLockedElsewhere": "Sematkan catatan terkunci ini di iPhone, iPad, atau Mac Anda."
   },
   "photos": {
     "title": "Judul",
@@ -2218,16 +2236,22 @@
     "meaning": {
       "off": "Tidak dapat melihat atau mengubah apa pun di sini.",
       "read": "Dapat melihat {things} Anda. Tidak dapat menambah, mengubah, atau menghapus.",
+      "readDrive": "Dapat menemukan file Anda dan membaca file teks. Tidak dapat menambah, mengubah, atau menghapus.",
+      "readPhotos": "Dapat menemukan foto Anda menurut tanggal, nama, atau album. Tidak pernah melihat gambarnya. Tidak dapat menambah, mengubah, atau menghapus.",
       "add": "Dapat melihat {things} Anda dan menambahkan yang baru. Tidak dapat mengubah atau menghapus.",
-      "full": "Dapat melihat, menambah, dan mengubah. Bertanya sebelum menghapus."
+      "full": "Dapat melihat, menambah, dan mengubah. Bertanya sebelum menghapus.",
+      "fullNotes": "Dapat melihat catatan Anda, menambahkan yang baru, dan menambahkan teks ke dalamnya. Tidak dapat menghapus.",
+      "fullCalendar": "Dapat melihat, menambah, dan mengubah. Bertanya sebelum menghapus. Tidak pernah mengubah acara yang memiliki tamu."
     },
     "things": {
       "notes": "catatan",
       "reminders": "pengingat",
       "calendar": "acara",
-      "contacts": "kontak"
+      "contacts": "kontak",
+      "drive": "file",
+      "photos": "foto"
     },
-    "lockedNotes": "Catatan terkunci tidak pernah disertakan.",
+    "lockedNotes": "Catatan terkunci dan foto tersembunyi tidak pernah disertakan.",
     "askHeading": "Tanya Dulu",
     "askChanges": "Sebelum menambah atau mengubah apa pun",
     "askAfterOthers": "Setelah membaca sesuatu yang dapat diedit orang lain",
@@ -2353,7 +2377,8 @@
       "sharedNoteWithMany": "Catatan {title} dibagikan dengan {count} orang: apa pun yang ditulis di sana dapat dilihat mereka semua.",
       "sharedNoteOthers": "Catatan {title} dibagikan dengan orang lain: apa pun yang ditulis di sana dapat dilihat semua orang yang ikut berbagi.",
       "publishedNote": "Catatan {title} dipublikasikan: siapa pun yang punya tautannya dapat melihat apa pun yang ditulis di sana.",
-      "noRecentlyDeleted": "Pengingat tidak memiliki Baru Saja Dihapus. Setelah ini tersinkron, tidak dapat dikembalikan.",
+      "undoInActivity": "Anda dapat mengurungkan ini di Aktivitas selama 30 hari.",
+      "cantUndo": "Setelah ini tersinkron, tidak dapat diurungkan.",
       "expired": "Tidak ada jawaban tepat waktu, jadi ditolak. Tidak ada yang berubah."
     },
     "words": {
@@ -2369,7 +2394,17 @@
         "reminderUncompleteMany": "menandai {count} pengingat sebagai belum selesai",
         "noteAdd": "menambahkan catatan ke {place}",
         "noteAppend": "menambahkan teks ke catatan {title}",
-        "eventAdd": "menambahkan acara ke {place}"
+        "eventAdd": "menambahkan acara ke {place}",
+        "reminderUpdateOne": "mengubah pengingat {title}",
+        "reminderUpdateMany": "mengubah {count} pengingat",
+        "reminderDeleteOne": "menghapus pengingat {title}",
+        "reminderDeleteMany": "menghapus {count} pengingat",
+        "eventUpdate": "mengubah acara {title}",
+        "eventUpdateFuture": "mengubah acara {title} dan semua acara mendatang",
+        "eventUpdateAll": "mengubah semua acara dalam seri {title}",
+        "eventDelete": "menghapus acara {title}",
+        "eventDeleteFuture": "menghapus acara {title} dan semua acara mendatang",
+        "eventDeleteAll": "menghapus semua acara dalam seri {title}"
       },
       "did": {
         "reminderAddOne": "{name} menambahkan {title} ke {place}",
@@ -2380,7 +2415,17 @@
         "reminderUncompleteMany": "{name} menandai {count} pengingat sebagai belum selesai",
         "noteAdd": "{name} menambahkan catatan {title} ke {place}",
         "noteAppend": "{name} menambahkan teks ke catatan {title}",
-        "eventAdd": "{name} menambahkan acara {title} ke {place}"
+        "eventAdd": "{name} menambahkan acara {title} ke {place}",
+        "reminderUpdateOne": "{name} mengubah pengingat {title}",
+        "reminderUpdateMany": "{name} mengubah {count} pengingat",
+        "reminderDeleteOne": "{name} menghapus pengingat {title}",
+        "reminderDeleteMany": "{name} menghapus {count} pengingat",
+        "eventUpdate": "{name} mengubah acara {title}",
+        "eventUpdateFuture": "{name} mengubah acara {title} dan semua acara mendatang",
+        "eventUpdateAll": "{name} mengubah semua acara dalam seri {title}",
+        "eventDelete": "{name} menghapus acara {title}",
+        "eventDeleteFuture": "{name} menghapus acara {title} dan semua acara mendatang",
+        "eventDeleteAll": "{name} menghapus semua acara dalam seri {title}"
       },
       "read": {
         "noteOne": "{name} membaca {count} catatan",
@@ -2391,6 +2436,10 @@
         "eventMany": "{name} membaca {count} acara",
         "contactOne": "{name} membaca {count} kontak",
         "contactMany": "{name} membaca {count} kontak",
+        "fileOne": "{name} membaca {count} file",
+        "fileMany": "{name} membaca {count} file",
+        "photoOne": "{name} membaca {count} foto",
+        "photoMany": "{name} membaca {count} foto",
         "title": "{name} membaca {title}"
       },
       "triedRead": "{name} mencoba membaca {service}",
@@ -2400,13 +2449,42 @@
       "allDay": "{date}, sepanjang hari",
       "addsOne": "Menambahkan {count} karakter",
       "addsMany": "Menambahkan {count} karakter",
+      "goesOne": "{place}. Subtugasnya ikut dihapus.",
+      "goesMany": "{place}. {count} subtugasnya ikut dihapus.",
+      "change": "{field}: {from} → {to}",
+      "field": {
+        "title": "Judul",
+        "notes": "Catatan",
+        "due": "Jatuh tempo",
+        "flag": "Tanda",
+        "priority": "Prioritas",
+        "list": "Daftar",
+        "when": "Waktu",
+        "location": "Lokasi",
+        "calendar": "Kalender"
+      },
+      "fact": {
+        "none": "Tidak ada",
+        "on": "Aktif",
+        "off": "Nonaktif"
+      },
+      "priority": {
+        "none": "Tidak ada",
+        "low": "Rendah",
+        "medium": "Sedang",
+        "high": "Tinggi"
+      },
       "others": {
         "note": "{title}, catatan yang mungkin dibagikan dengan orang lain",
         "noteShared": "{title}, catatan yang dibagikan seseorang kepada Anda",
         "noteSharedBy": "{title}, catatan yang dibagikan {owner} kepada Anda",
         "reminder": "{title}, pengingat dalam daftar yang mungkin dibagikan dengan orang lain",
         "eventTheirs": "{title}, acara di kalender yang dikelola orang lain",
-        "eventInvite": "{title}, acara yang mungkin merupakan undangan dari orang lain"
+        "eventInvite": "{title}, acara yang mungkin merupakan undangan dari orang lain",
+        "file": "{title}, file yang mungkin berisi teks dari orang lain",
+        "fileShared": "{title}, yang dibagikan seseorang kepada Anda di Drive",
+        "fileSharedBy": "{title}, yang dibagikan {owner} kepada Anda di Drive",
+        "photo": "{title}, foto di Pustaka Bersama Anda"
       },
       "why": "{name} membaca {what}. Teks yang ditulis orang lain bisa mengarahkan {name}. Izinkan perubahan ini?"
     },
@@ -2445,6 +2523,12 @@
       "changedSince": "Ini diubah setelah ditambahkan, jadi Urungkan tidak akan menghapusnya: perubahan berikutnya akan ikut terhapus.",
       "repeatingMoved": "Pengingat berulang ini sudah berpindah ke tanggal berikutnya, dan itu tidak dapat dibatalkan dari sini.",
       "noteChanged": "Catatan telah berubah sejak itu, dan teks yang ditambahkan tidak lagi berada di akhir.",
+      "changedAgain": "Yang diubah lagi setelahnya tetap seperti sekarang.",
+      "sentForGood": "iCloud sudah memiliki perubahan ini, dan Skykeep tidak dapat membatalkannya.",
+      "goneSince": "Ini sudah tidak ada, jadi tidak ada yang perlu dikembalikan.",
+      "alreadyBack": "Pengingat ini sudah kembali.",
+      "listGone": "Daftar tempat ini berada sudah tidak ada, jadi tidak dapat dikembalikan.",
+      "eventHeld": "Acara ini tidak dapat dikembalikan dari sini: kini ada tamunya, atau kalendernya tidak dapat diubah.",
       "notRunning": "Koneksi belum berjalan. Coba lagi sebentar lagi.",
       "notWaiting": "Permintaan ini tidak lagi menunggu: sudah dijawab, waktunya habis, atau app menghentikannya.",
       "nameLength": "Koneksi memerlukan nama sepanjang 1 hingga 60 karakter.",
@@ -2457,48 +2541,6 @@
       "davPortInUse": "Port {port} sudah digunakan oleh program lain. Pilih port lain.",
       "davListenFailed": "Tidak dapat mendengarkan di port {port}: {reason}"
     }
-  },
-  "phone": {
-    "title": "iPhone",
-    "show": "Tampilkan Notifikasi iPhone",
-    "pair": "Pasangkan iPhone…",
-    "cancel": "Batal",
-    "unsupported": "Segera hadir di sistem ini.",
-    "code": "Pastikan iPhone Anda menampilkan {code}, lalu ketuk Pasangkan di iPhone.",
-    "status": {
-      "noBluetooth": "Bluetooth mati, atau komputer ini tidak memilikinya.",
-      "notPaired": "Belum ada iPhone yang dipasangkan.",
-      "pairing": "Di iPhone, buka Pengaturan › Bluetooth dan biarkan terbuka.",
-      "away": "Tidak di dekat sini. Notifikasi datang lagi saat kembali dalam jangkauan.",
-      "connecting": "Menghubungkan…",
-      "needsSharing": "Di iPhone, buka Pengaturan › Bluetooth, ketuk ⓘ di samping komputer ini, lalu nyalakan Bagikan Notifikasi Sistem.",
-      "live": "Notifikasi masuk",
-      "recovering": "Mengatur ulang Bluetooth…"
-    },
-    "snapConnect": "Skykeep dari Snap Store memerlukan izin untuk memakai Bluetooth. Jalankan ini sekali di terminal, lalu nyalakan lagi:",
-    "apps": {
-      "title": "Izinkan pemberitahuan dari",
-      "none": "App di iPhone Anda muncul di sini setelah mengirim pemberitahuan.",
-      "try": "Coba: minta Siri di iPhone menyetel timer 5 detik. Setiap app muncul di sini setelah mengirim pemberitahuan."
-    },
-    "previews": "Tampilkan Pratinjau",
-    "replyHint": "Balas pesan langsung dari pemberitahuannya. Pertama kali, di iPhone buka Pengaturan › Bluetooth, ketuk ⓘ di samping komputer ini, lalu nyalakan Tampilkan Pemberitahuan."
-  },
-  "reply": {
-    "to": "Balas {name}",
-    "placeholder": "Pesan",
-    "send": "Kirim",
-    "sending": "Mengirim dari iPhone Anda…",
-    "hint": "Dikirim dari iPhone Anda. Enter untuk mengirim, Shift-Enter untuk baris baru.",
-    "notAllowed": "iPhone Anda belum mengizinkan komputer ini mengirim pesan. Di iPhone, buka Pengaturan › Bluetooth, ketuk ⓘ di samping komputer ini, lalu nyalakan Tampilkan Pemberitahuan.",
-    "unknownSender": "Tidak bisa dipastikan pesan ini dari siapa, jadi tidak ada yang dikirim. Balas di iPhone.",
-    "notPaired": "iPhone Anda tidak dipasangkan dengan komputer ini.",
-    "off": "Pemberitahuan iPhone mati di Skykeep.",
-    "gone": "Pesan ini sudah tidak ada.",
-    "timeout": "iPhone Anda tidak menjawab. Pastikan ada di dekat Anda dengan Bluetooth menyala.",
-    "unsupported": "Membalas belum tersedia di sistem ini.",
-    "failed": "Tidak bisa mengirim: {why}",
-    "maybeSent": "iPhone Anda tidak mengonfirmasinya, tapi mungkin sudah mengirimnya. Periksa Pesan di iPhone sebelum mengirim lagi."
   },
   "empty": {
     "noResults": "Tidak Ada Hasil",

@@ -12,11 +12,15 @@ The longer answers people usually want:
 
 **Does it keep my password?** Yes, in your system keyring (Windows Credential Manager, GNOME Keyring or KWallet, the Android Keystore) and nowhere else. Apple ends web sessions every few days, and this is how Skykeep signs back in without asking you again. Signing out deletes it.
 
-**Can it send my data anywhere else?** No. The engine's DNS resolver won't look up any host that isn't Apple's. A calendar server you add gets its own connection, locked to that server.
+**Can it send my data anywhere else?** No. The engine's DNS resolver won't look up any host that isn't Apple's. A calendar server you add gets its own connection, locked to that server. The one exception is yours to make: an AI app you add in Connections can read what you let it, and may send that to the company behind it.
 
 **Is it official?** No. Skykeep is an independent open-source project that uses the same web services icloud.com uses.
 
 **Could it get my account locked?** It's built not to. A refused password makes it wait longer before each new try, that wait survives restarts, and it stops as soon as Apple says an account is locked or rate-limited.
+
+**Will a large photo library run into Apple's limits?** Backup downloads three files at a time. When Apple refuses one or the connection drops, it stops, and two minutes later carries on where it left off.
+
+**Can it delete my files by mistake?** Back up iCloud only copies: it never deletes anything, and a photo you delete in iCloud stays in the backup. The iCloud Drive folder works as it does on a Mac: delete a file there and it's deleted from iCloud too, where Recently Deleted keeps it for 30 days.
 
 **What if Apple changes something?** Syncing can pause until I ship an update. Your library is on your disk, so the apps keep opening in the meantime.
 
@@ -99,7 +103,7 @@ Notes, Reminders, Drive and Photos open only to a full sign-in with two-factor, 
 <details>
 <summary>How do I report a problem?</summary>
 
-In Skykeep, open Settings › Software Update › Report a Problem (on Android: Settings › About). Say what went wrong, and if you can, turn on recording while you make it happen again. Skykeep saves a zip to `Downloads/Skykeep` (on Android it hands it to the share sheet) and opens a bug report with your details filled in; drag the zip into it. The zip holds your Skykeep version and system, recent crash notes, and the log of the addresses Skykeep asked with Apple's answer codes. Your name, email and file names are taken out, and passwords, tokens and your library's contents are never in it. You can read every file before it is saved, and nothing is sent until you post it.
+In Skykeep, open Settings › Software Update › Report a Problem (on Android: Settings › About). Say what went wrong, and if you can, turn on recording while you make it happen again. Skykeep saves a zip to `Downloads/Skykeep` (on Android it hands it to the share sheet) and opens a bug report with your details filled in; drag the zip into it. The zip holds your Skykeep version and system, recent crash notes, and the log of the addresses Skykeep asked with Apple's answer codes. Your name, email and file names are taken out, and passwords, tokens and your library are left out. You can read every file before it is saved, and nothing is sent until you post it.
 
 If Skykeep won't open at all, it leaves `Skykeep crash <date>.txt` in `Downloads/Skykeep`. Attach that to a [bug report](https://github.com/YashwanthKamireddi/Skykeep/issues/new?template=bug_report.yml).
 </details>

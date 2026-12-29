@@ -11,6 +11,7 @@
 //! - [`channel`] and [`protocol`]: the user-only channel between the two processes.
 //! - [`mcp`]: the stdio MCP server an AI app starts; it holds no data and no Apple session.
 //! - [`tools`], [`reads`], [`writes`]: what is offered, and how each is answered or made.
+//! - [`files`] and [`photos`]: what is read of iCloud Drive and Photos, which are only read.
 //! - [`policy`] and [`guard`]: what a connection may do, and the guards around it.
 //! - [`words`]: what a connection did or asks, in parts the window says in its reader's language.
 //!
@@ -22,8 +23,10 @@ pub mod broker;
 pub mod channel;
 pub mod dav_proto;
 pub mod dav_server;
+pub mod files;
 pub mod guard;
 pub mod mcp;
+pub mod photos;
 pub mod policy;
 pub mod protocol;
 pub mod reads;

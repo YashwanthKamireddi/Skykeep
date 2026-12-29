@@ -134,6 +134,8 @@ pub(crate) async fn note_media_shown(
     if let Ok(made) = tokio::fs::read(&shown).await {
         return Ok(made);
     }
+    // In turn with Photos' own: a note full of photos unpacked them all at once.
+    let _turn = crate::photos::making(true).await?;
     let jpeg = crate::cpu::run(move || {
         if drawing {
             quince_media::drawing_ink(&bytes, dark)

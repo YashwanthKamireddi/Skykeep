@@ -350,6 +350,7 @@ object SendToIphone {
           when (val r = engine.photoBackup(key, file.path, name)) {
             is PBackup.Sent, is PBackup.Duplicate -> "P\t$name"
             is PBackup.Refused -> "F\t$name: ${r.reason}"
+            is PBackup.Full -> "F\t$name: ${r.reason}"
           }
         } else {
           val into = folder ?: run {

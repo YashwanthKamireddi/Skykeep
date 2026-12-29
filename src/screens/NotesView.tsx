@@ -26,7 +26,7 @@ import { carryRuns, runsFit, sameFormatting } from "./notes/rich";
 import { NoteEditor, PICTURE_KEPT_EVENT, refreshTables, type EditorHandle, type EditorStatus } from "./notes/NoteEditor";
 import { FormatPanel } from "./notes/FormatPanel";
 import { NotePicture } from "./notes/NotePicture";
-import { OPEN_NOTE_EVENT } from "./notes/links";
+import { OPEN_NOTE_EVENT, type NoteLink } from "./notes/links";
 import { useReveal } from "../lib/reveal";
 import { Arriving } from "../components/EmptyState";
 import { useArriving, useRevision } from "../lib/sync";
@@ -34,6 +34,7 @@ import { Picker } from "../components/Picker";
 import { holdTyping } from "../lib/updates";
 import { useClock } from "../lib/when";
 import { onFlush } from "../lib/flush";
+import { ReturnFocus } from "../lib/focus";
 import { composing as imeComposing } from "../lib/keys";
 import { keepSame, same } from "../lib/same";
 import { useChosen, useIsChosen, type Chosen } from "../lib/chosen";
@@ -403,11 +404,11 @@ const NoteRow = memo(function NoteRow({
         {note.locked && (
           <LockKeyhole {...icon("sm")} className="note-row-lock" aria-label={t("notes.locked")} />
         )}
-        <span className="note-row-name"><Found text={wordsOnly(note.title) || t("notes.newNote")} words={found} /></span>
+        <span className="note-row-name" dir="auto"><Found text={wordsOnly(note.title) || t("notes.newNote")} words={found} /></span>
       </span>
       <span className="note-row-meta">
         <span className="note-row-when">{listDate(words, note.modifiedAt)}</span>
-        <span className="note-row-snippet">
+        <span className="note-row-snippet" dir="auto">
           {note.locked ? t("notes.locked") : <Found text={wordsOnly(note.snippet ?? "").slice(0, 120) || t("notes.noAdditionalText")} words={found} />}
         </span>
       </span>
@@ -689,8 +690,8 @@ export function NotesView() {
     let cancelled = false;
     read().catch((e) => {
       if (!cancelled) {
+        // Not `loaded`: what could not be read is not said to be empty.
         setError(messageOf(e));
-        setLoaded(true);
       }
     });
     return () => {
@@ -811,7 +812,10 @@ export function NotesView() {
   // A link to another note, followed: that note opened — from All iCloud when the folder in
   // front does not hold it — or, when it is not in this account's notes, said so.
   const following = useRef<string | null>(null);
-  const follow = (guid: string) => {
+  // The section a link names, for the note it is in: a new one each time a link is followed.
+  const [section, setSection] = useState<{ note: string; id: string } | null>(null);
+  const follow = (guid: string, to: string | null = null) => {
+    setSection(to ? { note: guid, id: to } : null);
     if (notes.some((n) => n.guid === guid)) {
       setOpenGuid(guid);
       setDetail(true);
@@ -826,7 +830,10 @@ export function NotesView() {
     followRef.current = follow;
   });
   useEffect(() => {
-    const on = (e: Event) => followRef.current((e as CustomEvent<string>).detail);
+    const on = (e: Event) => {
+      const { note, section: to } = (e as CustomEvent<NoteLink>).detail;
+      followRef.current(note, to);
+    };
     window.addEventListener(OPEN_NOTE_EVENT, on);
     return () => window.removeEventListener(OPEN_NOTE_EVENT, on);
   }, []);
@@ -897,6 +904,15 @@ export function NotesView() {
    */
   const pending = useRef<{ guid: string; body: string; runs: Run[] | null } | null>(null);
   /**
+   * Edits the library couldn't take (a full disk, a locked file), by their note, with what each
+   * was typed over. Kept until it can: shown when its note is opened again, and tried again with
+   * every sync and save. One slot held them all, and typing in another note dropped the first.
+   */
+  const refused = useRef(new Map<string, { body: string; runs: Run[] | null; from: string | null; fromRuns: Run[] | null }>());
+  const flushAgain = useRef<() => unknown>(() => {});
+  /** How many there are, for an update's restart to wait on (`holdTyping`). */
+  const [heldBack, setHeldBack] = useState(0);
+  /**
    * The text Apple last confirmed for the open note: what an edit began from. Sent with each
    * save, so the save can tell an edit made on another device since and keep both.
    */
@@ -938,8 +954,12 @@ export function NotesView() {
       // which saves the words and leaves Apple's formatting as it is.
       api.noteRuns(openGuid).then((runs) => (Array.isArray(runs) ? runs : []), () => null),
     ])
-      .then(([text, runs]) => {
+      .then(([read, readRuns]) => {
         if (cancelled) return;
+        // Typed here and not taken by the library yet: that, not what the library still holds.
+        const mine = refused.current.get(openGuid);
+        const text = mine ? mine.body : read;
+        const runs = mine ? (mine.runs ?? readRuns) : readRuns;
         setLoadedRuns((cur) => (runs !== null ? { guid: openGuid, runs } : cur?.guid === openGuid ? cur : { guid: openGuid, runs: [] }));
         // The library holds no text for it: not yet arrived, or a note Skykeep can't read.
         // Said as such, never an "Opening…" that never ends; the next read after a sync
@@ -1002,11 +1022,14 @@ export function NotesView() {
 
   const flush = useCallback(() => {
     const run = inFlight.current.then(async () => {
-      const next = pending.current;
+      const waiting = refused.current.entries().next().value;
+      const next = pending.current ?? (waiting ? { guid: waiting[0], body: waiting[1].body, runs: waiting[1].runs } : null);
       if (!next) return;
       pending.current = null;
-      const from = base.current?.guid === next.guid ? base.current.text : null;
-      const fromRuns = base.current?.guid === next.guid ? (base.current.runs ?? null) : null;
+      // Typed over what its first refused save was typed over, which the library still holds.
+      const before = refused.current.get(next.guid);
+      const from = before ? before.from : base.current?.guid === next.guid ? base.current.text : null;
+      const fromRuns = before ? before.fromRuns : base.current?.guid === next.guid ? (base.current.runs ?? null) : null;
       // Straight to the library, which keeps it and sends it behind (the outbox): no controls
       // made busy and no list read again for it — every pause in typing did both, and the next
       // save waited behind that read. The outbox's own word, when it has sent it, reads again.
@@ -1019,11 +1042,16 @@ export function NotesView() {
         return null;
       });
       if (saved === null) {
-        // Not sent: the edit goes back in line (unless newer typing already replaced it), to
-        // go with the next pause, the next sync or leaving the note — never dropped.
-        if (!pending.current) pending.current = next;
+        // Not kept: held for its own note, to go with the next pause, the next sync or leaving
+        // the note — never dropped, whatever is typed in another meanwhile.
+        refused.current.set(next.guid, { body: next.body, runs: next.runs, from, fromRuns });
+        setHeldBack(refused.current.size);
+        ahead.current.delete(next.guid);
         return;
       }
+      if (refused.current.delete(next.guid)) setHeldBack(refused.current.size);
+      // It takes them again: the next one held goes now.
+      if (refused.current.size) window.setTimeout(() => void flushAgain.current(), 0);
       const kept: string = saved;
       // Read ahead before this save, it is not what the note says now.
       ahead.current.delete(next.guid);
@@ -1081,10 +1109,14 @@ export function NotesView() {
     return run;
   }, []);
 
+  useLayoutEffect(() => {
+    flushAgain.current = flush;
+  }, [flush]);
+
   // An edit that could not be sent goes again when a sync has just succeeded — Apple is
   // reachable — rather than waiting for more typing.
   useEffect(() => {
-    if (pending.current) void flush();
+    if (pending.current || refused.current.size) void flush();
   }, [revision, flush]);
 
   const type = useCallback(
@@ -1163,7 +1195,7 @@ export function NotesView() {
     []
   );
   // Words typed and not yet saved: a restart to install an update waits for them (lib/updates).
-  const unsaved = dirty || Boolean(composing?.body.trim());
+  const unsaved = dirty || heldBack > 0 || Boolean(composing?.body.trim());
   useEffect(() => {
     holdTyping("notes", unsaved);
     return () => holdTyping("notes", false);
@@ -1899,7 +1931,7 @@ export function NotesView() {
     if (at < 0) return undefined;
     const near = [order[at + 1], order[at - 1]].filter(
       (n): n is Note =>
-        Boolean(n && !n.locked && n.editable && !ahead.current.has(n.guid) && pending.current?.guid !== n.guid),
+        Boolean(n && !n.locked && n.editable && !ahead.current.has(n.guid) && pending.current?.guid !== n.guid && !refused.current.has(n.guid)),
     );
     if (!near.length) return undefined;
     const when = aheadAt.current;
@@ -2039,8 +2071,9 @@ export function NotesView() {
             const sharedAs = f.sharedBy == null ? null : f.sharedBy ? t("notes.sharedBy", { name: f.sharedBy }) : t("notes.sharedWithYou");
             if (renamingFolder === f.guid) {
               return (
+                <Fragment key={f.guid}>
+                <ReturnFocus to={() => document.querySelector<HTMLElement>(`.notes-folder[data-folder="${CSS.escape(f.guid)}"]`)} />
                 <input
-                  key={f.guid}
                   className="field notes-folder-rename"
                   defaultValue={f.title}
                   aria-label={t("notes.renameNamed", { name: f.title })}
@@ -2054,6 +2087,7 @@ export function NotesView() {
                   }}
                   style={{ "--depth": depth } as React.CSSProperties}
                 />
+                </Fragment>
               );
             }
             const openMenu = (x: number, y: number, alignRight: boolean) =>
@@ -2083,6 +2117,7 @@ export function NotesView() {
                 )}
                 <button
                   className="source-row notes-folder"
+                  data-folder={f.guid}
                   aria-current={folder === f.guid}
                   aria-expanded={parent ? !closedFolders.has(f.guid) : undefined}
                   onClick={() => setFolder(f.guid)}
@@ -2151,7 +2186,7 @@ export function NotesView() {
 
       <section className="notes-list" aria-label={t("sidebar.notes")}>
         <header className="pane-head notes-list-head">
-          <PaneTitle count={notes.length === 1 ? t("notes.countOne") : t("notes.countMany", { count: notes.length })}>{heading}</PaneTitle>
+          <PaneTitle count={!loaded ? "\u00a0" : notes.length === 1 ? t("notes.countOne") : t("notes.countMany", { count: notes.length })}>{heading}</PaneTitle>
           <button
             className="icon-button"
             aria-label={t("notes.viewOptions")}
@@ -2493,6 +2528,7 @@ export function NotesView() {
               onPastePictures={pastePictures}
               found={composing ? undefined : foundWords}
               noteGuid={composing ? null : open?.guid}
+              section={!composing && section?.note === open?.guid ? section : null}
             />
           </div>
           {attaching && (

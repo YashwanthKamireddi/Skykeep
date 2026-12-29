@@ -2,6 +2,7 @@ import { useState } from "react";
 import { twelveHourClock } from "../lib/when";
 import { useI18n } from "../lib/i18n";
 import { useSegments } from "./segments";
+import { readTime } from "./timeText";
 
 const PARTS = ["hour", "minute", "second", "dayPeriod"] as const;
 
@@ -93,8 +94,9 @@ export function TimeField({
       settle: () => draft && keep(draft[0], draft[1], draft[2]),
       drop: () => setDraft(null),
       read: (text) => {
-        const parsed = parseTime(text);
-        if (parsed) keep(parsed[0], parsed[1]);
+        const parsed = readTime(text, twelveHourClock(), { am: dayPeriodWord(dateParts, 9), pm: dayPeriodWord(dateParts, 21) });
+        // Seconds are kept only where the field shows them, and left as they were when not named.
+        if (parsed) keep(parsed[0], parsed[1], (seconds === undefined ? null : parsed[2]) ?? sec);
         return parsed !== null;
       },
     },
@@ -116,41 +118,4 @@ export function TimeField({
 /** How this clock writes the morning or evening ("AM", "PM", "午後"). */
 function dayPeriodWord(dateParts: (d: Date, o: Intl.DateTimeFormatOptions) => Intl.DateTimeFormatPart[], hour: number): string {
   return dateParts(new Date(2000, 0, 1, hour), { hour: "numeric" }).find((p) => p.type === "dayPeriod")?.value ?? "";
-}
-
-/** `[hours, minutes]`, or null when the text is not a time. */
-function parseTime(raw: string): [number, number] | null {
-  const t = raw.trim().toLowerCase().replace(/\s+/g, " ");
-  if (!t) return null;
-  if (t === "noon") return [12, 0];
-  if (t === "midnight") return [0, 0];
-  const m = t.match(/^(\d{1,2})(?:[:.h ]?(\d{2}))?\s*(a|am|a\.m\.|p|pm|p\.m\.)?$/);
-  const compact = t.match(/^(\d{3,4})\s*(a|am|p|pm)?$/);
-  let h: number;
-  let min: number;
-  let mer: string | undefined;
-  if (compact && !m?.[2]) {
-    const digits = compact[1];
-    h = Number(digits.slice(0, digits.length - 2));
-    min = Number(digits.slice(-2));
-    mer = compact[2];
-  } else if (m) {
-    h = Number(m[1]);
-    min = m[2] ? Number(m[2]) : 0;
-    mer = m[3];
-  } else {
-    return null;
-  }
-  if (min > 59) return null;
-  if (mer) {
-    if (h < 1 || h > 12) return null;
-    const pm = mer.startsWith("p");
-    h = (h % 12) + (pm ? 12 : 0);
-  } else if (h > 23) {
-    return null;
-  } else if (twelveHourClock() && h >= 1 && h <= 7) {
-    // "3" in a 12-hour clock means the afternoon, as macOS reads it for an event.
-    h += 12;
-  }
-  return [h, min];
 }

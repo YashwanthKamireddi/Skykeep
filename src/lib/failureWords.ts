@@ -12,6 +12,7 @@ import type { Words } from "./i18n";
 export function shortFailure({ t }: Words, kind: string | null | undefined, detail: string | null | undefined): string {
   if (kind === "busy") return t("launcher.busyRetrying");
   if (kind === "offline") return t("launcher.offlineRetrying");
+  if (kind === "sign-in-again") return t("ui.signInAgain");
   if (kind && kind !== "unknown") return t("launcher.didntUpdate");
   const d = (detail ?? "").toLowerCase();
   if (d.includes("busy")) return t("launcher.busyRetrying");

@@ -4,7 +4,7 @@
 // note says it is read-only here and why. This account's own folders and notes are unchanged.
 // node .uiverify/notes-shared.mjs   (ENGINE=webkit for WebKit)
 import { engine, engineName } from "./engine.mjs";
-import { SERVICES, installStub, openScreen } from "./stub.mjs";
+import { choices, SERVICES, installStub, openScreen } from "./stub.mjs";
 const BASE = process.env.URL ?? process.env.BASE ?? "http://localhost:4173";
 const SHARED = "shared/_4f1c/Notes/";
 const b = await engine.launch();
@@ -67,8 +67,8 @@ await page.locator(".note-row", { hasText: "Curtains" }).click({ button: "right"
 await page.locator(".row-menu").first().waitFor({ timeout: 3000 }).catch(() => {});
 await page.getByRole("menuitem", { name: /move to folder/i }).hover().catch(() => {});
 await page.waitForTimeout(300);
-const targets = await page.locator(".row-menu").allInnerTexts();
-ok(targets.length > 1 && !targets.join("\n").includes("Trip plans"), "Move to Folder leaves the shared folder out");
+const targets = await choices(page, "menuitemcheckbox", page.locator(".row-menu").nth(1));
+ok(targets.length > 0 && !targets.join("\n").includes("Trip plans"), "Move to Folder leaves the shared folder out");
 
 await b.close();
 process.exitCode = failures ? 1 : 0;

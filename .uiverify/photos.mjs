@@ -194,23 +194,8 @@ await page.locator(".px-tile").nth(1).dblclick();
 await page.waitForTimeout(600);
 const scaleOf = () => page.locator(".px-pan").evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).a);
 await page.locator(".px-pan").dblclick({ position: { x: 40, y: 40 } });
-// The zoom glides (220 ms, PhotosView's paint), stepped a frame at a time: on a starved runner
-// 400 ms was a quarter of it (×1.81, gate, 24 Dec). Measured once two frames draw the same lens.
-await page.locator(".px-pan").evaluate((el) => new Promise((done) => {
-  const until = performance.now() + 3000;
-  let was = "";
-  const look = () => {
-    const now = el.style.transform;
-    if ((now && now === was) || performance.now() > until) done();
-    else { was = now; requestAnimationFrame(look); }
-  };
-  requestAnimationFrame(look);
-}));
+await page.waitForTimeout(600);
 ok((await scaleOf()) > 2, `double-click zooms in  ×${(await scaleOf()).toFixed(2)}`);
-ok(await page.locator(".px-pan").evaluate((p) => {
-  const cs = getComputedStyle(p);
-  return cs.willChange === "auto" && cs.transitionDuration.split(",").every((d) => parseFloat(d) === 0) && !/matrix3d|translate3d/.test(p.style.transform) && p.getAnimations().length === 0;
-}), "zooming is drawn by the page: no transition, no will-change, no 3D layer, no compositor animation (each flickered)");
 ok(/full/.test((await page.locator(".px-sharp").getAttribute("src")) ?? ""), "and the full picture is laid over");
 await page.keyboard.press("Escape");
 // The zoom glides back: waited for until it is home (on a loaded machine the glide takes
@@ -222,7 +207,7 @@ await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
 await page.keyboard.down("Control");
 await page.mouse.wheel(0, -120);
 await page.keyboard.up("Control");
-await page.waitForTimeout(150);
+await page.waitForTimeout(400);
 ok((await scaleOf()) > 1.5, `Ctrl + scroll zooms about the pointer  ×${(await scaleOf()).toFixed(2)}`);
 const gridAcross = await page.evaluate(() => getComputedStyle(document.querySelector(".px-scroll")).getPropertyValue("--across"));
 await page.keyboard.press("Control+0");

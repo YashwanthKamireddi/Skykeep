@@ -54,6 +54,7 @@ fn show_as_rides_the_save_until_apple_has_it() {
         repeat: None,
         scope: None,
         free,
+        alone: false,
     };
     record_event_save(&mut lib, save("Dentist", Some(true))).unwrap();
     assert_eq!(waiting_free(&lib, "E").unwrap(), Some(true));
@@ -88,6 +89,7 @@ fn event_changes_show_at_once_coalesce_and_survive_a_pass() {
         repeat: None,
         scope: None,
         free: None,
+        alone: false,
     };
     let mut fresh = event("NEW", "Lunch", 2_000_000);
     fresh.etag = None;
@@ -287,6 +289,7 @@ mod apple_calendar {
             repeat: None,
             scope: None,
             free: None,
+            alone: false,
         }
     }
 
@@ -483,6 +486,26 @@ mod apple_calendar {
             .unwrap()
             .iter()
             .any(|r| r.method == reqwest::Method::GET && !r.url.path().contains("detail"))
+    }
+
+    /// An alert, or Show As, changed while the event's earlier save still waits is part of what
+    /// is sent, though the event's own row says nothing new.
+    #[test]
+    fn a_phone_alert_changed_while_a_save_waits_is_sent_with_it() {
+        let opened = dentist();
+        let mut l = Library::in_memory().unwrap();
+        assert!(queue_phone_save(&mut l, edit_of(&opened)).unwrap());
+        let later = EventSave {
+            alerts: Some(vec![30]),
+            free: Some(true),
+            ..edit_of(&opened)
+        };
+        assert!(queue_phone_save(&mut l, later.clone()).unwrap());
+        assert!(!queue_phone_save(&mut l, later).unwrap(), "said once");
+        let waiting = l.outbox_pending(CALENDAR).unwrap();
+        assert_eq!(waiting.len(), 1, "one save, amended");
+        let sent: EventSave = serde_json::from_str(&waiting[0].payload).unwrap();
+        assert_eq!((sent.alerts, sent.free), (Some(vec![30]), Some(true)));
     }
 
     /// H2: an event edited on the phone however far from today is sent by its id, against the
@@ -753,5 +776,46 @@ mod apple_calendar {
             "against the phone's version, then Apple's newest"
         );
         assert!(!read_a_window(&server).await);
+    }
+
+    /// A connected app's change to an event that got guests since it was made here: asked of
+    /// Apple as it is sent, and turned down with nothing written, a save and a delete alike.
+    #[tokio::test]
+    async fn a_connected_apps_change_never_reaches_an_event_with_guests() {
+        let server = MockServer::start().await;
+        let mut held = apple_json(&dentist(), "v1");
+        held["invitees"] = serde_json::json!(["E:ana@example.com"]);
+        let body = serde_json::json!({ "Event": [held], "Invitee": [{
+            "guid": "E:ana@example.com", "pGuid": "E", "email": "ana@example.com",
+            "inviteeStatus": "NEEDS-ACTION" }] });
+        Mock::given(method("GET"))
+            .and(path_regex(r".*/ca/eventdetail/.*"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(body))
+            .mount(&server)
+            .await;
+        for delete in [false, true] {
+            let mut l = Library::in_memory().unwrap();
+            calendars(&mut l);
+            l.put_events(&[dentist()]).unwrap();
+            if delete {
+                record_event_delete_alone(&mut l, &dentist(), None).unwrap();
+            } else {
+                let save = EventSave {
+                    alone: true,
+                    ..edit_of(&dentist())
+                };
+                record_event_save(&mut l, save).unwrap();
+            }
+            let p = l.outbox_take(CALENDAR).unwrap().unwrap();
+            let lib = crate::library_lock::LibraryLock::new(l, None);
+            let http = reqwest::Client::new();
+            let answer = send(&lib, &http, &server.uri(), Vec::new(), &p).await;
+            assert!(
+                matches!(&answer, Err(Error::Refused(why)) if why == HAS_GUESTS),
+                "{answer:?}"
+            );
+        }
+        let wrote = server.received_requests().await.unwrap();
+        assert!(wrote.iter().all(|r| r.method == reqwest::Method::GET));
     }
 }
