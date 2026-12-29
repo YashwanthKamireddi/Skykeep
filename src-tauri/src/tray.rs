@@ -3,10 +3,10 @@
 use crate::apps;
 use crate::quit::shutdown;
 use crate::windows::show_window;
-#[cfg(target_os = "linux")]
-use crate::{bus, login};
 #[cfg(not(target_os = "linux"))]
 use crate::words;
+#[cfg(target_os = "linux")]
+use crate::{bus, login};
 #[cfg(target_os = "linux")]
 use std::sync::atomic::{AtomicBool, Ordering};
 #[cfg(target_os = "linux")]
