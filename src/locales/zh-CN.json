@@ -2227,6 +2227,8 @@
     "meaning": {
       "off": "无法查看或更改这里的任何内容。",
       "read": "可以查看你的{things}，不能添加、更改或删除。",
+      "readDrive": "可以查找你的文件并读取文本文件，不能添加、更改或删除。",
+      "readPhotos": "可以按日期、名称或相簿查找你的照片，绝不会看到图片本身。不能添加、更改或删除。",
       "add": "可以查看你的{things}并添加新的，不能更改或删除。",
       "full": "可以查看、添加和更改。删除前会询问。",
       "fullNotes": "可以查看你的备忘录、添加新的，并在其中添加内容。不能删除。",
@@ -2236,9 +2238,11 @@
       "notes": "备忘录",
       "reminders": "提醒事项",
       "calendar": "日程",
-      "contacts": "联系人"
+      "contacts": "联系人",
+      "drive": "文件",
+      "photos": "照片"
     },
-    "lockedNotes": "已锁定的备忘录永远不会包含在内。",
+    "lockedNotes": "已锁定的备忘录和已隐藏的照片永远不会包含在内。",
     "askHeading": "先询问",
     "askChanges": "添加或更改任何内容之前",
     "askAfterOthers": "读取他人可编辑的内容之后",
@@ -2423,6 +2427,10 @@
         "eventMany": "{name} 读取了 {count} 个日程",
         "contactOne": "{name} 读取了 {count} 位联系人",
         "contactMany": "{name} 读取了 {count} 位联系人",
+        "fileOne": "{name} 读取了 {count} 个文件",
+        "fileMany": "{name} 读取了 {count} 个文件",
+        "photoOne": "{name} 读取了 {count} 张照片",
+        "photoMany": "{name} 读取了 {count} 张照片",
         "title": "{name} 读取了{title}"
       },
       "triedRead": "{name} 试图读取{service}",
@@ -2463,7 +2471,11 @@
         "noteSharedBy": "{title}，一条 {owner} 与你共享的备忘录",
         "reminder": "{title}，一个位于可能已与他人共享的列表中的提醒事项",
         "eventTheirs": "{title}，一个位于他人管理的日历中的日程",
-        "eventInvite": "{title}，一个可能来自他人邀请的日程"
+        "eventInvite": "{title}，一个可能来自他人邀请的日程",
+        "file": "{title}，一个可能包含他人所写文字的文件",
+        "fileShared": "{title}，他人在云盘中与你共享的项目",
+        "fileSharedBy": "{title}，{owner} 在云盘中与你共享的项目",
+        "photo": "{title}，一张共享图库中的照片"
       },
       "why": "{name} 读取了{what}。他人写下的文字可能会左右 {name}。允许这项更改吗？"
     },

@@ -23,11 +23,11 @@ import { api, SYNCED } from "../lib/ipc";
 import { useInUse, useTick } from "../lib/inUse";
 import {
   CHANGED,
-  levelsFor,
   SERVICES,
   coalesced,
   connectionsApi,
   levelOf,
+  levelsFor,
   meaningOf,
   showApproval,
   useWaiting,

@@ -1,10 +1,13 @@
-//! The read tools, answered from the library on this computer and nothing else: no read ever
-//! reaches Apple, so a connection adds no traffic to the account, and an answer takes
-//! milliseconds. Every text handed over has its hidden steering characters taken out, every
-//! item says where it came from, locked notes never appear, and every list is bounded.
+//! The read tools, answered from the library on this computer and nothing else, so an answer
+//! takes milliseconds and a connection adds no traffic to the account. The one read that may
+//! reach Apple is a Drive file's text (`drive_read`, files.rs), when it isn't on this computer.
+//! Every text handed over has its hidden steering characters taken out, every item says where it
+//! came from, locked notes and hidden photos never appear, and every list is bounded.
 
 use crate::args::Args;
+use crate::files::{self, Here};
 use crate::guard::visible;
+use crate::photos;
 use crate::protocol::ToolError;
 use crate::times;
 use crate::words::{Noun, Others, Priority, Source};
@@ -63,14 +66,17 @@ pub fn answer(
     services: &[&'static str],
     now: i64,
     zone: &TimeZone,
+    here: Here<'_>,
 ) -> Result<Read, ToolError> {
     match tool {
-        "search" => search(library, args, services, zone),
+        "search" => search(library, args, services, zone, here),
         "notes_search" => notes_search(library, args),
         "notes_get" => notes_get(library, args),
         "reminders_list" => reminders_list(library, args, now, zone),
         "calendar_events" => calendar_events(library, args, now, zone),
         "contacts_search" => contacts_search(library, args),
+        "drive_search" => files::drive_search(library, args, zone, here),
+        "photos_search" => photos::photos_search(library, args, zone),
         other => Err(ToolError::new(
             "unknown_tool",
             format!("There is no read tool called {other}."),
@@ -87,7 +93,7 @@ pub(crate) fn library_error(e: &quince_core::Error) -> ToolError {
     )
 }
 
-fn plural(n: usize, one: &str, many: &str) -> String {
+pub(crate) fn plural(n: usize, one: &str, many: &str) -> String {
     if n == 1 {
         format!("1 {one}")
     } else {
@@ -710,13 +716,15 @@ struct Hits {
 }
 
 /// One search over every service this connection may read, and no other: one it may not is
-/// not asked about, and not named. Each found by the library's own index (quince-core
-/// search.rs), marked as its own service's tool marks it.
+/// not asked about, and not named. Each is found by the library's own index (quince-core
+/// search.rs), or by its own tool's search for Drive and Photos, and marked as that tool marks
+/// it.
 fn search(
     library: &Library,
     args: &Args,
     services: &[&'static str],
     zone: &TimeZone,
+    here: Here<'_>,
 ) -> Result<Read, ToolError> {
     let query = args.text("query")?;
     let limit = args.int_in("limit", 1, 20)?.unwrap_or(5) as usize;
@@ -733,6 +741,8 @@ fn search(
             ),
             "calendar" => (Noun::Event, search_events(library, &query, limit, zone)?),
             "contacts" => (Noun::Contact, search_contacts(library, &query, limit)?),
+            "drive" => (Noun::File, search_drive(library, &query, limit, here)?),
+            "photos" => (Noun::Photo, search_photos(library, &query, limit, zone)?),
             // A service this search doesn't know how to mark is not read by it.
             _ => continue,
         };
@@ -883,6 +893,76 @@ fn search_events(
         });
     }
     Ok(hits)
+}
+
+/// What a service's own tool found, as hits: `one` takes each from what the tool says of it.
+fn hits_of(read: Read, list: &str, one: impl Fn(&Value) -> Found) -> Hits {
+    Hits {
+        found: read.value[list]
+            .as_array()
+            .map(|items| items.iter().map(one).collect())
+            .unwrap_or_default(),
+        more: read.value["truncated"] == true,
+        others: read.others,
+    }
+}
+
+/// A text of an item, unless it is empty.
+fn said(item: &Value, name: &str) -> Option<String> {
+    item[name]
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+}
+
+fn search_drive(
+    library: &Library,
+    query: &str,
+    limit: usize,
+    here: Here<'_>,
+) -> Result<Hits, ToolError> {
+    let wanted = files::Wanted {
+        query: Some(query.to_string()),
+        ..files::Wanted::default()
+    };
+    let read = files::search(library, &wanted, limit, here)?;
+    Ok(hits_of(read, "files", |f| Found {
+        id: said(f, "id").unwrap_or_default(),
+        title: said(f, "name").unwrap_or_default(),
+        detail: said(f, "path"),
+        when: said(f, "modified"),
+        all_day: false,
+        within: said(f, "folder"),
+        done: None,
+        shared: f["shared"].clone(),
+        owner: f["owner"].clone(),
+        from_others: f["fromOthers"].clone(),
+    }))
+}
+
+fn search_photos(
+    library: &Library,
+    query: &str,
+    limit: usize,
+    zone: &TimeZone,
+) -> Result<Hits, ToolError> {
+    let wanted = quince_core::photos::PhotoSearch {
+        query: Some(query.to_string()),
+        ..Default::default()
+    };
+    let read = photos::search(library, &wanted, limit, zone)?;
+    Ok(hits_of(read, "photos", |p| Found {
+        id: said(p, "id").unwrap_or_default(),
+        title: said(p, "name").unwrap_or_default(),
+        detail: said(p, "caption"),
+        when: said(p, "taken"),
+        all_day: false,
+        within: None,
+        done: None,
+        shared: p["shared"].clone(),
+        owner: p["owner"].clone(),
+        from_others: p["fromOthers"].clone(),
+    }))
 }
 
 fn search_contacts(library: &Library, query: &str, limit: usize) -> Result<Hits, ToolError> {

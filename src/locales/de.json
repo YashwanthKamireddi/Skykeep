@@ -2227,6 +2227,8 @@
     "meaning": {
       "off": "Kann hier nichts sehen oder ändern.",
       "read": "Kann deine {things} sehen. Kann nichts hinzufügen, ändern oder löschen.",
+      "readDrive": "Kann deine Dateien finden und Textdateien lesen. Kann nichts hinzufügen, ändern oder löschen.",
+      "readPhotos": "Kann deine Fotos nach Datum, Name oder Album finden. Sieht nie die Bilder selbst. Kann nichts hinzufügen, ändern oder löschen.",
       "add": "Kann deine {things} sehen und neue hinzufügen. Kann nichts ändern oder löschen.",
       "full": "Kann sehen, hinzufügen und ändern. Fragt vor dem Löschen.",
       "fullNotes": "Kann deine Notizen sehen, neue hinzufügen und sie ergänzen. Kann nichts löschen.",
@@ -2236,9 +2238,11 @@
       "notes": "Notizen",
       "reminders": "Erinnerungen",
       "calendar": "Ereignisse",
-      "contacts": "Kontakte"
+      "contacts": "Kontakte",
+      "drive": "Dateien",
+      "photos": "Fotos"
     },
-    "lockedNotes": "Gesperrte Notizen sind nie dabei.",
+    "lockedNotes": "Gesperrte Notizen und ausgeblendete Fotos sind nie dabei.",
     "askHeading": "Zuerst fragen",
     "askChanges": "Bevor etwas hinzugefügt oder geändert wird",
     "askAfterOthers": "Nachdem sie etwas gelesen hat, das andere bearbeiten können",
@@ -2423,6 +2427,10 @@
         "eventMany": "{name} hat {count} Ereignisse gelesen",
         "contactOne": "{name} hat {count} Kontakt gelesen",
         "contactMany": "{name} hat {count} Kontakte gelesen",
+        "fileOne": "{name} hat {count} Datei gelesen",
+        "fileMany": "{name} hat {count} Dateien gelesen",
+        "photoOne": "{name} hat {count} Foto gelesen",
+        "photoMany": "{name} hat {count} Fotos gelesen",
         "title": "{name} hat {title} gelesen"
       },
       "triedRead": "{name} hat versucht, {service} zu lesen",
@@ -2463,7 +2471,11 @@
         "noteSharedBy": "{title}, eine Notiz, die {owner} mit dir geteilt hat",
         "reminder": "{title}, eine Erinnerung in einer Liste, die vielleicht mit anderen geteilt ist",
         "eventTheirs": "{title}, ein Ereignis in einem Kalender, den jemand anderes führt",
-        "eventInvite": "{title}, ein Ereignis, das vielleicht eine Einladung von jemand anderem ist"
+        "eventInvite": "{title}, ein Ereignis, das vielleicht eine Einladung von jemand anderem ist",
+        "file": "{title}, eine Datei, die vielleicht Text von jemand anderem enthält",
+        "fileShared": "{title}, von jemandem in Drive mit dir geteilt",
+        "fileSharedBy": "{title}, von {owner} in Drive mit dir geteilt",
+        "photo": "{title}, ein Foto in deiner geteilten Mediathek"
       },
       "why": "{name} hat Folgendes gelesen: {what}. Text, den jemand anderes geschrieben hat, könnte {name} lenken. Diese Änderung erlauben?"
     },

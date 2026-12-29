@@ -2227,6 +2227,8 @@
     "meaning": {
       "off": "Tidak dapat melihat atau mengubah apa pun di sini.",
       "read": "Dapat melihat {things} Anda. Tidak dapat menambah, mengubah, atau menghapus.",
+      "readDrive": "Dapat menemukan file Anda dan membaca file teks. Tidak dapat menambah, mengubah, atau menghapus.",
+      "readPhotos": "Dapat menemukan foto Anda menurut tanggal, nama, atau album. Tidak pernah melihat gambarnya. Tidak dapat menambah, mengubah, atau menghapus.",
       "add": "Dapat melihat {things} Anda dan menambahkan yang baru. Tidak dapat mengubah atau menghapus.",
       "full": "Dapat melihat, menambah, dan mengubah. Bertanya sebelum menghapus.",
       "fullNotes": "Dapat melihat catatan Anda, menambahkan yang baru, dan menambahkan teks ke dalamnya. Tidak dapat menghapus.",
@@ -2236,9 +2238,11 @@
       "notes": "catatan",
       "reminders": "pengingat",
       "calendar": "acara",
-      "contacts": "kontak"
+      "contacts": "kontak",
+      "drive": "file",
+      "photos": "foto"
     },
-    "lockedNotes": "Catatan terkunci tidak pernah disertakan.",
+    "lockedNotes": "Catatan terkunci dan foto tersembunyi tidak pernah disertakan.",
     "askHeading": "Tanya Dulu",
     "askChanges": "Sebelum menambah atau mengubah apa pun",
     "askAfterOthers": "Setelah membaca sesuatu yang dapat diedit orang lain",
@@ -2423,6 +2427,10 @@
         "eventMany": "{name} membaca {count} acara",
         "contactOne": "{name} membaca {count} kontak",
         "contactMany": "{name} membaca {count} kontak",
+        "fileOne": "{name} membaca {count} file",
+        "fileMany": "{name} membaca {count} file",
+        "photoOne": "{name} membaca {count} foto",
+        "photoMany": "{name} membaca {count} foto",
         "title": "{name} membaca {title}"
       },
       "triedRead": "{name} mencoba membaca {service}",
@@ -2463,7 +2471,11 @@
         "noteSharedBy": "{title}, catatan yang dibagikan {owner} kepada Anda",
         "reminder": "{title}, pengingat dalam daftar yang mungkin dibagikan dengan orang lain",
         "eventTheirs": "{title}, acara di kalender yang dikelola orang lain",
-        "eventInvite": "{title}, acara yang mungkin merupakan undangan dari orang lain"
+        "eventInvite": "{title}, acara yang mungkin merupakan undangan dari orang lain",
+        "file": "{title}, file yang mungkin berisi teks dari orang lain",
+        "fileShared": "{title}, yang dibagikan seseorang kepada Anda di Drive",
+        "fileSharedBy": "{title}, yang dibagikan {owner} kepada Anda di Drive",
+        "photo": "{title}, foto di Pustaka Bersama Anda"
       },
       "why": "{name} membaca {what}. Teks yang ditulis orang lain bisa mengarahkan {name}. Izinkan perubahan ini?"
     },

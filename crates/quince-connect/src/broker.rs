@@ -23,9 +23,10 @@ use crate::policy::{decide, level_for, level_name, Decision, Verb};
 use crate::protocol::{self, Answer, Call, Request, Response, ToolError};
 use crate::words::{service_name, About, AllowFor, Consequence, Line, Others, Shared};
 use crate::writes::{self, Item, Plan};
-use crate::{guard, reads, times, tools};
+use crate::{files, guard, reads, times, tools};
 use jiff::tz::TimeZone;
 use quince_core::connections::{Client, Level, NewActivity, NewApproval, NewChange, Paused};
+use quince_core::drive::{DriveFound, DriveItem};
 use quince_core::Library;
 use quince_sync::library_lock::LibraryLock;
 use serde::Serialize;
@@ -62,8 +63,26 @@ pub const WAITING: usize = 20;
 pub const WAITING_PER_CLIENT: usize = 3;
 /// Requests one connection may have in flight at once, on one channel.
 const IN_FLIGHT: usize = 8;
+/// How long a Drive file's contents may take to come before the read gives up.
+const FILE_WITHIN: Duration = Duration::from_secs(60);
+/// Texts fetched from iCloud and kept in memory for the pages after the first, and how long
+/// (seconds): a file not kept on this computer is fetched once, not once a page.
+const TEXTS_KEPT: usize = 4;
+const TEXT_FOR: i64 = 5 * 60;
 /// "Last used" is written at most this often (seconds): a read must not write each time.
 const USED_EVERY: i64 = 60;
+
+/// A file's bytes on their way, or why they can't be had, in words.
+pub type FileBytes =
+    std::pin::Pin<Box<dyn std::future::Future<Output = Result<Vec<u8>, String>> + Send>>;
+
+/// A file's text kept for its next page: which file, which version, and when it was fetched.
+struct TextKept {
+    id: String,
+    etag: String,
+    at: i64,
+    text: Arc<str>,
+}
 
 /// What the broker needs of the app, and tells it.
 pub trait Host: Send + Sync + 'static {
@@ -76,6 +95,17 @@ pub trait Host: Send + Sync + 'static {
     fn new_event_id(&self, calendar: &str) -> String {
         let _ = calendar;
         uuid::Uuid::new_v4().to_string().to_uppercase()
+    }
+    /// Whether a Drive file's contents are all on this computer; `None`: can't tell.
+    fn file_here(&self, item: &DriveItem) -> Option<bool> {
+        let _ = item;
+        None
+    }
+    /// The first `most` bytes of a Drive file: from this computer when they are here, else
+    /// fetched as the app fetches any file.
+    fn file(&self, item: &DriveItem, most: u64) -> FileBytes {
+        let _ = (item, most);
+        Box::pin(async { Err("Files can't be read here.".to_string()) })
     }
     /// A change is waiting for the person: show the card, and a notification.
     fn asked(&self, approval: &ApprovalView);
@@ -186,6 +216,7 @@ pub struct Broker<H: Host> {
     /// What is recorded of reads (last used, Activity lines), kept until the library is free.
     deferred: Mutex<Vec<Deferred>>,
     flushing: std::sync::atomic::AtomicBool,
+    texts: Mutex<Vec<TextKept>>,
 }
 
 /// Something to write down once the library is free.
@@ -354,6 +385,7 @@ impl<H: Host> Broker<H> {
             sockets: AtomicUsize::new(0),
             deferred: Mutex::new(Vec::new()),
             flushing: std::sync::atomic::AtomicBool::new(false),
+            texts: Mutex::new(Vec::new()),
         })
     }
 
@@ -801,9 +833,24 @@ impl<H: Host> Broker<H> {
         let zone = TimeZone::system();
         let tool = spec.name;
         let args = arguments.clone();
-        let read = self
-            .reading(move |l| Ok(reads::answer(l, tool, &Args(&args), &services, at, &zone)))
-            .await??;
+        let read = if tool == "drive_read" {
+            self.drive_read(client, &Args(arguments), at).await?
+        } else {
+            let me = Arc::clone(self);
+            self.reading(move |l| {
+                let here = |item: &DriveItem| me.host.file_here(item);
+                Ok(reads::answer(
+                    l,
+                    tool,
+                    &Args(&args),
+                    &services,
+                    at,
+                    &zone,
+                    &here,
+                ))
+            })
+            .await??
+        };
         if let Some(others) = &read.others {
             let mut state = lock(&self.state);
             let s = state.entry(client.id.clone()).or_default();
@@ -850,6 +897,79 @@ impl<H: Host> Broker<H> {
         });
         self.host.activity();
         Ok(read.value)
+    }
+
+    /// One page of a Drive file's text (files.rs): the file checked in the library first, so
+    /// nothing is fetched for one that is refused; and the connection checked again after, as
+    /// the person may have taken the access back while it came.
+    async fn drive_read(
+        self: &Arc<Self>,
+        client: &Client,
+        args: &Args<'_>,
+        at: i64,
+    ) -> Result<reads::Read, ToolError> {
+        let id = args.text("id")?;
+        let offset = args.int_in("offset", 0, i64::MAX)?.unwrap_or(0);
+        let found = self.reading(move |l| Ok(files::to_read(l, &id))).await??;
+        let text = self.text_of(&found, at).await?;
+        let id = client.id.clone();
+        let now = self
+            .reading(move |l| l.connection(&id))
+            .await?
+            .filter(|c| c.removed_at.is_none())
+            .ok_or_else(removed_error)?;
+        if now.paused_at.is_some() {
+            return Err(paused_error(&now));
+        }
+        if now.level("drive") < Level::Read {
+            return Err(Self::not_allowed(&now, "drive", Verb::Read));
+        }
+        files::page(&found, &text, usize::try_from(offset).unwrap_or(usize::MAX))
+    }
+
+    /// A file's whole text: the one kept from its last page, else its bytes from the app.
+    async fn text_of(&self, found: &DriveFound, at: i64) -> Result<Arc<str>, ToolError> {
+        let item = &found.item;
+        // Here already, it is read again each time: quick, and always as it is now.
+        let etag = item
+            .etag
+            .clone()
+            .filter(|_| self.host.file_here(item) != Some(true));
+        if let Some(etag) = &etag {
+            let mut texts = lock(&self.texts);
+            texts.retain(|t| at - t.at < TEXT_FOR);
+            if let Some(t) = texts
+                .iter()
+                .find(|t| t.id == item.drivewsid && t.etag == *etag)
+            {
+                return Ok(Arc::clone(&t.text));
+            }
+        }
+        // One byte past the most: enough to know a file is larger than its listing said.
+        let bytes = tokio::time::timeout(FILE_WITHIN, self.host.file(item, files::MOST + 1))
+            .await
+            .unwrap_or_else(|_| Err("it took too long to come".to_string()))
+            .map_err(|why| {
+                ToolError::new(
+                    "not_fetched",
+                    format!("Skykeep couldn't get that file from iCloud: {why}"),
+                    "Try again in a moment. If it keeps failing, ask the person to check Skykeep is online and signed in.",
+                )
+            })?;
+        let text: Arc<str> = files::text_of(&bytes)?.into();
+        if let Some(etag) = etag {
+            let mut texts = lock(&self.texts);
+            if texts.len() >= TEXTS_KEPT {
+                texts.remove(0);
+            }
+            texts.push(TextKept {
+                id: item.drivewsid.clone(),
+                etag,
+                at,
+                text: Arc::clone(&text),
+            });
+        }
+        Ok(text)
     }
 
     /// A request turned down, recorded (with its request id, so a retry gets the same answer)
@@ -1389,6 +1509,8 @@ impl<H: Host> Broker<H> {
     /// Every change waiting for the person, denied now: the account was signed out, or its
     /// library set aside for another's.
     pub async fn deny_all_waiting(self: &Arc<Self>) {
+        // The account's files aren't kept past it either.
+        lock(&self.texts).clear();
         let ids: Vec<i64> = lock(&self.waiting).keys().copied().collect();
         self.deny(ids).await;
     }

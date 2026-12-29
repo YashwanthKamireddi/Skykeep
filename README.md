@@ -89,14 +89,14 @@ The whole library, every photo at full size.
 
 ## Works with your AI app, if you want it to
 
-Ask Claude, Codex, Cursor, Gemini CLI, VS Code or LM Studio "what's on this week?", "add firewood to Cabin Weekend" or "find my note about the lake", and it works with your own Notes, Reminders, Calendar and Contacts.
+Ask Claude, Codex, Cursor, Gemini CLI, VS Code or LM Studio "what's on this week?", "add firewood to Cabin Weekend" or "find my note about the lake", and it works with your own Notes, Reminders, Calendar and Contacts. It can also find files in your Drive, read the text ones, and find photos by date, name or album. There it only looks: it changes nothing, and never sees the pictures.
 
 <p align="center"><a href="docs/media/connections-light.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/connections-dark.webp"><source media="(prefers-color-scheme: light)" srcset="docs/media/connections-light.webp"><img src="docs/media/connections-light.webp" width="640" alt="Skykeep asking before a change: Claude wants to add 3 reminders to Cabin Weekend, with Deny and Allow"></picture></a></p>
 
 - **Off until you add an app.** Skykeep has no AI of its own.
 - **You decide.** Choose what each app can see, and Skykeep asks you before each change unless you tell it not to.
 - **Nothing hidden.** Activity lists what each app read and changed, with Undo for nearly every change.
-- **Private if you like.** With LM Studio the model can run on your own computer. Any other app may send what it reads to the company behind it, and locked notes are never shared.
+- **Private if you like.** With LM Studio the model can run on your own computer. Any other app may send what it reads to the company behind it, and locked notes and hidden photos are never shared.
 
 Set it up in Settings › Connections, on Windows and Linux. It speaks MCP, so other apps that do can connect too.
 

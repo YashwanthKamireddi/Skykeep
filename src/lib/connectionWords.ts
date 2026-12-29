@@ -108,14 +108,20 @@ const READ: Record<NonNullable<Extract<LineWords, { key: "read" }>["noun"]>, [Ke
   reminder: ["connections.words.read.reminderOne", "connections.words.read.reminderMany"],
   event: ["connections.words.read.eventOne", "connections.words.read.eventMany"],
   contact: ["connections.words.read.contactOne", "connections.words.read.contactMany"],
+  file: ["connections.words.read.fileOne", "connections.words.read.fileMany"],
+  photo: ["connections.words.read.photoOne", "connections.words.read.photoMany"],
 };
-const OTHERS: Record<Others["from"] | "noteSharedBy", Key> = {
+const OTHERS: Record<Others["from"] | "noteSharedBy" | "fileSharedBy", Key> = {
   note: "connections.words.others.note",
   noteShared: "connections.words.others.noteShared",
   noteSharedBy: "connections.words.others.noteSharedBy",
   reminder: "connections.words.others.reminder",
   eventTheirs: "connections.words.others.eventTheirs",
   eventInvite: "connections.words.others.eventInvite",
+  file: "connections.words.others.file",
+  fileShared: "connections.words.others.fileShared",
+  fileSharedBy: "connections.words.others.fileSharedBy",
+  photo: "connections.words.others.photo",
 };
 
 /** A change's facts, ready for its words. One item is said by its title, several by count. */
@@ -204,7 +210,8 @@ function lineAbout(w: Words, item: { detail: string | null; about?: About | null
 export function whySaid(w: Words, a: Approval): string | null {
   const { t } = w;
   const o = a.others;
-  const key = o && OTHERS[o.from === "noteShared" && o.owner ? "noteSharedBy" : o.from];
+  const from = o && ((o.from === "noteShared" || o.from === "fileShared") && o.owner ? (`${o.from}By` as const) : o.from);
+  const key = from && OTHERS[from];
   if (!o || !key) return a.why;
   const what = t(key, { title: quoted(w, o.title), owner: o.owner ?? "" });
   return t("connections.words.why", { name: a.clientName, what });

@@ -15,6 +15,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 mod changes;
+mod drive_and_photos;
 
 #[derive(Default)]
 struct Told {
@@ -23,6 +24,11 @@ struct Told {
     paused: Vec<String>,
     using: Vec<(String, String)>,
     changed: Vec<String>,
+    /// Drive files' bytes by id, and the ids asked for ([`Host::file`]).
+    files: std::collections::HashMap<String, Vec<u8>>,
+    fetched: Vec<String>,
+    /// Held, a file asked for doesn't come until it is told to.
+    hold: Option<Arc<tokio::sync::Notify>>,
 }
 
 struct TestHost {
@@ -53,6 +59,20 @@ impl Host for TestHost {
         told.using.push((client.name.clone(), service.to_string()));
     }
     fn activity(&self) {}
+    fn file(&self, item: &quince_core::drive::DriveItem, most: u64) -> broker::FileBytes {
+        let mut told = self.told.lock().unwrap();
+        told.fetched.push(item.drivewsid.clone());
+        let bytes = told.files.get(&item.drivewsid).cloned();
+        let hold = told.hold.clone();
+        Box::pin(async move {
+            if let Some(hold) = hold {
+                hold.notified().await;
+            }
+            let mut bytes = bytes.ok_or("the network is down")?;
+            bytes.truncate(usize::try_from(most).unwrap());
+            Ok(bytes)
+        })
+    }
     fn paused(&self, client: &Client) {
         self.told.lock().unwrap().paused.push(client.id.clone());
     }

@@ -1379,6 +1379,27 @@ pub const MIGRATIONS: &[&str] = &[
     UPDATE connection_access SET level = 'read'
         WHERE service = 'contacts' AND level IN ('add', 'full');
     "#,
+    // 77 — Connections may read iCloud Drive and Photos, and only read them: two more services
+    // a level can be given for. Neither is ever more than Read Only, and nor is Contacts (76).
+    // A CHECK can't be changed, so the table is made again with every app's access as it was.
+    // And Drive by when it changed, newest first, for "the latest files" without reading every
+    // one.
+    r#"
+    CREATE TABLE connection_access_made (
+        client_id TEXT NOT NULL REFERENCES connection_clients (id) ON DELETE CASCADE,
+        service   TEXT NOT NULL
+                  CHECK (service IN ('notes', 'reminders', 'calendar', 'contacts', 'drive', 'photos')),
+        level     TEXT NOT NULL CHECK (level IN ('read', 'add', 'full')),
+        PRIMARY KEY (client_id, service),
+        CHECK (level = 'read' OR service NOT IN ('contacts', 'drive', 'photos'))
+    ) STRICT;
+    INSERT INTO connection_access_made (client_id, service, level)
+        SELECT client_id, service, CASE service WHEN 'contacts' THEN 'read' ELSE level END
+        FROM connection_access;
+    DROP TABLE connection_access;
+    ALTER TABLE connection_access_made RENAME TO connection_access;
+    CREATE INDEX drive_by_modified ON drive_items (modified_at DESC, drivewsid);
+    "#,
 ];
 
 /// Migrations that need more than SQL, run in the same transaction as the one numbered.

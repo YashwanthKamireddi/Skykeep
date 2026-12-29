@@ -148,7 +148,7 @@ export function AddSheet({
   const [name, setName] = useState(initialName ?? "");
   // A name the person typed is theirs: choosing another app no longer replaces it.
   const named = useRef(Boolean(initialName));
-  const [levels, setLevels] = useState<Record<Service, Level>>({ notes: "off", reminders: "off", calendar: "off", contacts: "off" });
+  const [levels, setLevels] = useState<Record<Service, Level>>({ notes: "off", reminders: "off", calendar: "off", contacts: "off", drive: "off", photos: "off" });
   const [made, setMade] = useState<{ connection: Connection; setup: Setup; failed: string | null } | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);

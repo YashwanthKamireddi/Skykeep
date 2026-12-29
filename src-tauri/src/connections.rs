@@ -90,6 +90,18 @@ impl Host for AppHost {
         }
     }
 
+    fn file_here(&self, item: &quince_core::drive::DriveItem) -> Option<bool> {
+        crate::mount::file_here(item)
+    }
+
+    fn file(&self, item: &quince_core::drive::DriveItem, most: u64) -> broker::FileBytes {
+        Box::pin(crate::mount::file_bytes(
+            self.app.clone(),
+            item.clone(),
+            most,
+        ))
+    }
+
     fn asked(&self, approval: &ApprovalView) {
         self.app.emit(APPROVAL, approval).ok();
         self.app.emit(CHANGED, ()).ok();

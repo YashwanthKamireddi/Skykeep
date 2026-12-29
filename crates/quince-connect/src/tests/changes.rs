@@ -105,16 +105,10 @@ async fn sent(broker: &Arc<Broker<TestHost>>, service: &str) {
     l.outbox_done(p.id).unwrap();
 }
 
-/// Read and Add changes and deletes nothing, in either service; and Contacts, given Full
-/// Access by an older Skykeep, is only read.
+/// Read and Add changes and deletes nothing, in either service.
 #[tokio::test]
 async fn a_level_below_full_changes_and_deletes_nothing() {
-    let (broker, s) = busy(&[
-        ("reminders", Level::Add),
-        ("calendar", Level::Add),
-        ("contacts", Level::Full),
-    ])
-    .await;
+    let (broker, s) = busy(&[("reminders", Level::Add), ("calendar", Level::Add)]).await;
     trusting(&broker).await;
     for (tool, args) in [
         (
@@ -132,10 +126,6 @@ async fn a_level_below_full_changes_and_deletes_nothing() {
         assert_eq!(err.code, "not_allowed", "{tool}");
     }
     assert!(asked(&broker).is_empty());
-    let status = call(&broker, &s, "skykeep_status", json!({}))
-        .await
-        .unwrap();
-    assert_eq!(status["connection"]["access"]["contacts"], "read");
     let l = broker.host().library().lock().await;
     assert_eq!(pending(&l, "reminders") + pending(&l, "calendar"), 0);
 }
@@ -494,7 +484,8 @@ async fn undo_of_an_event_is_honest() {
 }
 
 /// One search looks only in the services this connection may read, never names or counts
-/// another, never shows a locked note, and marks what others wrote, which makes changes ask.
+/// another, never shows a locked note, a hidden or deleted photo or a file of a deleted folder,
+/// and marks what others wrote, which makes changes ask.
 #[tokio::test]
 async fn search_never_leaks_a_service_that_is_off() {
     let (broker, s) = busy(&[]).await;
@@ -542,6 +533,53 @@ async fn search_never_leaks_a_service_that_is_off() {
         .iter()
         .any(|a| a.service == "reminders" && a.sentence == "read 1 reminder"));
     assert!(lines.iter().all(|a| a.service != "calendar"));
+
+    // Drive and Photos, off: not a word of either, though both hold what is looked for.
+    super::drive_and_photos::drive(&broker).await;
+    {
+        let photo = super::drive_and_photos::photo;
+        let mut hidden = photo("HIDDEN", 1);
+        (hidden.hidden, hidden.title) = (true, Some("Budget receipt".into()));
+        let mut deleted = photo("DELETED", 2);
+        (deleted.deleted, deleted.title) = (true, Some("Budget draft".into()));
+        let mut kept = photo("KEPT", 3);
+        kept.title = Some("Budget board".into());
+        let mut l = broker.host().library().lock().await;
+        l.put_photos(&[hidden, deleted, kept]).unwrap();
+    }
+    let ids = |found: &Value| -> Vec<String> {
+        let hits = found["hits"].as_array().unwrap().iter();
+        hits.map(|h| h["id"].as_str().unwrap().to_string())
+            .collect()
+    };
+    let found = call(&broker, &s, "search", find("budget")).await.unwrap();
+    assert_eq!(
+        found,
+        json!({ "hits": [], "searched": ["notes", "reminders"], "truncated": false })
+    );
+    level("photos", Level::Read).await;
+    let one = json!({ "query": "budget", "limit": 1 });
+    let found = call(&broker, &s, "search", one).await.unwrap();
+    assert_eq!(ids(&found), ["KEPT"]);
+    assert_eq!(found["truncated"], false, "nor that there are others");
+    assert_eq!(found["searched"], json!(["notes", "reminders", "photos"]));
+    // No word in it: nothing is found, never the latest photos and files.
+    level("drive", Level::Read).await;
+    let found = call(&broker, &s, "search", find("?")).await.unwrap();
+    assert_eq!(ids(&found), Vec::<String>::new());
+    let found = call(&broker, &s, "search", find("budget")).await.unwrap();
+    assert_eq!(
+        ids(&found),
+        ["FILE::z::docx", "FILE::z::pdf", "FILE::z::csv", "KEPT"],
+        "the deleted folder's left out"
+    );
+    let found = call(&broker, &s, "search", find("plan")).await.unwrap();
+    let hits = found["hits"].as_array().unwrap();
+    let theirs = hits.iter().find(|h| h["service"] == "drive").unwrap();
+    assert_eq!(
+        (&theirs["fromOthers"], &theirs["owner"]),
+        (&json!(true), &json!("Asha"))
+    );
 
     // What Asha wrote was read: a change the connection is trusted with asks first.
     let trusted = Options {

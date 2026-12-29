@@ -119,6 +119,68 @@ impl DriveItem {
     }
 }
 
+/// What to look for in Drive ([`Library::find_drive`]); each left out asks for nothing.
+#[derive(Debug, Clone, Default)]
+pub struct DriveSearch {
+    /// Words the name or extension begins with, in any order.
+    pub query: Option<String>,
+    /// Inside this folder, at any depth.
+    pub folder: Option<String>,
+    /// Folders alone (`true`), or files alone (`false`).
+    pub folders: Option<bool>,
+    /// Files with one of these extensions, in lower case, or, with none, one of `bare`'s names.
+    pub extensions: Vec<&'static str>,
+    pub bare: Vec<&'static str>,
+    /// Changed at or after this, unix seconds.
+    pub since: Option<i64>,
+}
+
+/// An item of Drive with where it is: only ever one still in Drive, down from its root.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DriveFound {
+    pub item: DriveItem,
+    /// The names of the folders it is in, the outermost first; empty at the top of Drive.
+    pub path: Vec<String>,
+    /// Someone else's: it, or a folder it is in, is shared with this account.
+    pub theirs: bool,
+    /// Whose, as Apple named them.
+    pub owner: Option<String>,
+    /// This account's own, but it or a folder it is in is in a share, so others may change it.
+    pub shared_out: bool,
+}
+
+/// What a folder says of everything in it.
+#[derive(Debug, Clone, Default)]
+struct Above {
+    path: Vec<String>,
+    theirs: bool,
+    owner: Option<String>,
+    shared_out: bool,
+}
+
+impl Above {
+    /// What `item`, itself in this folder, adds to what is said of it.
+    fn with(&self, item: &DriveItem) -> Above {
+        let theirs = self.theirs || item.shared_with_me();
+        Above {
+            path: self.path.clone(),
+            theirs,
+            owner: if theirs {
+                item.share
+                    .as_ref()
+                    .and_then(|s| s.owner.clone())
+                    .or_else(|| self.owner.clone())
+            } else {
+                None
+            },
+            shared_out: !theirs && (self.shared_out || item.share.is_some()),
+        }
+    }
+}
+
+/// Folders already followed up to the top; `None` for one that no longer leads there.
+type Followed = std::collections::HashMap<String, Option<Above>>;
+
 fn now() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -260,6 +322,167 @@ impl Library {
             }
         }
         Ok(found)
+    }
+
+    /// Items of Drive `what` asks for, the latest changed first, at most `limit`, and whether
+    /// there were more. Only what is still in Drive: a folder deleted elsewhere takes its own
+    /// row, not those of what it held, so each found is followed up to the top.
+    ///
+    /// Never the whole Drive in memory: the latest are read off an index, words come from the
+    /// search index, a folder from its own children, and SQLite keeps only a page of them.
+    pub fn find_drive(&self, what: &DriveSearch, limit: usize) -> Result<(Vec<DriveFound>, bool)> {
+        let words = match what.query.as_deref() {
+            // The name and the extension are indexed apart, so "budget.csv" is two words.
+            Some(q) => match crate::search::match_all(&q.replace('.', " ")) {
+                Some(words) => Some(words),
+                None => return Ok((Vec::new(), false)),
+            },
+            None => None,
+        };
+        // `+`: from the words or the folder to the items, never every item in date order.
+        let narrowed = words.is_some() || what.folder.is_some();
+        let modified = if narrowed {
+            "+modified_at"
+        } else {
+            "modified_at"
+        };
+        let sql = format!(
+            "WITH RECURSIVE inside(id) AS (
+                 SELECT drivewsid FROM drive_items WHERE parent_id = ?2
+                 UNION SELECT d.drivewsid FROM drive_items d JOIN inside ON d.parent_id = inside.id
+             )
+             SELECT {ITEM_COLUMNS} FROM drive_items
+             WHERE 1 {}{}{}{}{}
+             ORDER BY {modified} DESC, drivewsid LIMIT ?6 OFFSET ?7",
+            if words.is_some() {
+                " AND drivewsid IN (SELECT d.key FROM search_text CROSS JOIN search_docs d
+                      ON d.id = search_text.rowid
+                      WHERE search_text MATCH ?1 AND d.kind = 'file')"
+            } else {
+                ""
+            },
+            if what.folder.is_some() {
+                " AND drivewsid IN (SELECT id FROM inside)"
+            } else {
+                ""
+            },
+            match what.folders {
+                Some(true) => " AND kind IN ('FOLDER', 'APP_LIBRARY')",
+                Some(false) => " AND kind NOT IN ('FOLDER', 'APP_LIBRARY')",
+                None => "",
+            },
+            if what.extensions.is_empty() && what.bare.is_empty() {
+                ""
+            } else {
+                " AND (lower(extension) IN (SELECT value FROM json_each(?3))
+                       OR (coalesce(extension, '') = ''
+                           AND lower(name) IN (SELECT value FROM json_each(?4))))"
+            },
+            if what.since.is_some() {
+                format!(" AND {modified} >= ?5")
+            } else {
+                String::new()
+            },
+        );
+        let mut stmt = self.conn.prepare(&sql)?;
+        let mut followed = Followed::new();
+        let mut found = Vec::new();
+        // A few more than asked for; where many lead nowhere, ever more at a time.
+        let (mut page, mut from) = (limit + 32, 0);
+        loop {
+            let n = |v: usize| i64::try_from(v).unwrap_or(i64::MAX);
+            let rows = stmt.query_map(
+                params![
+                    words,
+                    what.folder,
+                    crate::id_list(&what.extensions),
+                    crate::id_list(&what.bare),
+                    what.since,
+                    n(page),
+                    n(from)
+                ],
+                item_from_row,
+            )?;
+            let mut read = 0;
+            for row in rows {
+                read += 1;
+                if let Some(one) = self.drive_placed(row?, &mut followed)? {
+                    if found.len() == limit {
+                        return Ok((found, true));
+                    }
+                    found.push(one);
+                }
+            }
+            if read < page {
+                return Ok((found, false));
+            }
+            from += page;
+            page *= 4;
+        }
+    }
+
+    /// One item with where it is, by its id; `None` for one not in Drive (any longer).
+    pub fn drive_found(&self, drivewsid: &str) -> Result<Option<DriveFound>> {
+        match self.drive_item(drivewsid)? {
+            Some(item) => self.drive_placed(item, &mut Followed::new()),
+            None => Ok(None),
+        }
+    }
+
+    /// `item` with what the folders above it say, or `None` when they no longer lead to the top.
+    fn drive_placed(&self, item: DriveItem, followed: &mut Followed) -> Result<Option<DriveFound>> {
+        let above = self.drive_above(item.parent_id.as_deref(), followed)?;
+        Ok(above.map(|a| {
+            let Above {
+                path,
+                theirs,
+                owner,
+                shared_out,
+            } = a.with(&item);
+            DriveFound {
+                item,
+                path,
+                theirs,
+                owner,
+                shared_out,
+            }
+        }))
+    }
+
+    fn drive_above(&self, folder: Option<&str>, followed: &mut Followed) -> Result<Option<Above>> {
+        let mut climbed: Vec<DriveItem> = Vec::new();
+        let mut at = folder.map(str::to_string);
+        let mut above = loop {
+            match at {
+                Some(id) if id == ROOT => break Some(Above::default()),
+                Some(id) => {
+                    if let Some(known) = followed.get(&id) {
+                        break known.clone();
+                    }
+                    // Folders in a ring lead nowhere.
+                    if climbed.iter().any(|f| f.drivewsid == id) {
+                        break None;
+                    }
+                    match self.drive_item(&id)? {
+                        Some(f) => {
+                            at = f.parent_id.clone();
+                            climbed.push(f);
+                        }
+                        None => break None,
+                    }
+                }
+                None => break None,
+            }
+        };
+        for f in climbed.into_iter().rev() {
+            above = above.map(|a| {
+                let mut a = a.with(&f);
+                a.path.push(f.name.clone());
+                a
+            });
+            followed.insert(f.drivewsid, above.clone());
+        }
+        Ok(above)
     }
 
     pub fn drive_children(&self, parent_id: &str) -> Result<Vec<DriveItem>> {
