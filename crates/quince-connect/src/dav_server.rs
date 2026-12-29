@@ -333,6 +333,17 @@ async fn handle_connection<H: Host>(
     };
 
     let mut stream = reader.into_inner();
+    // Re-check the client after reading the body so Remove, Pause, and Off take effect immediately.
+    let client = if matches!(head.method.as_str(), "PROPFIND" | "REPORT" | "PUT")
+        && head.content_length > 0
+    {
+        match broker.dav_authenticate(password).await {
+            Ok(c) => c,
+            Err(e) => return write_reply(&mut stream, HttpReply::auth_error(e)).await,
+        }
+    } else {
+        client
+    };
 
     let route = dav_proto::route(&head.path);
     if route == Route::WellKnown && matches!(head.method.as_str(), "GET" | "HEAD" | "PROPFIND") {
@@ -565,6 +576,7 @@ async fn handle_report<H: Host>(
 
     match report.kind {
         ReportKind::CalendarMultiget => {
+            let mut seen_paths = std::collections::HashSet::new();
             for raw_href in &report.hrefs {
                 let Some(decoded) = dav_proto::normalize_href_path(raw_href, port) else {
                     responses.push(DavResponse {
@@ -575,6 +587,9 @@ async fn handle_report<H: Host>(
                     });
                     continue;
                 };
+                if !seen_paths.insert(decoded.clone()) {
+                    continue;
+                }
                 match dav_proto::route(&decoded) {
                     Route::Item {
                         list: h_list,
@@ -901,7 +916,7 @@ mod tests {
         assert!(b.contains("SUMMARY:Ship PR 1"), "{b}");
 
         let mg = format!(
-            r#"<c:calendar-multiget xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop><d:getetag/><c:calendar-data/></d:prop><d:href>http://127.0.0.1:{port}/dav/calendars/skykeep/ICLOUD-1/R1.ics</d:href><d:href>/dav/calendars/skykeep/ICLOUD-1/MISSING.ics</d:href></c:calendar-multiget>"#
+            r#"<c:calendar-multiget xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop><d:getetag/><c:calendar-data/></d:prop><d:href>http://127.0.0.1:{port}/dav/calendars/skykeep/ICLOUD-1/R1.ics</d:href><d:href>/dav/calendars/skykeep/ICLOUD-1/R1.ics</d:href><d:href>/dav/calendars/skykeep/ICLOUD-1/R1.ics</d:href><d:href>/dav/calendars/skykeep/ICLOUD-1/MISSING.ics</d:href></c:calendar-multiget>"#
         );
         let (h, b) = send_dav(
             port,
@@ -916,6 +931,11 @@ mod tests {
         assert!(
             b.contains("Ship PR 1") && b.contains("404 Not Found"),
             "{b}"
+        );
+        assert_eq!(
+            b.matches("R1.ics").count(),
+            1,
+            "duplicate hrefs must collapse to one response: {b}"
         );
 
         // GET / HEAD
@@ -1174,5 +1194,94 @@ mod tests {
             .await
             .expect("shutdown must abort in-flight handlers promptly");
         drop(held);
+    }
+
+    #[tokio::test]
+    async fn rechecks_client_after_reading_body_for_off_pause_and_remove() {
+        let (lib, dav_key, _mcp_key) = setup_library();
+        let broker = Broker::new(TestHost {
+            library: LibraryLock::new(lib, None),
+            paused: Mutex::new(Vec::new()),
+        });
+        let srv = DavServer::bind(Arc::clone(&broker), 0).unwrap();
+        let port = srv.port();
+        let id = crate::broker::key_id(&dav_key).unwrap().to_string();
+        let body = r#"<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:"><d:prop><d:displayname/></d:prop></d:propfind>"#;
+        let split = body.len() / 2;
+
+        async fn start_split(port: u16, dav_key: &str, body: &str, split: usize) -> TcpStream {
+            let mut s = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+            let auth = basic_header(dav_key);
+            let head = format!(
+                "PROPFIND /dav/calendars/skykeep/ HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n{auth}Depth: 0\r\nContent-Length: {}\r\n\r\n{}",
+                body.len(),
+                &body[..split]
+            );
+            s.write_all(head.as_bytes()).await.unwrap();
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            s
+        }
+
+        async fn finish_split(mut s: TcpStream, rest: &str) -> String {
+            s.write_all(rest.as_bytes()).await.unwrap();
+            let mut buf = Vec::new();
+            s.read_to_end(&mut buf).await.unwrap();
+            String::from_utf8_lossy(&buf).into_owned()
+        }
+
+        // 1. Turned Off mid-body -> 403 immediately.
+        let s = start_split(port, &dav_key, body, split).await;
+        broker
+            .host()
+            .library()
+            .lock()
+            .await
+            .connection_set_level(&id, "reminders", Level::Off)
+            .unwrap();
+        let resp = finish_split(s, &body[split..]).await;
+        assert!(resp.starts_with("HTTP/1.1 403"), "{resp}");
+
+        // 2. Paused mid-body -> 503 with Retry-After immediately.
+        broker
+            .host()
+            .library()
+            .lock()
+            .await
+            .connection_set_level(&id, "reminders", Level::Read)
+            .unwrap();
+        let s = start_split(port, &dav_key, body, split).await;
+        broker
+            .host()
+            .library()
+            .lock()
+            .await
+            .connection_pause(&id, Paused::You, 200)
+            .unwrap();
+        let resp = finish_split(s, &body[split..]).await;
+        assert!(
+            resp.starts_with("HTTP/1.1 503") && resp.contains("Retry-After:"),
+            "{resp}"
+        );
+
+        // 3. Removed mid-body -> 401 immediately.
+        broker
+            .host()
+            .library()
+            .lock()
+            .await
+            .connection_resume(&id, 201)
+            .unwrap();
+        let s = start_split(port, &dav_key, body, split).await;
+        broker
+            .host()
+            .library()
+            .lock()
+            .await
+            .connection_remove(&id, 300)
+            .unwrap();
+        let resp = finish_split(s, &body[split..]).await;
+        assert!(resp.starts_with("HTTP/1.1 401"), "{resp}");
+
+        srv.shutdown().await;
     }
 }

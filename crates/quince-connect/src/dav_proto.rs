@@ -3,6 +3,8 @@
 //! Kept separate from [`crate::dav_server`] so every request parser, security check (`Host` and
 //! `Origin`), XML builder, and `VTODO` formatter can be tested directly without sockets or disk.
 
+use std::collections::HashSet;
+
 use base64::Engine;
 use jiff::tz::TimeZone;
 use jiff::Timestamp;
@@ -28,6 +30,8 @@ pub const DAV_USERNAME: &str = "skykeep";
 pub const MAX_HEADER_LINES: usize = 64;
 pub const MAX_HEADER_LINE_BYTES: usize = 8192;
 pub const MAX_BODY_BYTES: usize = 256 * 1024;
+/// Maximum distinct properties requested in a single `PROPFIND` or `REPORT`.
+pub const MAX_REQUESTED_PROPS: usize = 64;
 
 /// A validated HTTP request head targeting the loopback CalDAV server.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -401,6 +405,22 @@ fn resolved_ns(res: ResolveResult<'_>) -> String {
     }
 }
 
+/// Record a requested `(namespace, local-name)` pair, deduplicating repeats and enforcing
+/// [`MAX_REQUESTED_PROPS`].
+fn push_prop(props: &mut Vec<(String, String)>, ns: String, local: String) -> bool {
+    if props
+        .iter()
+        .any(|(ens, elocal)| ens == &ns && elocal == &local)
+    {
+        return true;
+    }
+    if props.len() >= MAX_REQUESTED_PROPS {
+        return false;
+    }
+    props.push((ns, local));
+    true
+}
+
 /// Parse a `PROPFIND` XML body (empty body means `allprop`, per RFC 4918 §9.1).
 #[must_use]
 pub fn parse_propfind(xml: &[u8]) -> Option<PropRequest> {
@@ -420,7 +440,9 @@ pub fn parse_propfind(xml: &[u8]) -> Option<PropRequest> {
                 let local = e.local_name().as_ref().to_string();
                 depth += 1;
                 if in_prop && depth == 3 {
-                    props.push((ns, local));
+                    if !push_prop(&mut props, ns, local) {
+                        return None;
+                    }
                 } else if depth == 2 && ns == NS_DAV && local == "prop" {
                     in_prop = true;
                 } else if depth == 2 && ns == NS_DAV && local == "allprop" {
@@ -431,7 +453,9 @@ pub fn parse_propfind(xml: &[u8]) -> Option<PropRequest> {
                 let ns = resolved_ns(res);
                 let local = e.local_name().as_ref().to_string();
                 if in_prop && depth == 2 {
-                    props.push((ns, local));
+                    if !push_prop(&mut props, ns, local) {
+                        return None;
+                    }
                 } else if depth == 1 && ns == NS_DAV && local == "allprop" {
                     return Some(PropRequest::AllProp);
                 }
@@ -465,6 +489,7 @@ pub fn parse_report(xml: &[u8]) -> Option<ReportRequest> {
     reader.config_mut().trim_text(true);
     let mut kind: Option<ReportKind> = None;
     let mut hrefs = Vec::new();
+    let mut seen_hrefs = HashSet::new();
     let mut props = Vec::new();
     let mut in_prop = false;
     let mut in_href = false;
@@ -483,7 +508,9 @@ pub fn parse_report(xml: &[u8]) -> Option<ReportRequest> {
                         _ => ReportKind::Other,
                     });
                 } else if in_prop && depth == 3 {
-                    props.push((ns, local));
+                    if !push_prop(&mut props, ns, local) {
+                        return None;
+                    }
                 } else if depth == 2 && ns == NS_DAV && local == "prop" {
                     in_prop = true;
                 } else if ns == NS_DAV && local == "href" {
@@ -494,8 +521,8 @@ pub fn parse_report(xml: &[u8]) -> Option<ReportRequest> {
             Ok((res, Event::Empty(e))) => {
                 let ns = resolved_ns(res);
                 let local = e.local_name().as_ref().to_string();
-                if in_prop && depth == 2 {
-                    props.push((ns, local));
+                if in_prop && depth == 2 && !push_prop(&mut props, ns, local) {
+                    return None;
                 }
             }
             Ok((_, Event::Text(t))) if in_href => {
@@ -520,7 +547,7 @@ pub fn parse_report(xml: &[u8]) -> Option<ReportRequest> {
                 let local = e.local_name().as_ref().to_string();
                 if in_href && ns == NS_DAV && local == "href" {
                     let trimmed = href_buf.trim();
-                    if !trimmed.is_empty() {
+                    if !trimmed.is_empty() && seen_hrefs.insert(trimmed.to_string()) {
                         hrefs.push(trimmed.to_string());
                     }
                     in_href = false;
@@ -547,17 +574,20 @@ pub fn parse_report(xml: &[u8]) -> Option<ReportRequest> {
     })
 }
 
-/// Control characters disallowed in XML 1.0 text and RFC 5545 `TEXT` values (keeps tab, LF, CR).
-fn is_disallowed_control(ch: char) -> bool {
-    matches!(ch as u32, 0x00..=0x08 | 0x0B | 0x0C | 0x0E..=0x1F | 0x7F)
+/// Characters disallowed in XML 1.0 text and RFC 5545 `TEXT` values (keeps tab, LF, CR).
+fn is_disallowed_char(ch: char) -> bool {
+    matches!(
+        ch as u32,
+        0x00..=0x08 | 0x0B | 0x0C | 0x0E..=0x1F | 0x7F | 0xFFFE | 0xFFFF
+    )
 }
 
-/// Escape XML text and attribute content, stripping XML-disallowed control characters.
+/// Escape XML text and attribute content, stripping XML-disallowed characters.
 #[must_use]
 pub fn xml_escape(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for ch in s.chars() {
-        if is_disallowed_control(ch) {
+        if is_disallowed_char(ch) {
             continue;
         }
         match ch {
@@ -917,7 +947,7 @@ pub fn ical_escape(value: &str) -> String {
     let mut out = String::with_capacity(value.len());
     let mut chars = value.chars().peekable();
     while let Some(ch) = chars.next() {
-        if is_disallowed_control(ch) {
+        if is_disallowed_char(ch) {
             continue;
         }
         match ch {
@@ -1234,15 +1264,16 @@ mod tests {
 
     #[test]
     fn strips_disallowed_control_characters_while_keeping_tabs_and_newlines() {
-        let raw = "a\0b\u{0007}c\u{0008}d\te\nf\u{000B}g\u{000C}h\u{001F}i\u{007F}j";
-        assert_eq!(xml_escape(raw), "abcd\te\nfghij");
-        assert_eq!(ical_escape(raw), "abcd\te\\nfghij");
+        let raw =
+            "a\0b\u{0007}c\u{0008}d\te\nf\u{000B}g\u{000C}h\u{001F}i\u{007F}j\u{FFFE}k\u{FFFF}l";
+        assert_eq!(xml_escape(raw), "abcd\te\nfghijkl");
+        assert_eq!(ical_escape(raw), "abcd\te\\nfghijkl");
 
         let rem = Reminder {
             guid: "Reminder/CTRL-1".into(),
             list_guid: "List/LIST-1".into(),
-            title: "Call\u{000B}desk\tnow".into(),
-            notes: Some("Line 1\u{0000}\nLine\u{000C}2\u{001F}".into()),
+            title: "Call\u{000B}desk\tnow\u{FFFE}".into(),
+            notes: Some("Line 1\u{0000}\nLine\u{000C}2\u{001F}\u{FFFF}".into()),
             ..Default::default()
         };
         let ics = render_reminder_vtodo(&rem);
@@ -1254,7 +1285,7 @@ mod tests {
             &PropRequest::AllProp,
         );
         let xml = multistatus_xml(&[resp]);
-        assert!(!xml.chars().any(is_disallowed_control));
+        assert!(!xml.chars().any(is_disallowed_char));
         let mut reader = NsReader::from_str(&xml);
         loop {
             match reader.read_resolved_event() {
@@ -1263,6 +1294,74 @@ mod tests {
                 Err(e) => panic!("multistatus XML must parse cleanly: {e}: {xml}"),
             }
         }
+    }
+
+    #[test]
+    fn caps_requested_properties_and_deduplicates_props_and_hrefs() {
+        let dup_props: String = (0..100).map(|_| "<d:displayname/>").collect();
+        let pf_dup =
+            format!(r#"<d:propfind xmlns:d="DAV:"><d:prop>{dup_props}</d:prop></d:propfind>"#);
+        assert_eq!(
+            parse_propfind(pf_dup.as_bytes()),
+            Some(PropRequest::Props(vec![(
+                NS_DAV.into(),
+                "displayname".into()
+            )]))
+        );
+
+        let exact_props: String = (0..MAX_REQUESTED_PROPS)
+            .map(|i| format!("<d:p{i}/>"))
+            .collect();
+        let pf_exact =
+            format!(r#"<d:propfind xmlns:d="DAV:"><d:prop>{exact_props}</d:prop></d:propfind>"#);
+        match parse_propfind(pf_exact.as_bytes()) {
+            Some(PropRequest::Props(ps)) => assert_eq!(ps.len(), MAX_REQUESTED_PROPS),
+            other => panic!("expected {MAX_REQUESTED_PROPS} props, got {other:?}"),
+        }
+
+        let over_props: String = (0..=MAX_REQUESTED_PROPS)
+            .map(|i| format!("<d:p{i}/>"))
+            .collect();
+        let pf_over =
+            format!(r#"<d:propfind xmlns:d="DAV:"><d:prop>{over_props}</d:prop></d:propfind>"#);
+        assert_eq!(parse_propfind(pf_over.as_bytes()), None);
+
+        let rep_exact = format!(
+            r#"<c:calendar-multiget xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop>{exact_props}</d:prop><d:href>/dav/calendars/skykeep/L/A.ics</d:href></c:calendar-multiget>"#
+        );
+        match parse_report(rep_exact.as_bytes()) {
+            Some(r) => match r.props {
+                PropRequest::Props(ps) => assert_eq!(ps.len(), MAX_REQUESTED_PROPS),
+                other => panic!("expected Props, got {other:?}"),
+            },
+            None => panic!("report with {MAX_REQUESTED_PROPS} props should parse"),
+        }
+
+        let rep_over = format!(
+            r#"<c:calendar-multiget xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop>{over_props}</d:prop><d:href>/dav/calendars/skykeep/L/A.ics</d:href></c:calendar-multiget>"#
+        );
+        assert_eq!(parse_report(rep_over.as_bytes()), None);
+
+        let rep_dup_hrefs =
+            br#"<c:calendar-multiget xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">
+  <d:prop><d:getetag/><d:getetag/></d:prop>
+  <d:href>/dav/calendars/skykeep/L/A.ics</d:href>
+  <d:href>/dav/calendars/skykeep/L/B.ics</d:href>
+  <d:href>/dav/calendars/skykeep/L/A.ics</d:href>
+  <d:href>/dav/calendars/skykeep/L/B.ics</d:href>
+</c:calendar-multiget>"#;
+        let rep = parse_report(rep_dup_hrefs).unwrap();
+        assert_eq!(
+            rep.hrefs,
+            vec![
+                "/dav/calendars/skykeep/L/A.ics",
+                "/dav/calendars/skykeep/L/B.ics"
+            ]
+        );
+        assert_eq!(
+            rep.props,
+            PropRequest::Props(vec![(NS_DAV.into(), "getetag".into())])
+        );
     }
 
     #[test]
