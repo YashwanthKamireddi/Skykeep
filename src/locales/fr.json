@@ -548,6 +548,7 @@
     "linkPlaceholder": "Saisissez ou collez un lien",
     "linkText": "Texte",
     "linkTextPlaceholder": "Texte à afficher (facultatif)",
+    "linkToSection": "Lien vers une section",
     "linkWrong": "Notes ne peut pas ouvrir ce lien. Essayez une adresse web ou e-mail.",
     "opening": "Ouverture",
     "openInDefaultApp": "Ouvrir dans l’application par défaut",

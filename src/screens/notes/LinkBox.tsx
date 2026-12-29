@@ -5,6 +5,11 @@ import { Portal } from "../../components/Portal";
 import { useI18n } from "../../lib/i18n";
 import { api } from "../../lib/ipc";
 import { linkAddress } from "./linking";
+import { foldText } from "./found";
+
+/** A title or heading of the note, as a link can go to it: where its line starts, how deep it
+ *  is, its words, and its id when it has one of its own. */
+export type LinkSection = { at: number; rank: number; title: string; id: string | null };
 
 /** What the box was opened on: where, the link already there, and whether text is asked for. */
 export type LinkAsk = {
@@ -17,31 +22,47 @@ export type LinkAsk = {
   href: string | null;
   /** Nothing selected and no link there: the words to show are asked for too. */
   needsText: boolean;
+  /** The note's own sections, and the one the link there goes to now. */
+  sections: LinkSection[];
+  section: string | null;
 };
 
 /**
  * Add Link (Command-K on a Mac), drawn as Notes' own link popover and as this app's other
  * glass surfaces are: one field for the address, a second for the words to show only when
- * nothing is selected, no buttons. Return adds it, Escape or a click away leaves the note as it
+ * nothing is selected, and Link to Section — the note's headings, which typing narrows — no
+ * buttons. Return adds it, Escape or a click away leaves the note as it
  * was; on a link already there, the unlink symbol in the field takes it off.
  */
 export function LinkBox({
   ask,
   onDone,
+  onSection,
   onRemove,
   onCancel,
 }: {
   ask: LinkAsk;
   onDone: (href: string, text: string) => void;
+  onSection: (to: LinkSection, text: string) => void;
   onRemove: () => void;
   /** Closed with nothing changed: `back` into the note (Escape, Cancel), or clicked away. */
   onCancel: (back: boolean) => void;
 }) {
   const { t } = useI18n();
   const box = useRef<HTMLFormElement | null>(null);
-  const [address, setAddress] = useState(ask.href ?? "");
+  const [address, setAddress] = useState(ask.section ? "" : (ask.href ?? ""));
   const [text, setText] = useState("");
   const [wrong, setWrong] = useState(false);
+  // What was typed narrows the sections; an address put in for them does not.
+  const [typed, setTyped] = useState("");
+  const [active, setActive] = useState(-1);
+  const list = useRef<HTMLDivElement | null>(null);
+  const looking = foldText(typed.trim());
+  const sections = linkAddress(typed) ? [] : ask.sections.filter((s) => foldText(s.title).includes(looking));
+  const top = Math.min(...ask.sections.map((s) => s.rank));
+  useEffect(() => {
+    list.current?.querySelector(".is-active")?.scrollIntoView({ block: "nearest" });
+  }, [active]);
   const field = useRef<HTMLInputElement | null>(null);
   const [pos, setPos] = useState({ left: ask.at.x, top: ask.at.bottom + 6, width: 280 });
   useLayoutEffect(() => {
@@ -59,7 +80,7 @@ export function LinkBox({
     const below = ask.at.bottom + 6;
     const top = below + height <= floor ? below : Math.max(Math.max(8, area.top + 4), ask.at.top - height - 6);
     setPos({ left, top, width });
-  }, [ask, wrong]);
+  }, [ask, wrong, sections.length]);
   // A link just copied is what is wanted nine times in ten: offered in the field, selected, so
   // Return takes it and typing replaces it — as Mac apps offer the clipboard's address.
   useEffect(() => {
@@ -113,6 +134,15 @@ export function LinkBox({
         style={{ left: pos.left, top: pos.top, width: pos.width }}
         onSubmit={(e) => {
           e.preventDefault();
+          if (sections[active]) {
+            onSection(sections[active], text.trim());
+            return;
+          }
+          // Nothing changed on the link there.
+          if (ask.href && address === (ask.section ? "" : ask.href)) {
+            onCancel(true);
+            return;
+          }
           const href = linkAddress(address);
           if (!href) {
             setWrong(true);
@@ -137,8 +167,21 @@ export function LinkBox({
             aria-describedby={wrong ? "link-box-wrong" : undefined}
             onChange={(e) => {
               setAddress(e.target.value);
+              setTyped(e.target.value);
+              // Words that find a section are for it: Return takes the first.
+              const words = foldText(e.target.value.trim());
+              setActive(words && ask.sections.some((s) => foldText(s.title).includes(words)) ? 0 : -1);
               setWrong(false);
             }}
+            onKeyDown={(e) => {
+              if ((e.key !== "ArrowDown" && e.key !== "ArrowUp") || !sections.length || e.nativeEvent.isComposing) return;
+              e.preventDefault();
+              setActive((at) => Math.max(-1, Math.min(sections.length - 1, at + (e.key === "ArrowDown" ? 1 : -1))));
+            }}
+            role={ask.sections.length ? "combobox" : undefined}
+            aria-expanded={ask.sections.length ? sections.length > 0 : undefined}
+            aria-controls={sections.length ? "link-box-sections" : undefined}
+            aria-activedescendant={sections[active] ? `link-section-${sections[active].at}` : undefined}
           />
           {ask.href && (
             <button type="button" className="icon-button small" aria-label={t("notes.removeLink")} title={t("notes.removeLink")} onClick={onRemove}>
@@ -156,6 +199,29 @@ export function LinkBox({
           <p id="link-box-wrong" className="link-box-wrong" role="alert">
             {t("notes.linkWrong")}
           </p>
+        )}
+        {sections.length > 0 && (
+          <div className="link-box-sections">
+            <span className="link-box-caption" id="link-box-caption">{t("notes.linkToSection")}</span>
+            <div ref={list} id="link-box-sections" className="link-box-list" role="listbox" aria-labelledby="link-box-caption">
+              {sections.map((s, i) => (
+                <div
+                  key={s.at}
+                  id={`link-section-${s.at}`}
+                  role="option"
+                  aria-selected={s.id !== null && s.id === ask.section}
+                  className={`row-menu-item${i === active ? " is-active" : ""}`}
+                  style={{ "--depth": s.rank - top } as React.CSSProperties}
+                  onPointerMove={() => setActive(i)}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => onSection(s, text.trim())}
+                >
+                  <span className="row-menu-check" aria-hidden="true">{s.id !== null && s.id === ask.section ? "✓" : ""}</span>
+                  <span className="row-menu-label">{s.title}</span>
+                </div>
+              ))}
+            </div>
+          </div>
         )}
         {/* Return in either field adds it, as in Notes; Escape leaves. */}
         <button type="submit" hidden aria-hidden="true" tabIndex={-1} />

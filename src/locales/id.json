@@ -548,6 +548,7 @@
     "linkPlaceholder": "Ketik atau tempel tautan",
     "linkText": "Teks",
     "linkTextPlaceholder": "Teks yang ditampilkan (opsional)",
+    "linkToSection": "Tautkan ke Bagian",
     "linkWrong": "Itu bukan tautan yang dapat dibuka Catatan. Coba alamat web atau email.",
     "opening": "Membuka",
     "openInDefaultApp": "Buka dengan Aplikasi Bawaan",

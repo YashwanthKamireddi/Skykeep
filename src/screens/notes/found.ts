@@ -7,9 +7,12 @@
 /** A character as the search compares it: lower case, its accents off. */
 const foldChar = (c: string) => c.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
+/** A text as the search compares it. */
+export const foldText = (text: string) => [...text].map(foldChar).join("");
+
 /** The words of a query, folded, longest first — so "spring" marks all of "Springfield". */
 export function queryWords(query: string): string[] {
-  return [...new Set(query.split(/\s+/).map((w) => [...w].map(foldChar).join("").replace(/[^\p{L}\p{N}]/gu, "")).filter(Boolean))]
+  return [...new Set(query.split(/\s+/).map((w) => foldText(w).replace(/[^\p{L}\p{N}]/gu, "")).filter(Boolean))]
     .sort((a, b) => b.length - a.length);
 }
 
