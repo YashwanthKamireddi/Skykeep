@@ -61,9 +61,8 @@ struct Inner {
     filled: Mutex<std::collections::HashSet<String>>,
     /// Files written here and not yet at Apple as written. `None`: the folder is read-only.
     writes: Option<Arc<Writes>>,
-    /// A walk of what is kept is under way; asked again meanwhile, it walks once more after.
-    keeping: std::sync::atomic::AtomicBool,
-    again: std::sync::atomic::AtomicBool,
+    /// What brings down and keeps up what is kept on this computer.
+    keeping: Arc<crate::keeping::Runner>,
     /// When each folder was last asked of Apple, by id.
     looked: Mutex<std::collections::HashMap<String, std::time::Instant>>,
     /// The account's storage as last asked, `(used, total)`.
@@ -191,6 +190,96 @@ impl Keeper {
         let k = self.0.cache.kept();
         k.chosen.into_iter().chain(k.within).collect()
     }
+
+    /// All of iCloud Drive kept on this computer, or not.
+    pub fn keep_all(&self, on: bool) {
+        self.set(crate::ROOT, on);
+    }
+
+    #[must_use]
+    pub fn keeps_all(&self) -> bool {
+        self.0.cache.kept().chosen.contains(crate::ROOT)
+    }
+
+    /// How far keeping has come.
+    #[must_use]
+    pub fn progress(&self) -> crate::keeping::Progress {
+        self.0.keeping.progress()
+    }
+
+    /// Something changed at Apple: what is kept is looked over again.
+    pub fn settle(&self) {
+        Inner::settle_kept(&self.0);
+    }
+
+    /// The folder is coming down: nothing more is fetched for it.
+    pub fn stop(&self) {
+        self.0.keeping.stop();
+    }
+}
+
+impl crate::keeping::Holds for Inner {
+    type File = DriveItem;
+
+    /// Each chosen folder walked for the files in it (noted, so no trim lets them go), and the
+    /// files chosen themselves.
+    fn list(&self) -> (Vec<crate::keeping::Held<DriveItem>>, bool) {
+        // Files inside a chosen folder (noted as such), and files chosen themselves (kept by
+        // being chosen, never noted as inside: let go of, they must not stay kept).
+        let mut files = Vec::new();
+        let mut alone = Vec::new();
+        let (mut listed, mut unseen) = (true, false);
+        for id in &self.cache.kept().chosen {
+            if id.starts_with("FOLDER::") {
+                // A folder that could not be listed is not known, so nothing kept in it is
+                // let go of: taken as empty, a moment offline unkept every file in it and
+                // the next trim deleted them from this computer.
+                listed &= self.walk(id, &mut files, 0);
+            } else {
+                match self.item_by_id(id) {
+                    Some(item) => alone.push(item),
+                    // Not seen yet this run: fetched once its folder is looked at.
+                    None => unseen = true,
+                }
+            }
+        }
+        let within: std::collections::BTreeSet<String> =
+            files.iter().map(|f| f.drivewsid.clone()).collect();
+        self.cache.set_kept(|k| {
+            if k.chosen.is_empty() {
+                // Let go of while it was walked.
+                k.within.clear();
+            } else if listed && !unseen {
+                k.within = within;
+            } else {
+                k.within.extend(within);
+            }
+        });
+        // A file chosen itself in a folder that is kept is one file.
+        let mut seen = std::collections::HashSet::new();
+        files.extend(alone);
+        files.retain(|f| seen.insert(f.drivewsid.clone()));
+        self.cache.let_go_of_older(files.iter());
+        let files = files.into_iter().map(|file| crate::keeping::Held {
+            size: u64::try_from(file.size.unwrap_or(0)).unwrap_or(0),
+            here: self.cache.whole(&file),
+            file,
+        });
+        (files.collect(), listed)
+    }
+
+    fn wanted(&self, file: &DriveItem) -> bool {
+        self.cache.is_kept(&file.drivewsid)
+    }
+
+    fn fetch(&self, file: &DriveItem) -> Result<(), String> {
+        self.rt
+            .block_on(self.cache.fetch_whole(self.remote.as_ref(), file))
+    }
+
+    fn space(&self) -> Option<(u64, u64)> {
+        self.cache.space()
+    }
 }
 
 impl DriveFs {
@@ -218,8 +307,7 @@ impl DriveFs {
             space: Mutex::new(None),
             looked: Mutex::new(std::collections::HashMap::new()),
             listings: Mutex::new(std::collections::HashMap::new()),
-            keeping: std::sync::atomic::AtomicBool::new(false),
-            again: std::sync::atomic::AtomicBool::new(false),
+            keeping: Arc::default(),
             read_only: false,
             add_only: false,
             ops: None,
@@ -417,15 +505,20 @@ impl Inner {
                 k.chosen.insert(id.to_string());
             } else {
                 k.chosen.remove(id);
+                // Nothing kept any more: no walk comes to say what is no longer inside it.
+                if k.chosen.is_empty() {
+                    k.within.clear();
+                }
             }
         });
         Self::settle_kept(me);
     }
 
-    /// A folder's items for a walk: as stored, or asked of Apple when never listed. `None` when
+    /// A folder's items for a walk: as stored, or asked of Apple when never listed (a folder
+    /// known to be empty is not asked for again at every walk). `None` when
     /// Apple could not be asked (offline, or no answer in time): not known, which is not empty.
     fn items_of(&self, folder: &str) -> Option<Vec<DriveItem>> {
-        if let Some(stored) = self.store.children(folder).filter(|s| !s.is_empty()) {
+        if let Some(stored) = self.store.children(folder) {
             return Some(stored);
         }
         let (remote, id) = (Arc::clone(&self.remote), folder.to_string());
@@ -455,74 +548,17 @@ impl Inner {
         whole
     }
 
-    /// Everything kept made whole, behind everything else: each chosen folder walked for the
-    /// files in it (noted, so no trim lets them go), and every kept file's missing parts
-    /// fetched. One walk at a time; asked again meanwhile, it walks once more after. Run when
-    /// the folder comes up, when what is kept changes, and after a kept folder is looked at
-    /// (a file added on another device is kept too).
+    /// Everything kept made whole, behind everything else (keeping.rs). Run when the folder
+    /// comes up, when what is kept changes, when Apple's change feed says something did, and
+    /// after a kept folder is looked at (a file added on another device is kept too).
     fn settle_kept(me: &Arc<Self>) {
-        use std::sync::atomic::Ordering;
         if me.cache.kept().chosen.is_empty() {
             return;
         }
-        if me.keeping.swap(true, Ordering::SeqCst) {
-            me.again.store(true, Ordering::SeqCst);
-            return;
-        }
-        let me = Arc::clone(me);
-        std::thread::spawn(move || loop {
-            me.again.store(false, Ordering::SeqCst);
-            let chosen = me.cache.kept().chosen;
-            // Files inside a chosen folder (noted as such), and files chosen themselves (kept by
-            // being chosen, never noted as inside: let go of, they must not stay kept).
-            let mut files = Vec::new();
-            let mut alone = Vec::new();
-            let mut unknown = false;
-            for id in &chosen {
-                if id.starts_with("FOLDER::") {
-                    // A folder that could not be listed is not known, so nothing kept in it is
-                    // let go of: taken as empty, a moment offline unkept every file in it and
-                    // the next trim deleted them from this computer.
-                    unknown |= !me.walk(id, &mut files, 0);
-                } else {
-                    let found = {
-                        let inodes = me
-                            .inodes
-                            .lock()
-                            .unwrap_or_else(std::sync::PoisonError::into_inner);
-                        inodes.ino_of(id).and_then(|i| inodes.item(i)).cloned()
-                    };
-                    match found {
-                        Some(item) => alone.push(item),
-                        // Not seen yet this run: fetched once its folder is looked at.
-                        None => unknown = true,
-                    }
-                }
-            }
-            let within: std::collections::BTreeSet<String> =
-                files.iter().map(|f| f.drivewsid.clone()).collect();
-            me.cache.set_kept(|k| {
-                if unknown {
-                    k.within.extend(within);
-                } else {
-                    k.within = within;
-                }
-            });
-            for file in files.into_iter().chain(alone) {
-                if me.cache.whole(&file) {
-                    continue;
-                }
-                let (cache, remote) = (Arc::clone(&me.cache), Arc::clone(&me.remote));
-                let _ = me
-                    .rt
-                    .block_on(async move { cache.fetch_whole(remote.as_ref(), &file).await });
-            }
-            me.keeping.store(false, Ordering::SeqCst);
-            if !(me.again.swap(false, Ordering::SeqCst) && !me.keeping.swap(true, Ordering::SeqCst))
-            {
-                break;
-            }
-        });
+        // Not held by the passes: the folder taken down is let go of whatever waits to be tried.
+        let folder = Arc::downgrade(me);
+        me.keeping
+            .ask(move |runner| folder.upgrade().is_none_or(|me| runner.pass(&*me)));
     }
 
     /// Whether a folder was asked of Apple within `FRESH`; if not, it is marked asked now (so
@@ -3604,12 +3640,7 @@ mod listing_tests {
             k.chosen.insert("FOLDER::trip".into());
             k.within.insert("FILE::photo".into());
         });
-        Inner::settle_kept(&fs.0);
-        let start = std::time::Instant::now();
-        while fs.0.keeping.load(Ordering::SeqCst) && start.elapsed() < Duration::from_secs(10) {
-            std::thread::sleep(Duration::from_millis(20));
-        }
-        assert!(!fs.0.keeping.load(Ordering::SeqCst), "the walk finished");
+        assert!(!fs.0.keeping.pass(&*fs.0), "tried again later");
         assert!(
             fs.0.cache.kept().within.contains("FILE::photo"),
             "still kept"

@@ -204,6 +204,7 @@ macro_rules! with_commands {
                 settings::alerts_shown,
                 mount::drive_kept,
                 mount::drive_keep,
+                mount::drive_keep_all,
                 login::login_item_set,
                 login::login_start_in_tray_set,
                 login::login_item_answered,

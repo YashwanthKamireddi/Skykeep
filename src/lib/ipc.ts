@@ -318,6 +318,8 @@ export const api = {
   /** The iCloud Drive folder on this computer: whether it is up, where, and what stopped it. */
   driveFolderStatus: () => invoke<DriveFolder>("drive_folder_status"),
   driveFolderSet: (on: boolean) => invoke<DriveFolder>("drive_folder_set", { on }),
+  /** All of iCloud Drive kept on this computer, or files coming down as they are opened. */
+  driveKeepAll: (on: boolean) => invoke<DriveFolder>("drive_keep_all", { on }),
   driveFolderOpen: () => invoke<void>("drive_folder_open"),
   /** The folder moved to (or, while off, set to go in) a folder just chosen in the dialog. */
   driveFolderMove: (path: string) => invoke<DriveFolder>("drive_folder_move", { path }),
@@ -1356,6 +1358,19 @@ export type DriveFolder = {
   chosen?: boolean;
   /** Where it was before it moved, when files downloaded there were left behind. */
   left?: string | null;
+  /** All of it kept on this computer, and how far that has come; null while the folder is off. */
+  keepAll?: KeepAll | null;
+};
+export type KeepAll = {
+  on: boolean;
+  listing: boolean;
+  files: number;
+  bytes: number;
+  doneFiles: number;
+  doneBytes: number;
+  failed: number;
+  /** Stopped with room left on the disk: how many bytes more it needs. */
+  short: number | null;
 };
 
 /** How much room the local copy takes on this computer, in bytes on disk (src-tauri/src/settings.rs). */

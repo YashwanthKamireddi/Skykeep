@@ -153,6 +153,9 @@ pub struct CloudFolder {
     watcher: Option<std::thread::JoinHandle<()>>,
     /// The guard keeping room on the disk (crate::room), stopped with the watcher.
     room: Option<std::thread::JoinHandle<()>>,
+    /// All of it kept on this PC (crate::cloud_keep), and what brings it down.
+    keep_all: Arc<std::sync::atomic::AtomicBool>,
+    keeping: Arc<crate::keeping::Runner>,
     stop: Arc<std::sync::atomic::AtomicBool>,
 }
 
@@ -167,6 +170,9 @@ impl Drop for CloudFolder {
     fn drop(&mut self) {
         // The watcher first: told to stop, and woken from its wait for changes.
         self.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        self.keep_all
+            .store(false, std::sync::atomic::Ordering::SeqCst);
+        self.keeping.stop();
         if let Some(watcher) = self.watcher.take() {
             use std::os::windows::io::AsRawHandle;
             // SAFETY: the thread's own handle, alive until joined.
@@ -195,6 +201,36 @@ impl Drop for CloudFolder {
 }
 
 impl CloudFolder {
+    /// All of the folder kept on this PC, or back to files coming down as they are opened (the
+    /// ones here stay until the disk needs the room).
+    pub fn keep_all(&self, on: bool) {
+        self.keep_all.store(on, std::sync::atomic::Ordering::SeqCst);
+        self.settle();
+    }
+
+    #[must_use]
+    pub fn keeps_all(&self) -> bool {
+        self.keep_all.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// How far keeping has come.
+    #[must_use]
+    pub fn progress(&self) -> crate::keeping::Progress {
+        self.keeping.progress()
+    }
+
+    /// What is kept looked over again: something changed at Apple.
+    pub fn settle(&self) {
+        if !self.keeps_all() {
+            return;
+        }
+        let all = crate::cloud_keep::AllHere {
+            root: self.root.clone(),
+            on: Arc::clone(&self.keep_all),
+        };
+        self.keeping.ask(move |runner| runner.pass(&all));
+    }
+
     /// Every folder Explorer has listed brought up to date: for a tree made of views (Photos'
     /// years, months and albums), where one change at Apple can touch any of them.
     pub fn refresh_all(&self) {
@@ -608,9 +644,13 @@ pub fn start(root: &Path, shown: &Shown, provider: Provider) -> Result<CloudFold
     );
     // Files brought down here given back when the disk runs low, from the folders Windows has
     // listed only (crate::room).
+    let keep_all = Arc::clone(&folder.keep_all);
     folder.room = crate::room::guard(
         root.to_path_buf(),
         move || {
+            if keep_all.load(std::sync::atomic::Ordering::SeqCst) {
+                return Vec::new();
+            }
             looked_in
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -773,6 +813,8 @@ fn connect(root: &Path, provider: Provider) -> Result<CloudFolder, String> {
             shell: false,
             watcher: None,
             room: None,
+            keep_all: Arc::default(),
+            keeping: Arc::default(),
             stop: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         }),
         Err(e) => {

@@ -27,7 +27,7 @@ const GIB: u64 = 1 << 30;
 /// 10 GB, so a small drive is not emptied for a large one's figure.
 #[must_use]
 pub fn low_mark(total: u64) -> u64 {
-    (total / 10).min(10 * GIB)
+    crate::keeping::floor(total)
 }
 
 /// How much room making room aims for: the low mark and 5 GB more, so it is not made again a

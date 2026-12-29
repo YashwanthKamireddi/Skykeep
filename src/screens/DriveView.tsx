@@ -2407,7 +2407,8 @@ export function DriveView() {
             ] : [
               // Keep on This Computer, as Finder's Keep Downloaded: only where the iCloud Drive
               // folder is up, which is where a kept file lives.
-              ...(kept
+              // With all of it kept, there is no file to keep or let go of on its own.
+              ...(kept && !kept.has(DRIVE_ROOT)
                 ? [
                     {
                       label: t("drive.keepOnComputer"),
