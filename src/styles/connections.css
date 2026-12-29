@@ -222,21 +222,8 @@
 .connect-card .confirm-actions { margin-top: 8px; }
 .connect-card .connect-problem { text-align: center; }
 
-/* A box to tick, drawn as Calendar's are (WebKitGTK paints its toolkit's white box). */
-.connect-check-box {
-  flex: none; width: 14px; height: 14px; margin: 2px 0 0; border: 1px solid var(--field-edge); border-radius: var(--r-tiny);
-  background: var(--field) center / 10px no-repeat; appearance: none; -webkit-appearance: none;
-  transition: background-color 120ms var(--ease);
-}
-.connect-check-box:checked {
-  border-color: var(--control-accent-fill); background-color: var(--control-accent-fill);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M2 5.2 4.1 7.3 8 2.8' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-}
-.connect-check-box:focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
-
 /* Windows' contrast themes: the system's own box, and dots in the text colour. */
 @media (forced-colors: active) {
-  .connect-check-box { appearance: auto; -webkit-appearance: auto; }
   .connect-live, .connect-asking { forced-color-adjust: none; background: CanvasText; }
   .connect-chip { border: 1px solid CanvasText; }
   .connect-mark { border: 1px solid CanvasText; }

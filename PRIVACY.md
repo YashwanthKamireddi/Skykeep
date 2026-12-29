@@ -19,7 +19,9 @@ Notes, Reminders, Calendar, Contacts, iCloud Drive and Photos as you use it.
   sign-in and Apple's two-factor codes. So that Skykeep can sign back in by itself, it keeps
   your password and session in your system's secure store: Credential Manager on Windows,
   GNOME Keyring or KWallet on Linux, and on Android sealed with a key held in the Android
-  Keystore. Signing out erases them.
+  Keystore. Signing out erases them. With Remember Password off (at sign-in, or in Settings ›
+  Privacy) the password is never kept, and one kept before is erased: Skykeep asks for it when
+  Apple ends the session.
 - **Your library**, a copy of your iCloud so the apps open instantly and work offline, is kept
   on your device: in Skykeep's data folder on a computer (readable by you alone on Linux), and
   in the app's own private storage on Android. Signing out asks whether to keep it or delete

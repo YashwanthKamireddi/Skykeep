@@ -643,10 +643,26 @@ impl Account {
         runtime().block_on(c.resume()).map_err(failed)
     }
 
-    pub fn sign_in(&self, apple_id: String, password: String) -> Result<SignIn, EngineError> {
+    /// Whether the password is remembered here from the next sign-in on: off erases the one kept.
+    pub fn remember_password(&self, remember: bool) -> Result<(), EngineError> {
+        self.client()
+            .remember_password_choice(remember)
+            .map_err(failed)
+    }
+
+    pub fn remembers_password(&self) -> bool {
+        self.client().remembers_password()
+    }
+
+    pub fn sign_in(
+        &self,
+        apple_id: String,
+        password: String,
+        remember: bool,
+    ) -> Result<SignIn, EngineError> {
         let mut c = self.client();
         match runtime()
-            .block_on(c.sign_in(&apple_id, &password))
+            .block_on(c.sign_in_remembering(&apple_id, &password, remember))
             .map_err(failed)?
         {
             quince_auth::SignInOutcome::Complete => Ok(SignIn::Complete),

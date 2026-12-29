@@ -85,6 +85,16 @@ fun SignInScreen(account: Account, codeWanted: Boolean = false, onSignedIn: () -
   var step by rememberSaveable { mutableStateOf(if (codeWanted) Step.Code else Step.Credentials) }
   var appleId by rememberSaveable { mutableStateOf("") }
   var password by remember { mutableStateOf("") }
+  var keepPassword by rememberSaveable { mutableStateOf(true) }
+  var known by rememberSaveable { mutableStateOf(false) }
+  // Signing in again: the account and the choice made last time are known already.
+  LaunchedEffect(Unit) {
+    if (known) return@LaunchedEffect
+    val (id, keep) = withContext(Dispatchers.IO) { account.appleId() to account.remembersPassword() }
+    if (appleId.isEmpty()) appleId = id.orEmpty()
+    keepPassword = keep
+    known = true
+  }
   var code by rememberSaveable { mutableStateOf("") }
   var busy by remember { mutableStateOf(false) }
   var error by remember { mutableStateOf<String?>(null) }
@@ -121,7 +131,7 @@ fun SignInScreen(account: Account, codeWanted: Boolean = false, onSignedIn: () -
         Text(stringResource(R.string.signin_title), style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
         val submit = {
           run {
-            when (account.signIn(appleId.trim(), password)) {
+            when (account.signIn(appleId.trim(), password, keepPassword)) {
               SignIn.COMPLETE -> scope.launch { onSignedIn() }
               SignIn.NEEDS_CODE -> step = Step.Code
             }
@@ -149,6 +159,8 @@ fun SignInScreen(account: Account, codeWanted: Boolean = false, onSignedIn: () -
               keyboardActions = KeyboardActions(onGo = { submit() }),
               modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.Password },
             )
+            io.github.yashwanthkamireddi.skykeep.ui.kit.RowDivider()
+            io.github.yashwanthkamireddi.skykeep.ui.kit.SwitchRow(stringResource(R.string.signin_remember_password), keepPassword, enabled = !busy) { keepPassword = it }
           }
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.fillMaxWidth()) }

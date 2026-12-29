@@ -27,6 +27,14 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import io.github.yashwanthkamireddi.skykeep.R
 import io.github.yashwanthkamireddi.skykeep.sync.setSyncEvery
 import io.github.yashwanthkamireddi.skykeep.sync.syncEvery
@@ -77,10 +85,29 @@ fun NotSentPage(nav: Nav) {
 /** Account › Privacy: what Skykeep talks to and keeps, in one paragraph. */
 @Composable
 fun PrivacyPage(nav: Nav) {
+  val engine = LocalShell.current?.engine
+  val scope = rememberCoroutineScope()
+  var keepPassword by remember { mutableStateOf<Boolean?>(null) }
+  LaunchedEffect(engine) { keepPassword = withContext(Dispatchers.IO) { engine?.remembersPassword() } }
   SubPage(stringResource(R.string.main_section_privacy), nav) {
     item(key = "privacy") {
       InsetGroup {
         row { Text(stringResource(R.string.main_privacy_body), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(Space.x4)) }
+      }
+    }
+    keepPassword?.let { on ->
+      item(key = "password") {
+        Spacer(Modifier.height(Space.group))
+        InsetGroup {
+          row {
+            SwitchRow(stringResource(R.string.signin_remember_password), on) { v ->
+              // Shown as the engine then has it: a password that couldn't be erased leaves it on.
+              scope.launch {
+                keepPassword = withContext(Dispatchers.IO) { runCatching { engine?.rememberPassword(v) }; engine?.remembersPassword() }
+              }
+            }
+          }
+        }
       }
     }
   }

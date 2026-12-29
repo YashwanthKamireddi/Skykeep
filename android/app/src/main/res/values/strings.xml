@@ -86,6 +86,7 @@
     <string name="signin_title">Sign in with your Apple Account</string>
     <string name="signin_apple_id">Email or phone number</string>
     <string name="signin_password">Password</string>
+    <string name="signin_remember_password">Remember Password</string>
     <string name="signin_hide">Hide</string>
     <string name="signin_show">Show</string>
     <string name="signin_sign_in">Sign In</string>

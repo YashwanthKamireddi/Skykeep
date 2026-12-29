@@ -113,6 +113,10 @@ pub struct Session {
     /// lapsed session signs itself back in. Signing out erases it.
     #[serde(default)]
     pub password_kept: bool,
+    /// The person chose that the password is never kept (issue #854): a session that lapses
+    /// asks for it again, and nothing of it is ever written. Goes with the account at sign-out.
+    #[serde(default)]
+    pub password_unkept_by_choice: bool,
 
     /// The account's name and address as Apple gives them at sign-in (`dsInfo`), for the
     /// account shown in the sidebar and Settings.

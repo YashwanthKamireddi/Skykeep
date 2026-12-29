@@ -9,6 +9,11 @@ type Status = {
   libraryReady: boolean;
   /** Signed in only while Skykeep runs: no system keyring would keep the session. */
   notKept: boolean;
+  /** The password is to be remembered on this computer, and whether one is. */
+  rememberPassword: boolean;
+  passwordKept: boolean;
+  /** The Apple Account last signed in with here. */
+  appleId: string | null;
 };
 
 /** A change made here waiting for Apple. */
@@ -213,8 +218,10 @@ export const api = {
   status: () => invoke<Status>("auth_status"),
   /** Where a returning person goes: their library, the code Apple wants, or sign-in. */
   resume: () => invoke<"library" | "code" | "signin">("auth_resume"),
-  signIn: (appleId: string, password: string) =>
-    invoke<SignInResult>("auth_sign_in", { appleId, password }),
+  signIn: (appleId: string, password: string, remember: boolean) =>
+    invoke<SignInResult>("auth_sign_in", { appleId, password, remember }),
+  /** Off erases the password kept, at once; on keeps it from the next sign-in. */
+  rememberPassword: (remember: boolean) => invoke<void>("auth_remember_password", { remember }),
   submitCode: (code: string) => invoke<void>("auth_submit_code", { code }),
   twoFactorOptions: () => invoke<TwoFactorOptions>("auth_two_factor_options"),
   /** Waits for the security key to be touched, then signs in with it. */
