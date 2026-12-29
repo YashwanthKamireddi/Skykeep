@@ -243,8 +243,6 @@
     "whatSkykeepTalksTo": "Con qué se conecta Skykeep",
     "apple": "Apple",
     "appleReachDesc": "y todas las direcciones que dependen de ellos, para tu iCloud. Estas conexiones no pueden llegar a nada más.",
-    "iphoneIcons": "Iconos y portadas del iPhone",
-    "iphoneIconsReachDesc": "El App Store de Apple, para el icono de cada app del iPhone cuyas notificaciones llegan aquí y la portada de lo que reproduce el iPhone. Solo se envían el identificador de la app y el título, artista y álbum de la canción, nada sobre ti.",
     "calendarAccounts": "Cuentas de calendario",
     "calendarSubscriptions": "Suscripciones a calendarios",
     "updates": "Actualizaciones",
@@ -293,7 +291,6 @@
     "appleAccount": "Cuenta de Apple",
     "reachIcloud": "iCloud",
     "reachGithub": "GitHub",
-    "reachAppStore": "App Store",
     "serverCountOne": "{count} servidor",
     "serverCountMany": "{count} servidores",
     "yourData": "Tus datos",
@@ -2436,49 +2433,6 @@
       "removed": "Esa conexión se eliminó.",
       "partly": "Deshecho en parte. {reason}"
     }
-  },
-  "phone": {
-    "title": "iPhone",
-    "show": "Mostrar notificaciones del iPhone",
-    "pair": "Enlazar iPhone…",
-    "cancel": "Cancelar",
-    "unsupported": "Llegará pronto a este sistema.",
-    "code": "Comprueba que tu iPhone muestra {code} y elige Enlazar aquí y en el iPhone.",
-    "confirm": "Enlazar",
-    "status": {
-      "noBluetooth": "El Bluetooth está desactivado o este ordenador no tiene.",
-      "notPaired": "Aún no hay ningún iPhone enlazado.",
-      "pairing": "En tu iPhone, abre Ajustes › Bluetooth y déjalo abierto.",
-      "away": "No está cerca. Las notificaciones volverán cuando esté al alcance.",
-      "connecting": "Conectando…",
-      "needsSharing": "En tu iPhone, abre Ajustes › Bluetooth, toca ⓘ junto a este ordenador y activa Compartir notificaciones del sistema.",
-      "live": "Llegan notificaciones",
-      "recovering": "Restableciendo el Bluetooth…"
-    },
-    "snapConnect": "Skykeep de la Snap Store necesita permiso para usar el Bluetooth. Ejecuta esto una vez en un terminal y vuelve a activarlo:",
-    "apps": {
-      "title": "Permitir notificaciones de",
-      "none": "Las apps del iPhone aparecen aquí cuando envían una notificación.",
-      "try": "Pruébalo: pide a Siri en el iPhone un temporizador de 5 segundos. Cada app aparece aquí cuando envía una notificación."
-    },
-    "previews": "Mostrar previsualizaciones",
-    "replyHint": "Responde a un mensaje desde su notificación. La primera vez, en el iPhone abre Ajustes › Bluetooth, toca ⓘ junto a este ordenador y activa Mostrar notificaciones."
-  },
-  "reply": {
-    "to": "Responder a {name}",
-    "placeholder": "Mensaje",
-    "send": "Enviar",
-    "sending": "Enviando desde tu iPhone…",
-    "hint": "Se envía desde tu iPhone. Intro para enviar, Mayús-Intro para una línea nueva.",
-    "notAllowed": "Tu iPhone aún no permite que este ordenador envíe mensajes. En el iPhone, abre Ajustes › Bluetooth, toca ⓘ junto a este ordenador y activa Mostrar notificaciones.",
-    "unknownSender": "No se pudo saber con seguridad de quién es, así que no se envió nada. Responde en el iPhone.",
-    "notPaired": "Tu iPhone no está enlazado con este ordenador.",
-    "off": "Las notificaciones del iPhone están desactivadas en Skykeep.",
-    "gone": "Este mensaje ya no está aquí.",
-    "timeout": "Tu iPhone no respondió. Comprueba que esté cerca con el Bluetooth activado.",
-    "unsupported": "Responder aún no está disponible en este sistema.",
-    "failed": "No se pudo enviar: {why}",
-    "maybeSent": "Tu iPhone no lo confirmó, pero puede que lo haya enviado. Revisa Mensajes en el iPhone antes de volver a enviarlo."
   },
   "empty": {
     "noResults": "Sin resultados",

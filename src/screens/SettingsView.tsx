@@ -5,9 +5,8 @@ import { ConfirmSheet } from "../components/Confirm";
 import { toast, useErrorToast } from "../components/Toast";
 import { Progress } from "../components/Spinner";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { Archive, ArrowDownCircle, Bell, ChevronLeft, LayoutGrid, Laptop, Plug, Settings as Gear, ShieldCheck, Smartphone, type LucideIcon } from "lucide-react";
+import { Archive, ArrowDownCircle, Bell, ChevronLeft, LayoutGrid, Laptop, Plug, Settings as Gear, ShieldCheck, type LucideIcon } from "lucide-react";
 import { icon } from "../components/icon";
-import { IPhonePane } from "../components/IPhonePane";
 import { getVersion } from "@tauri-apps/api/app";
 import { listen } from "@tauri-apps/api/event";
 import { pickOpen } from "../lib/pick";
@@ -836,7 +835,6 @@ export function SettingsView({
     [
       { id: "computer", label: t("settings.thisComputer") },
       { id: "backup", label: t("settings.backupTitle") },
-      { id: "iphone", label: t("phone.title") },
     ],
     [
       { id: "connections", label: t("connections.title") },
@@ -1070,9 +1068,6 @@ export function SettingsView({
               <PhotoCacheCap onError={setError} />
             </div>
           </Pane>
-        <Pane id="iphone" shown={pane === "iphone"} title={t("phone.title")}>
-            <IPhonePane />
-        </Pane>
         <Pane id="notifications" shown={pane === "notifications"} title={t("settings.notifications")}>
             <div className="settings-group">
               {(
@@ -1360,13 +1355,12 @@ function AppMark({ app }: { app: string }) {
   return src ? <img className="prefs-app-icon" src={src} alt="" draggable={false} /> : null;
 }
 
-type PaneId = "home" | "backup" | "computer" | "iphone" | "notifications" | "connections" | "general" | "apps" | "privacy" | "updates";
+type PaneId = "home" | "backup" | "computer" | "notifications" | "connections" | "general" | "apps" | "privacy" | "updates";
 
 /** Each section's mark in the sidebar: one plain glyph, as a Mac's own sidebars have them. */
 const TILES: Record<Exclude<PaneId, "home">, LucideIcon> = {
   backup: Archive,
   computer: Laptop,
-  iphone: Smartphone,
   notifications: Bell,
   apps: LayoutGrid,
   connections: Plug,
@@ -1644,7 +1638,7 @@ function AlternateCalendarRow() {
   );
 }
 
-type Reach = { accounts: string[]; apple: string[]; subscribed: string[]; updates: string[]; iphone: string[] };
+type Reach = { accounts: string[]; apple: string[]; subscribed: string[]; updates: string[] };
 
 /** What Skykeep can reach, as its network locks hold it (`network_reach`). */
 function useReach(): Reach | null {
@@ -1702,11 +1696,6 @@ function ReachGroup({ onConnections }: { onConnections: () => void }) {
             </>
           )}
         </Fact>
-        {reach.iphone.length > 0 && (
-          <Fact label={t("settings.iphoneIcons")} value={t("settings.reachAppStore")}>
-            <Hosts hosts={reach.iphone} />, {t("settings.iphoneIconsReachDesc")}
-          </Fact>
-        )}
         <AppsReachRow onOpen={onConnections} />
       </section>
       <h2 className="settings-heading">{t("settings.yourData")}</h2>

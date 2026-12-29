@@ -233,7 +233,7 @@ export const api = {
   /** What waits to reach Apple, and what Apple turned down. */
   outboxStatus: () => invoke<OutboxStatus>("outbox_status"),
   /** What the network lock lets Skykeep reach: Apple's domains, and each subscribed calendar's host. */
-  networkReach: () => invoke<{ accounts: string[]; apple: string[]; subscribed: string[]; updates: string[]; iphone: string[] }>("network_reach"),
+  networkReach: () => invoke<{ accounts: string[]; apple: string[]; subscribed: string[]; updates: string[] }>("network_reach"),
   /** Skykeep's own updates, as this window shows them (updates.rs). */
   updateStatus: () => invoke<UpdateStatus>("update_status"),
   /** Check for Updates, from Settings: a failure is said. */
@@ -1870,35 +1870,3 @@ export const davApi = {
 /** An address book of an account other than iCloud. Its cards' guids begin with its own. */
 export type DavBook = { guid: string; account: string; title: string };
 
-/** The iPhone on this computer (src-tauri/src/phone.rs): its notifications over Bluetooth. */
-type PhoneStatus = "noBluetooth" | "notPaired" | "pairing" | "away" | "connecting" | "needsSharing" | "live" | "recovering";
-export type PhoneView = {
-  supported: boolean;
-  enabled: boolean;
-  status: PhoneStatus | "";
-  name: string | null;
-  battery: number | null;
-  /** While pairing: the code to compare with the iPhone's. */
-  code: string | null;
-  /** Installed as a Snap: Bluetooth needs `snap connect skykeep:bluez` once. */
-  snap: boolean;
-  /** What notifications say is shown (Show Previews); off, only the app's name. */
-  previews: boolean;
-};
-/** An iPhone app that has notified here, and whether it may (Settings › iPhone). */
-export type PhoneApp = { id: string; name: string; allowed: boolean; icon: string | null };
-/** The message a Reply window answers (phone.rs `phone_reply_info`). */
-export type ReplyView = { from: string; said: string };
-export const phoneApi = {
-  view: () => invoke<PhoneView>("phone_view"),
-  setEnabled: (on: boolean) => invoke<PhoneView>("phone_set_enabled", { on }),
-  pair: () => invoke<void>("phone_pair"),
-  confirmPair: () => invoke<void>("phone_confirm_pair"),
-  cancelPair: () => invoke<void>("phone_cancel_pair"),
-  apps: () => invoke<PhoneApp[]>("phone_apps"),
-  setPreviews: (on: boolean) => invoke<PhoneView>("phone_set_previews", { on }),
-  replyInfo: (key: string) => invoke<ReplyView>("phone_reply_info", { key }),
-  replySend: (key: string, text: string) => invoke<void>("phone_reply_send", { key, text }),
-  replyClose: () => invoke<void>("phone_reply_close"),
-  setAppAllowed: (id: string, allowed: boolean) => invoke<PhoneApp[]>("phone_app_set_allowed", { id, allowed }),
-};
