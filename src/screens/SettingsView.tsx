@@ -21,7 +21,7 @@ import {
   type BackupStatus,
   type AccountInfo,
   type ICloudStorage,
-  type DriveFolder,
+  type DriveFolder, type KeepAll,
   type ExportProgress,
   type LocalStorage,
   type LoginItem,
@@ -94,6 +94,16 @@ function folderState(words: Words, f: DriveFolder): string {
   if (w.held && w.held === w.files) return t(`settings.driveFilesHeld${plural(w.held)}`, { count: w.held });
   if (w.sending > 0) return t(`settings.driveFilesUploading${plural(w.files)}`, { count: w.files });
   return t(`settings.driveFilesWaitingToUpload${plural(w.files)}`, { count: w.files });
+}
+
+/** Where keeping all of iCloud Drive stands: only while it is on, and never more than one line. */
+function keepState(words: Words, k: KeepAll): string {
+  const { t, plural } = words;
+  if (k.listing && k.files === 0) return t("settings.keepAllChecking");
+  if (k.short !== null) return t("settings.keepAllShort", { size: size(words, k.short) });
+  if (k.doneFiles + k.failed < k.files) return t("settings.keepAllDownloading", { done: size(words, k.doneBytes), total: size(words, k.bytes) });
+  if (k.failed > 0) return t(`settings.keepAllFailed${plural(k.failed)}`, { count: k.failed });
+  return t("settings.keepAllDone", { size: size(words, k.bytes) });
 }
 
 /** A size on this computer, with the system's decimal mark: "6.8 GB", "6,8 GB". */
@@ -1023,6 +1033,28 @@ export function SettingsView({
                       void moveFolder(folder, t("settings.chooseDriveFolderPlace"), setFolder, setFolderBusy, api.driveFolderMove)
                     }
                   />
+                )}
+                {showDrive && folder?.on && folder.keepAll && (
+                  <div className="settings-row settings-row-under">
+                    <span className="settings-label settings-stack">
+                      {t("settings.keepAll")}
+                      {folder.keepAll.on && (
+                        <span className={`settings-hint${folder.keepAll.short !== null || folder.keepAll.failed > 0 ? " is-trouble" : ""}`} role="status">
+                          {keepState(words, folder.keepAll)}
+                        </span>
+                      )}
+                    </span>
+                    <button
+                      className="switch"
+                      role="switch"
+                      aria-checked={folder.keepAll.on}
+                      aria-label={t("settings.keepAll")}
+                      disabled={folderBusy}
+                      onClick={() => void api.driveKeepAll(!folder.keepAll!.on).then(setFolder, (e: unknown) => setError(messageOf(e)))}
+                    >
+                      <span className="switch-knob" />
+                    </button>
+                  </div>
                 )}
                 {showPhotos && (
                   <FolderRow

@@ -607,6 +607,85 @@ pub struct FolderStatus {
     pub chosen: bool,
     /// Where it was before it moved, when files downloaded there were left behind.
     pub left: Option<String>,
+    /// All of it kept on this computer: the choice, and how far it has come (the Drive folder,
+    /// while it is up).
+    pub keep_all: Option<KeepAll>,
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KeepAll {
+    pub on: bool,
+    #[serde(flatten)]
+    pub progress: quince_vfs::keeping::Progress,
+}
+
+/// Where the choice to keep all of iCloud Drive is kept in the library's state (Windows; on
+/// Linux it is among what the folder's own cache keeps).
+#[cfg(windows)]
+const KEEP_ALL_KEY: &str = "drive_keep_all";
+
+/// All of iCloud Drive kept on this computer, as the folder that is up has it.
+fn keeps_all() -> Option<KeepAll> {
+    #[cfg(target_os = "linux")]
+    {
+        let keeper = KEEPER
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        keeper.as_ref().map(|k| KeepAll {
+            on: k.keeps_all(),
+            progress: k.progress(),
+        })
+    }
+    #[cfg(windows)]
+    {
+        let cloud = CLOUD
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        cloud
+            .iter()
+            .find(|(which, ..)| *which == Which::Drive)
+            .map(|(_, _, folder)| KeepAll {
+                on: folder.keeps_all(),
+                progress: folder.progress(),
+            })
+    }
+    #[cfg(not(any(target_os = "linux", windows)))]
+    None
+}
+
+/// All of iCloud Drive kept on this computer, files added later on other devices too, or back to
+/// files coming down as they are opened. Remembered for the next start.
+#[tauri::command]
+pub async fn drive_keep_all(on: bool, app: AppHandle) -> Result<FolderStatus, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        #[cfg(target_os = "linux")]
+        if let Some(keeper) = KEEPER
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+        {
+            keeper.keep_all(on);
+        }
+        #[cfg(windows)]
+        {
+            // Written down first: a choice that cannot be remembered is not made.
+            app.state::<Data>()
+                .0
+                .blocking_lock()
+                .set_state(KEEP_ALL_KEY, if on { "1" } else { "0" })
+                .map_err(|e| e.to_string())?;
+            let cloud = CLOUD
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            for (_, _, folder) in cloud.iter().filter(|(w, ..)| *w == Which::Drive) {
+                folder.keep_all(on);
+            }
+        }
+        Ok(status(&app, Which::Drive, None))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[cfg(target_os = "linux")]
@@ -759,9 +838,13 @@ fn stop(which: Which) {
         *WRITES
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
-        *KEEPER
+        let keeper = KEEPER
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take();
+        if let Some(keeper) = keeper {
+            keeper.stop();
+        }
     }
     for (_, at, session) in gone {
         drop(session);
@@ -851,6 +934,13 @@ fn start(app: &AppHandle, which: Which, at: &std::path::Path) -> Result<(), Stri
                 }
             }
         }
+    }
+    if which == Which::Drive {
+        let kept = app
+            .state::<Data>()
+            .0
+            .blocking_read(|l| l.state(KEEP_ALL_KEY));
+        folder.keep_all(matches!(kept, Ok(Some(v)) if v == "1"));
     }
     CLOUD
         .lock()
@@ -951,29 +1041,46 @@ fn forget_folder(_app: &AppHandle, which: Which) {
 /// A folder whose contents are as Explorer last drew them costs one comparison.
 pub fn drive_stored(folders: Vec<String>) {
     #[cfg(windows)]
-    tauri::async_runtime::spawn_blocking(move || drive_changed(&folders));
+    tauri::async_runtime::spawn_blocking(move || {
+        update_explorer(&folders);
+    });
     #[cfg(not(windows))]
     let _ = folders;
 }
 
-/// Drive folders Apple changed (the change feed's): brought up to date in File Explorer. On
-/// Linux the mount reads the library afresh by itself.
+/// Drive folders Apple changed (the change feed's): brought up to date in File Explorer, and
+/// what is kept on this computer looked over again. On Linux the mount reads the library afresh
+/// by itself.
 pub fn drive_changed(folders: &[String]) {
     #[cfg(windows)]
-    {
-        let cloud = CLOUD
+    update_explorer(folders);
+    #[cfg(target_os = "linux")]
+    if !folders.is_empty() {
+        let keeper = KEEPER
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        for (which, _, folder) in cloud.iter() {
-            if *which == Which::Drive {
-                for id in folders {
-                    folder.refresh(id);
-                }
-            }
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        if let Some(keeper) = keeper {
+            keeper.settle();
         }
     }
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "linux")))]
     let _ = folders;
+}
+
+#[cfg(windows)]
+fn update_explorer(folders: &[String]) {
+    let cloud = CLOUD
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    for (which, _, folder) in cloud.iter() {
+        if *which == Which::Drive {
+            for id in folders {
+                folder.refresh(id);
+            }
+            folder.settle();
+        }
+    }
 }
 
 /// Photos changed at Apple: every Photos folder File Explorer has listed brought up to date
@@ -1051,6 +1158,7 @@ fn status(app: &AppHandle, which: Which, problem: Option<String>) -> FolderStatu
             .unwrap_or_else(std::sync::PoisonError::into_inner)[slot(which)]
         .as_ref()
         .map(|p| p.to_string_lossy().into_owned()),
+        keep_all: (which == Which::Drive).then(keeps_all).flatten(),
     }
 }
 

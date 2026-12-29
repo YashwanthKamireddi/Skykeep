@@ -153,6 +153,9 @@ pub struct CloudFolder {
     watcher: Option<std::thread::JoinHandle<()>>,
     /// The guard keeping room on the disk (crate::room), stopped with the watcher.
     room: Option<std::thread::JoinHandle<()>>,
+    /// All of it kept on this PC (crate::cloud_keep), and what brings it down.
+    keep_all: Arc<std::sync::atomic::AtomicBool>,
+    keeping: Arc<crate::keeping::Runner>,
     stop: Arc<std::sync::atomic::AtomicBool>,
 }
 
@@ -167,6 +170,9 @@ impl Drop for CloudFolder {
     fn drop(&mut self) {
         // The watcher first: told to stop, and woken from its wait for changes.
         self.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        self.keep_all
+            .store(false, std::sync::atomic::Ordering::SeqCst);
+        self.keeping.stop();
         if let Some(watcher) = self.watcher.take() {
             use std::os::windows::io::AsRawHandle;
             // SAFETY: the thread's own handle, alive until joined.
@@ -195,6 +201,39 @@ impl Drop for CloudFolder {
 }
 
 impl CloudFolder {
+    /// All of the folder kept on this PC, or back to files coming down as they are opened (the
+    /// ones here stay until the disk needs the room).
+    pub fn keep_all(&self, on: bool) {
+        self.keep_all.store(on, std::sync::atomic::Ordering::SeqCst);
+        self.settle();
+    }
+
+    #[must_use]
+    pub fn keeps_all(&self) -> bool {
+        self.keep_all.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// How far keeping has come.
+    #[must_use]
+    pub fn progress(&self) -> crate::keeping::Progress {
+        self.keeping.progress()
+    }
+
+    /// What is kept looked over again: something changed at Apple.
+    pub fn settle(&self) {
+        if !self.keeps_all() {
+            return;
+        }
+        // SAFETY: the provider lives as long as this folder; what is taken from it is its own.
+        let filler = Filler::of(unsafe { &*self.provider });
+        let all = crate::cloud_keep::AllHere {
+            filler,
+            root: self.root.clone(),
+            on: Arc::clone(&self.keep_all),
+        };
+        self.keeping.ask(move |runner| runner.pass(&all));
+    }
+
     /// Every folder Explorer has listed brought up to date: for a tree made of views (Photos'
     /// years, months and albums), where one change at Apple can touch any of them.
     pub fn refresh_all(&self) {
@@ -342,6 +381,92 @@ impl CloudFolder {
                 }
             }
         }
+    }
+}
+
+/// Fills a folder no program has opened yet, as `fetch_placeholders` does when one is: Windows
+/// asks for a folder's items for other programs only, never for a look by Skykeep itself, which
+/// is told the folder is empty. Its own handles on what it needs, so a pass of keeping may
+/// outlive the folder it runs for.
+pub(crate) struct Filler {
+    remote: Arc<dyn Remote>,
+    store: Arc<dyn Store>,
+    rt: tokio::runtime::Handle,
+    listed: Arc<std::sync::Mutex<HashMap<String, PathBuf>>>,
+    vacated: Arc<Vacated>,
+    ops: Arc<Ops>,
+}
+
+impl Filler {
+    fn of(provider: &Provider) -> Self {
+        Self {
+            remote: Arc::clone(&provider.remote),
+            store: Arc::clone(&provider.store),
+            rt: provider.rt.clone(),
+            listed: Arc::clone(&provider.listed),
+            vacated: Arc::clone(&provider.vacated),
+            ops: Arc::clone(&provider.ops),
+        }
+    }
+
+    /// The items of the folder at `dir` that are not in it yet put there, and the folder then
+    /// held whole, so Windows never asks for it again. Called off the runtime's threads.
+    ///
+    /// # Errors
+    /// When what is in it is not known (no answer from Apple, an item Windows refused): it is
+    /// left for Windows to ask for, and to be tried again.
+    pub(crate) fn fill(&self, dir: &Path, root: bool) -> Result<(), String> {
+        let id = if root {
+            ROOT.to_string()
+        } else {
+            identity_of(dir)
+                .ok_or("a folder that is not Apple's")?
+                .drivewsid
+        };
+        let items = match self.store.children(&id) {
+            Some(items) => items,
+            None => self
+                .rt
+                .block_on(async { tokio::time::timeout(LIST_WAIT, self.remote.list(&id)).await })
+                .map_err(|_| "Apple did not answer in time".to_string())??,
+        };
+        let now = std::time::Instant::now();
+        let missing: Vec<Placeholder> = named_on(&items, Names::Windows)
+            .into_iter()
+            // Deleted or renamed away here and not yet at Apple: never brought back.
+            .filter(|(_, i)| {
+                !self.ops.holds(&i.drivewsid) && !self.vacated.holds(&i.drivewsid, now)
+            })
+            .filter(|(name, _)| std::fs::symlink_metadata(dir.join(name)).is_err())
+            .map(|(name, item)| {
+                let size = self
+                    .rt
+                    .block_on(placeholder_size(self.remote.as_ref(), &item));
+                Placeholder::of(&name, &item, size)
+            })
+            .collect();
+        for chunk in missing.chunks(256) {
+            let mut infos: Vec<_> = chunk.iter().map(Placeholder::info).collect();
+            // SAFETY: the names and identities are alive for the call.
+            unsafe { CfCreatePlaceholders(&long_path(dir), &mut infos, CF_CREATE_FLAG_NONE, None) }
+                .map_err(|e| format!("a folder's items could not be put in it: {e}"))?;
+        }
+        self.listed
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(id, dir.to_path_buf());
+        // The folder itself is no placeholder: a program opening it first still asks, and is
+        // answered with what is there already.
+        if !root {
+            if let Err(e) = disable_population(dir) {
+                // Asked for again when a program opens it, and answered with what is there.
+                crate::note_about(
+                    &format!("a filled folder could not be marked whole: {e}"),
+                    &dir.display().to_string(),
+                );
+            }
+        }
+        Ok(())
     }
 }
 
@@ -608,9 +733,13 @@ pub fn start(root: &Path, shown: &Shown, provider: Provider) -> Result<CloudFold
     );
     // Files brought down here given back when the disk runs low, from the folders Windows has
     // listed only (crate::room).
+    let keep_all = Arc::clone(&folder.keep_all);
     folder.room = crate::room::guard(
         root.to_path_buf(),
         move || {
+            if keep_all.load(std::sync::atomic::Ordering::SeqCst) {
+                return Vec::new();
+            }
             looked_in
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -773,6 +902,8 @@ fn connect(root: &Path, provider: Provider) -> Result<CloudFolder, String> {
             shell: false,
             watcher: None,
             room: None,
+            keep_all: Arc::default(),
+            keeping: Arc::default(),
             stop: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         }),
         Err(e) => {

@@ -1041,7 +1041,7 @@ async fn keep_or_free(path: &Path) {
     }
 }
 
-fn hydrate(path: &Path) -> windows::core::Result<()> {
+pub(crate) fn hydrate(path: &Path) -> windows::core::Result<()> {
     let handle = crate::cloud::open_attributes(path)?;
     // SAFETY: our handle; the whole file (length -1).
     unsafe { CfHydratePlaceholder(handle.0, 0, -1, CF_HYDRATE_FLAG_NONE, None) }
