@@ -22,6 +22,10 @@ Everything that turns a build into something people install.
 --draft=false`) starts `.github/workflows/stores.yml`, which skips prereleases and sends the
 release to:
 
+- **GHCR** builds the tagged Dockerfile with both checked Debian packages and pushes one
+  `ghcr.io/yashwanthkamireddi/skykeep` image for amd64 and arm64, tagged `vX.Y.Z` and `X.Y.Z`.
+  Only the current stable release updates `latest`. The job uses the built-in token with
+  package write access. Make the package public after the first push for anonymous pulls.
 - **Snap Store** (stable): `snap.yml`, built from the `.deb`, started, uploaded.
 - **winget**: a pull request to `microsoft/winget-pkgs` from the owner's fork, made by Komac
   (pinned release, checksum checked) from the NSIS `-setup.exe` only.
