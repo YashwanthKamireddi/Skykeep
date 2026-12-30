@@ -21,7 +21,7 @@ test("a formatted note goes in and comes out the same", () => {
 });
 
 test("attachments and line breaks keep their place", () => {
-  const text = "a\uFFFCb\u2028c";
+  const text = "a￼b c";
   const back = fromDoc(toDoc(text, [r(text.length)]));
   assert.equal(back.text, text);
 });
@@ -146,4 +146,34 @@ test("a heading added above another device's linked heading never takes its id",
   const twoByLine = [];
   twoDoc.forEach((p) => twoByLine.push([p.textContent, p.attrs.section]));
   assert.deepEqual(twoByLine, [["Plan", titleId], ["Intro", null], ["Budget", id], ["rent", null]]);
+
+  // A blank line inserted before a linked heading never takes its id.
+  const blankTo = "\nBudget\nrent\n";
+  const blankDoc = toDoc(blankTo, carryRuns(from, runs, blankTo));
+  const blankByLine = [];
+  blankDoc.forEach((p) => blankByLine.push([p.textContent, p.attrs.section]));
+  assert.deepEqual(blankByLine, [["", null], ["Budget", id], ["rent", null], ["", null]]);
+
+  // Two linked headings with the same words each keep their own id without colliding.
+  const id2 = "0B1C2D3E-0000-4000-8000-00000000DDDD";
+  const dupFrom = "Notes\nNotes\nend";
+  const dupRuns = [
+    r(6, { style: STYLE.heading, section: id }),
+    r(6, { style: STYLE.heading, section: id2 }),
+    r(3),
+  ];
+  const dupTo = "Intro\nNotes\nNotes\nend";
+  const dupDoc = toDoc(dupTo, carryRuns(dupFrom, dupRuns, dupTo));
+  const dupByLine = [];
+  dupDoc.forEach((p) => dupByLine.push([p.textContent, p.attrs.section]));
+  assert.deepEqual(dupByLine, [["Intro", null], ["Notes", id], ["Notes", id2], ["end", null]]);
+
+  // A deleted linked heading's id never moves onto a plain body line with the same words.
+  const bodyFrom = "Top\nBudget\nMiddle\nBudget\n";
+  const bodyRuns = [r(4), r(7, { style: STYLE.heading, section: id }), r(14)];
+  const bodyTo = "Top\nMiddle\nBudget\n";
+  const bodyDoc = toDoc(bodyTo, carryRuns(bodyFrom, bodyRuns, bodyTo));
+  const bodyByLine = [];
+  bodyDoc.forEach((p) => bodyByLine.push([p.textContent, p.attrs.section]));
+  assert.deepEqual(bodyByLine, [["Top", null], ["Middle", null], ["Budget", null], ["", null]]);
 });

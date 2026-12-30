@@ -34,11 +34,11 @@ export const SECTION_STYLES: readonly number[] = [STYLE.title, STYLE.heading, ST
 const isSection = (style: number | null) => style !== null && SECTION_STYLES.includes(style);
 
 export const LIST_STYLES: readonly number[] = [STYLE.bulleted, STYLE.dashed, STYLE.numbered, STYLE.checklist];
-const ATTACHMENT = "\uFFFC";
+const ATTACHMENT = "￼";
 
 /** Each table's cells by attachment id, as last drawn: what copying the table puts out. */
 export const tableCells = new Map<string, string[][]>();
-const LINE_BREAK = "\u2028";
+const LINE_BREAK = " ";
 
 /** A paragraph's settings from the element its toDOM made; nothing set when it is not one. */
 function paragraphAttrs(p: HTMLElement) {
@@ -332,11 +332,12 @@ export function carryRuns(from: string, runs: Run[], to: string): Run[] {
   if (!runsFit(from, runs)) return [plain(to.length)];
   const units = perUnit(from, runs);
   const [at, removed, inserted] = change(from, to);
-  const stripped = units.map(withoutSection);
+  const hasSection = runs.some((r) => r.section);
+  const stripped = hasSection ? units.map(withoutSection) : units;
   const fill = at > 0 ? stripped[at - 1] : (stripped[at + removed] ?? plain(1));
   const next = [...stripped.slice(0, at), ...Array<Run>(inserted).fill(fill), ...stripped.slice(at + removed)];
 
-  if (runs.some((r) => r.section)) {
+  if (hasSection) {
     const was = linesOf(from);
     const now = linesOf(to);
     const seen = new Set<string>();
@@ -352,18 +353,19 @@ export function carryRuns(from: string, runs: Run[], to: string): Run[] {
       let best: [number, string] | null = null;
       let bestDist = Infinity;
       for (const candidate of now) {
-        if (candidate[1] !== line) continue;
+        if (candidate[1] !== line || used.has(candidate[0])) continue;
+        const toEnd = candidate[0] + candidate[1].length;
+        const toOwn = next[toEnd < to.length ? toEnd : toEnd - 1];
+        if (!toOwn || !isSection(toOwn.style)) continue;
         const dist = Math.abs(candidate[0] - moved);
         if (dist < bestDist) {
           best = candidate;
           bestDist = dist;
         }
       }
-      if (!best || used.has(best[0])) continue;
+      if (!best) continue;
       const [toStart, toLine] = best;
       const toEnd = toStart + toLine.length;
-      const toOwn = next[toEnd < to.length ? toEnd : toEnd - 1];
-      if (!toOwn || !isSection(toOwn.style)) continue;
       used.add(toStart);
       const stop = toEnd < to.length ? toEnd + 1 : toEnd;
       for (let i = toStart; i < stop; i++) next[i] = { ...next[i], section: id };
