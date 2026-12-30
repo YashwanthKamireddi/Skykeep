@@ -215,6 +215,9 @@
     <string name="notes_rename_folder">Ordner umbenennen</string>
     <string name="notes_delete_folder">Ordner löschen</string>
     <string name="notes_all_icloud">Alle iCloud-Notizen</string>
+    <!-- TalkBack: the chevron that opens a folder's subfolders, and the one that folds them away; %1$s is the folder's name. -->
+    <string name="notes_expand_folder">%1$s ausklappen</string>
+    <string name="notes_collapse_folder">%1$s einklappen</string>
     <plurals name="notes_count">
     <item quantity="one">%1$d Notiz</item>
     <item quantity="other">%1$d Notizen</item>

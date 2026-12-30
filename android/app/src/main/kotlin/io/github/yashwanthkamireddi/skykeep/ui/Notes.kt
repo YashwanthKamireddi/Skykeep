@@ -13,6 +13,7 @@ import io.github.yashwanthkamireddi.skykeep.ui.theme.Palette
 import io.github.yashwanthkamireddi.skykeep.ui.theme.Space
 import io.github.yashwanthkamireddi.skykeep.ui.theme.tabular
 import android.content.ContentResolver
+import android.content.Context
 import android.os.Bundle
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
@@ -28,10 +29,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -40,6 +43,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -84,6 +88,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import kotlinx.coroutines.Dispatchers
+import org.json.JSONArray
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -162,6 +167,8 @@ fun NotesPage(engine: AccountInterface, key: Key, nav: Nav) {
   var newFolder by rememberSaveable { mutableStateOf(false) }
   var renaming by remember { mutableStateOf<NFolder?>(null) }
   var dropping by remember { mutableStateOf<NFolder?>(null) }
+  /** The subtrees folded away on this phone, kept across tabs and restarts. */
+  var folded by rememberKept("notes.folded") { foldedFolders(context) }
   // A note's Move to Folder (its swipe or long-press menu), and one in Recently Deleted to delete for good.
   var movingNote by remember { mutableStateOf<NItem?>(null) }
   var purging by remember { mutableStateOf<NItem?>(null) }
@@ -292,7 +299,10 @@ fun NotesPage(engine: AccountInterface, key: Key, nav: Nav) {
       }
       (problem ?: unreadable)?.let { item(key = "problem") { ProblemLine(it) } }
       if (folder == null && query.isBlank()) {
-        folderRows(folders, opened as? Key.NotesFolder) { nav.push(it) }
+        folderRows(folders, opened as? Key.NotesFolder, folded, onFold = { guid ->
+          folded = if (guid in folded) folded - guid else folded + guid
+          keepFolded(context, folded)
+        }) { nav.push(it) }
       } else {
         // Where every folder's notes are together, each says its own, as on iPhone.
         val names = if (folder?.guid == null) folders.associate { it.guid to it.title } else emptyMap()
@@ -336,25 +346,133 @@ fun NotesPage(engine: AccountInterface, key: Key, nav: Nav) {
   }
 }
 
+/** Which subtrees are folded away, by guid: the desktop's own key, so a tree folded on one is
+ *  folded on the other. */
+private const val FOLDED_KEY = "skykeep.notes.closedFolders"
+
+/** The folders folded away on this phone, as the desktop stores them: a JSON list of guids. */
+private fun foldedFolders(context: Context): Set<String> {
+  val raw = context.getSharedPreferences("settings", Context.MODE_PRIVATE).getString(FOLDED_KEY, null) ?: return emptySet()
+  return try {
+    val list = JSONArray(raw)
+    (0 until list.length()).mapTo(HashSet()) { list.getString(it) }
+  } catch (e: org.json.JSONException) {
+    emptySet()
+  }
+}
+
+private fun keepFolded(context: Context, folded: Set<String>) {
+  context.getSharedPreferences("settings", Context.MODE_PRIVATE).edit()
+    .putString(FOLDED_KEY, JSONArray(folded.toList()).toString()).apply()
+}
+
 /**
- * The folders, as Notes lists them: All iCloud, each folder, Recently Deleted, in one inset group;
- * the one [opened] beside them marked.
+ * The folders in the order they are filed, each with how deep it sits: a child under its parent,
+ * as Notes nests them, rather than every level in one list. A folder whose parent is gone
+ * (deleted on another device) is shown at the top: it still holds notes.
  */
-private fun androidx.compose.foundation.lazy.LazyListScope.folderRows(folders: List<NFolder>, opened: Key.NotesFolder?, open: (Key.NotesFolder) -> Unit) {
+internal fun folderTree(folders: List<NFolder>): List<Pair<NFolder, Int>> {
+  val known = folders.map { it.guid }.toSet()
+  val byParent = folders.groupBy { it.parentGuid?.takeIf { p -> p in known } }
+  val out = mutableListOf<Pair<NFolder, Int>>()
+  val seen = HashSet<String>()
+  fun walk(parent: String?, depth: Int) {
+    for (f in byParent[parent].orEmpty()) {
+      // A folder cannot be its own ancestor, but nothing in the data promises that, and a cycle
+      // here would hang the screen rather than draw a wrong tree.
+      if (!seen.add(f.guid)) continue
+      out += f to depth
+      walk(f.guid, depth + 1)
+    }
+  }
+  walk(null, 0)
+  for (f in folders) if (f.guid !in seen) out += f to 0
+  return out
+}
+
+/** The count's column and the chevron's cell, in dp. The count is end-aligned in a fixed width,
+ *  so a row of "135" and a row of "0" put their chevron at the same x. */
+private val FolderCountWidth = 44.dp
+private val FolderChevronCell = 40.dp
+
+/**
+ * A row's right-hand pair: the count in its own column, end-aligned, then the chevron in a fixed
+ * square cell centred on the row. The cell is the touch target, so a parent folder's chevron can
+ * be tapped to fold it while a leaf's still reads as the row opening something; `onToggle` null
+ * is a leaf.
+ */
+@Composable
+private fun RowScope.FolderTrail(count: Int, open: Boolean, name: String?, onToggle: (() -> Unit)?) {
+  Text(
+    "$count",
+    style = MaterialTheme.typography.bodyLarge.tabular,
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
+    textAlign = TextAlign.End,
+    maxLines = 1,
+    modifier = Modifier.width(FolderCountWidth).align(Alignment.CenterVertically),
+  )
+  Box(
+    Modifier.align(Alignment.CenterVertically).size(FolderChevronCell)
+      .then(if (onToggle != null) Modifier.clip(CircleShape).clickable(onClick = onToggle) else Modifier),
+    contentAlignment = Alignment.Center,
+  ) {
+    Icon(
+      painterResource(R.drawable.ic_chevron_right),
+      // A parent says what its chevron folds; a leaf's only says the row opens, which the row's
+      // own click already says to TalkBack.
+      contentDescription = name?.let { stringResource(if (open) R.string.notes_collapse_folder else R.string.notes_expand_folder, it) },
+      tint = MaterialTheme.colorScheme.outline,
+      // Turned only for a folder that folds: a leaf's chevron only says the row opens.
+      modifier = Modifier.size(18.dp).rotate(if (onToggle != null && open) 90f else 0f),
+    )
+  }
+}
+
+/**
+ * The folders, as Notes lists them: All iCloud, the folders as a tree (a child indented under its
+ * parent, its chevron folding the subtree away), Recently Deleted, in one inset group; the one
+ * [opened] beside them marked.
+ */
+private fun androidx.compose.foundation.lazy.LazyListScope.folderRows(
+  folders: List<NFolder>,
+  opened: Key.NotesFolder?,
+  folded: Set<String>,
+  onFold: (String) -> Unit,
+  open: (Key.NotesFolder) -> Unit,
+) {
   item(key = "folders") {
     val all = folders.filter { !it.trash }.sumOf { it.count.toInt() }
-    data class Row(val title: String, val count: Int, val icon: Int, val place: Key.NotesFolder)
+    val children = folders.groupBy { it.parentGuid }
+    // Everything under a folded folder, kept off the list.
+    val hidden = HashSet<String>()
+    fun bury(guid: String) { for (c in children[guid].orEmpty()) if (hidden.add(c.guid)) bury(c.guid) }
+    for (guid in folded) bury(guid)
+    data class Row(val folder: NFolder?, val title: String, val count: Int, val icon: Int, val place: Key.NotesFolder, val depth: Int)
     val rows = buildList {
-      add(Row(stringResource(R.string.notes_all_icloud), all, R.drawable.ic_folder, Key.NotesFolder(null, "")))
+      add(Row(null, stringResource(R.string.notes_all_icloud), all, R.drawable.ic_folder, Key.NotesFolder(null, ""), 0))
       // Apple's own "Notes" folder is the one with no folder: notes not filed anywhere.
-      folders.filter { !it.trash }.forEach { add(Row(it.title, it.count.toInt(), R.drawable.ic_folder, Key.NotesFolder(it.guid, it.title))) }
-      folders.firstOrNull { it.trash }?.let { add(Row(stringResource(R.string.recently_deleted), it.count.toInt(), R.drawable.ic_trash, Key.NotesFolder(it.guid, ""))) }
+      for ((f, depth) in folderTree(folders.filter { !it.trash })) {
+        if (f.guid !in hidden) add(Row(f, f.title, f.count.toInt(), R.drawable.ic_folder, Key.NotesFolder(f.guid, f.title), depth))
+      }
+      folders.firstOrNull { it.trash }?.let { add(Row(it, stringResource(R.string.recently_deleted), it.count.toInt(), R.drawable.ic_trash, Key.NotesFolder(it.guid, ""), 0)) }
     }
     ContentGroup(rows, inset = 54.dp, modifier = Modifier.padding(horizontal = Space.page).padding(top = Space.x2)) { r ->
+      val f = r.folder
+      val isOpen = f == null || f.guid !in folded
+      // A parent folds its subtree with its chevron; a folder with none keeps the chevron that
+      // says the row opens. The row opens the folder either way.
+      val parent = f != null && children[f.guid].orEmpty().isNotEmpty()
       ListRow(
-        r.title, value = "${r.count}", chevron = true, onClick = { open(r.place) },
+        r.title, onClick = { open(r.place) },
         modifier = Modifier.chosen(opened != null && opened.guid == r.place.guid),
-        leading = { Icon(painterResource(r.icon), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(Marks.icon)) },
+        leading = {
+          // A level of nesting, one indent: the desktop's 16, and no wider on a phone. Only the
+          // icon column moves; the count and the chevron stay in their columns.
+          Box(Modifier.padding(start = (r.depth * 16).dp)) {
+            Icon(painterResource(r.icon), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(Marks.icon))
+          }
+        },
+        trailing = { FolderTrail(r.count, isOpen, f?.takeIf { parent }?.title, f?.takeIf { parent }?.let { folder -> { onFold(folder.guid) } }) },
       )
     }
   }
