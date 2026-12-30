@@ -85,7 +85,7 @@
 - **整合搜尋。** 一次搜尋所有 App 中的內容。
 - **視窗關閉也會提醒。** 提醒事項和行事曆活動的通知從系統匣響起，就像手機上一樣（在 GNOME 上需搭配系統匣擴充功能）。
 - **傳送到 iPhone。** 在檔案上按右鍵：照片會進入手機的「照片」App，其他檔案會進入「檔案」App。
-- **可撰寫指令碼。** 提供 [`skykeep` 指令](docs/cli.md)用於啟動器、狀態列和指令碼，也能在同一台電腦的 Thunderbird 及其他 CalDAV App 中存取你的 iCloud 提醒事項。
+- **可撰寫指令碼。** 提供 [`skykeep` 指令](docs/cli.md)，可用於啟動器、狀態列和指令碼，也能在同一台電腦的 Thunderbird 及其他 CalDAV App 中存取你的 iCloud 提醒事項。
 
 ## 可與你的 AI App 協同運作（依需要開啟）
 
@@ -122,7 +122,7 @@ Skykeep 只在你的裝置上執行，只與 Apple 通訊，另外僅連線到�
 - 來自 iPhone 的變更透過 Apple 自己的推播通道送達，不需輪詢，引擎閒置時 CPU 使用率低於單核心 0.1%。
 - 你的編輯立即顯示並透過寄件匣送出：依序傳送、離線時暫存、重複傳送也安全。
 - 備忘錄採用 Apple 自己的 CRDT 合併，在兩台裝置上同時輸入也能保留雙方的編輯。
-- 每次發佈都會執行 2,000+ 項 Rust 測試，並在發佈前於 Ubuntu、Debian、Mint、Fedora、openSUSE、Arch 和 Windows 上實際安裝與啟動驗證。
+- 每次發布前都會執行 2,000+ 項 Rust 測試，並在 Ubuntu、Debian、Mint、Fedora、openSUSE、Arch 和 Windows 上實際安裝與啟動驗證。
 
 | Crate | 職責 |
 |---|---|
@@ -131,8 +131,8 @@ Skykeep 只在你的裝置上執行，只與 Apple 通訊，另外僅連線到�
 | [`quince-sync`](crates/quince-sync) | 將 iCloud 資料讀取到資料庫並傳送寄件匣中的變更 |
 | [`quince-auth`](crates/quince-auth) | 登入（SRP）、雙重認證驗證碼、安全密鑰和工作階段管理 |
 | [`quince-vfs`](crates/quince-vfs) | 將 iCloud 雲碟和照片掛載為檔案夾：Linux 上使用 FUSE，Windows 上使用 Cloud Files |
-| [`quince-connect`](crates/quince-connect) | 連線功能：面向 AI App 的 MCP 伺服器，具存取權限層級與核准機制 |
-| [`quince-mobile`](crates/quince-mobile) | 面向 Android 的引擎介面，透過 UniFFI 提供 |
+| [`quince-connect`](crates/quince-connect) | 連線功能：供 AI App 使用的 MCP 伺服器，具存取權限層級與核准機制 |
+| [`quince-mobile`](crates/quince-mobile) | 供 Android 使用的引擎介面，透過 UniFFI 提供 |
 | [`src-tauri`](src-tauri)、[`src`](src) | 桌面版 App 與其 React 介面 |
 
 完整架構說明請見 [ARCHITECTURE.md](ARCHITECTURE.md)。
