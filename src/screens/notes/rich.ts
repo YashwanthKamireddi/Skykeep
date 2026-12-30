@@ -34,11 +34,11 @@ export const SECTION_STYLES: readonly number[] = [STYLE.title, STYLE.heading, ST
 const isSection = (style: number | null) => style !== null && SECTION_STYLES.includes(style);
 
 export const LIST_STYLES: readonly number[] = [STYLE.bulleted, STYLE.dashed, STYLE.numbered, STYLE.checklist];
-const ATTACHMENT = "￼";
+const ATTACHMENT = "\uFFFC";
 
 /** Each table's cells by attachment id, as last drawn: what copying the table puts out. */
 export const tableCells = new Map<string, string[][]>();
-const LINE_BREAK = " ";
+const LINE_BREAK = "\u2028";
 
 /** A paragraph's settings from the element its toDOM made; nothing set when it is not one. */
 function paragraphAttrs(p: HTMLElement) {
@@ -302,17 +302,74 @@ function change(from: string, to: string): [number, number, number] {
   return [pre, from.length - pre - suf, to.length - pre - suf];
 }
 
+/** Each line of `text` without its break, and where it starts in UTF-16 units. */
+function linesOf(text: string): [number, string][] {
+  let at = 0;
+  return text.split("\n").map((line) => {
+    const start = at;
+    at += line.length + 1;
+    return [start, line];
+  });
+}
+
+/** `run` as formatting alone, with no section id on it. */
+function withoutSection(run: Run): Run {
+  if (!run.section) return run;
+  const rest: Run = { ...run };
+  delete rest.section;
+  return rest;
+}
+
 /**
  * `runs`, which describe `from`, laid over `to` — the same text with another device's edit
- * merged in. What is new takes the setting of what is just before it. The backend does the
- * same with the same rule, so the screen and Apple agree.
+ * merged in. What is new takes the setting of what is just before it, without its section id;
+ * each section id is found again on the line with its words nearest to where it moved, so a
+ * line added above a linked heading never takes its id. The backend does the same with the
+ * same rules (`carry_runs` and `sections_carried` in `ckdocument.rs`), so the screen and Apple
+ * agree.
  */
 export function carryRuns(from: string, runs: Run[], to: string): Run[] {
   if (!runsFit(from, runs)) return [plain(to.length)];
   const units = perUnit(from, runs);
   const [at, removed, inserted] = change(from, to);
-  const fill = at > 0 ? units[at - 1] : (units[at + removed] ?? plain(1));
-  const next = [...units.slice(0, at), ...Array<Run>(inserted).fill(fill), ...units.slice(at + removed)];
+  const stripped = units.map(withoutSection);
+  const fill = at > 0 ? stripped[at - 1] : (stripped[at + removed] ?? plain(1));
+  const next = [...stripped.slice(0, at), ...Array<Run>(inserted).fill(fill), ...stripped.slice(at + removed)];
+
+  if (runs.some((r) => r.section)) {
+    const was = linesOf(from);
+    const now = linesOf(to);
+    const seen = new Set<string>();
+    const used = new Set<number>();
+    for (const [start, line] of was) {
+      if (!line) continue;
+      const end = start + line.length;
+      const own = units[end < from.length ? end : end - 1];
+      const id = own && isSection(own.style) ? (units[start]?.section ?? null) : null;
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      const moved = start >= at + removed ? start - removed + inserted : start;
+      let best: [number, string] | null = null;
+      let bestDist = Infinity;
+      for (const candidate of now) {
+        if (candidate[1] !== line) continue;
+        const dist = Math.abs(candidate[0] - moved);
+        if (dist < bestDist) {
+          best = candidate;
+          bestDist = dist;
+        }
+      }
+      if (!best || used.has(best[0])) continue;
+      const [toStart, toLine] = best;
+      const toEnd = toStart + toLine.length;
+      const toOwn = next[toEnd < to.length ? toEnd : toEnd - 1];
+      if (!toOwn || !isSection(toOwn.style)) continue;
+      used.add(toStart);
+      const stop = toEnd < to.length ? toEnd + 1 : toEnd;
+      for (let i = toStart; i < stop; i++) next[i] = { ...next[i], section: id };
+    }
+  }
+
   const out: Run[] = [];
   for (const r of next) {
     const last = out[out.length - 1];

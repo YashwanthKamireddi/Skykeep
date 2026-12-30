@@ -21,7 +21,7 @@ test("a formatted note goes in and comes out the same", () => {
 });
 
 test("attachments and line breaks keep their place", () => {
-  const text = "a￼b c";
+  const text = "a\uFFFCb\u2028c";
   const back = fromDoc(toDoc(text, [r(text.length)]));
   assert.equal(back.text, text);
 });
@@ -119,4 +119,31 @@ test("a heading keeps its id, and one split in two leaves it with the first", ()
   assert.deepEqual(fromDoc(toDoc(text, runs)).runs, runs);
   const split = fromDoc(toDoc("Plan\nBud\nget\nrent", [runs[0], { ...runs[1], length: 8 }, runs[2]])).runs;
   assert.deepEqual(split.map((x) => x.section ?? null), [null, id, null, null]);
+});
+
+test("a heading added above another device's linked heading never takes its id", () => {
+  const id = "0B1C2D3E-0000-4000-8000-00000000BBBB";
+  const from = "Budget\nrent\n";
+  const runs = [r(7, { style: STYLE.heading, section: id }), r(5)];
+  const to = "Bills\nnew\nBudget\nrent\nmore\n";
+  const carried = toDoc(to, carryRuns(from, runs, to));
+  const byLine = [];
+  carried.forEach((p) => byLine.push([p.textContent, p.attrs.section]));
+  assert.deepEqual(byLine, [["Bills", null], ["new", null], ["Budget", id], ["rent", null], ["more", null], ["", null]]);
+
+  // Taken out there: its id goes to no other line.
+  const removed = toDoc("rent\n", carryRuns(from, runs, "rent\n"));
+  const removedByLine = [];
+  removed.forEach((p) => removedByLine.push([p.textContent, p.attrs.section]));
+  assert.deepEqual(removedByLine, [["rent", null], ["", null]]);
+
+  // A line inserted between two linked headings leaves each heading with its own id.
+  const titleId = "0B1C2D3E-0000-4000-8000-00000000CCCC";
+  const twoFrom = "Plan\nBudget\nrent";
+  const twoRuns = [r(5, { style: STYLE.title, section: titleId }), r(7, { style: STYLE.heading, section: id }), r(4)];
+  const twoTo = "Plan\nIntro\nBudget\nrent";
+  const twoDoc = toDoc(twoTo, carryRuns(twoFrom, twoRuns, twoTo));
+  const twoByLine = [];
+  twoDoc.forEach((p) => twoByLine.push([p.textContent, p.attrs.section]));
+  assert.deepEqual(twoByLine, [["Plan", titleId], ["Intro", null], ["Budget", id], ["rent", null]]);
 });
