@@ -166,6 +166,8 @@ Or a package file from the [latest release](https://github.com/YashwanthKamiredd
 
 The AppImage updates itself. A `.deb` or `.rpm` tells you when a new version is out; install the new one over the old.
 
+To run the desktop app in a container, see [Docker on Linux](packaging/docker/README.md).
+
 <details>
 <summary>Notes for Ubuntu, Fedora, openSUSE and Arch</summary>
 

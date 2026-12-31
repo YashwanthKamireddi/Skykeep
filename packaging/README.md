@@ -8,6 +8,7 @@ Everything that turns a build into something people install.
 | `aur/` | The AUR packages, each in its own folder with its `.SRCINFO`: `skykeep` builds the release's source tarball, `skykeep-bin` installs the release's `.deb`, and `skykeep-git` builds the latest commit. |
 | `flatpak/` | The Flatpak manifest for Flathub, with its own [README](flatpak/README.md). |
 | `copr/` | The Fedora COPR spec, built from source with `../.copr/Makefile`, with its own [README](copr/README.md). |
+| [`docker/`](docker/README.md) | Run the released Debian package in a local desktop container. |
 | `apps/` | The six per-app launcher entries (Notes, Reminders, Calendar, Contacts, Drive, Photos). |
 | `*.desktop.in`, `*.metainfo.xml` | The main launcher entry and the AppStream data software centres show. |
 | `*.search-provider.ini`, `*.SearchProvider.service`, `*.krunner.desktop` | Results in GNOME Shell and KRunner search. |
@@ -21,6 +22,10 @@ Everything that turns a build into something people install.
 --draft=false`) starts `.github/workflows/stores.yml`, which skips prereleases and sends the
 release to:
 
+- **GHCR** builds the tagged Dockerfile with both checked Debian packages and pushes one
+  `ghcr.io/yashwanthkamireddi/skykeep` image for amd64 and arm64, tagged `vX.Y.Z` and `X.Y.Z`.
+  Only the current stable release updates `latest`. The job uses the built-in token with
+  package write access. Make the package public after the first push for anonymous pulls.
 - **Snap Store** (stable): `snap.yml`, built from the `.deb`, started, uploaded.
 - **winget**: a pull request to `microsoft/winget-pkgs` from the owner's fork, made by Komac
   (pinned release, checksum checked) from the NSIS `-setup.exe` only.
