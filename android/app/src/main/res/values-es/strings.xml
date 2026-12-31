@@ -223,6 +223,9 @@
     <string name="notes_rename_folder">Renombrar carpeta</string>
     <string name="notes_delete_folder">Eliminar carpeta</string>
     <string name="notes_all_icloud">Todo iCloud</string>
+    <!-- TalkBack: the chevron that opens a folder's subfolders, and the one that folds them away; %1$s is the folder's name. -->
+    <string name="notes_expand_folder">Expandir %1$s</string>
+    <string name="notes_collapse_folder">Contraer %1$s</string>
     <plurals name="notes_count">
     <item quantity="one">%1$d nota</item>
     <item quantity="many">%1$d notas</item>

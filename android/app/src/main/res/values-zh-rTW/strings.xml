@@ -207,6 +207,9 @@
     <string name="notes_rename_folder">重新命名檔案夾</string>
     <string name="notes_delete_folder">刪除檔案夾</string>
     <string name="notes_all_icloud">所有 iCloud</string>
+    <!-- TalkBack: the chevron that opens a folder's subfolders, and the one that folds them away; %1$s is the folder's name. -->
+    <string name="notes_expand_folder">展開%1$s</string>
+    <string name="notes_collapse_folder">收合%1$s</string>
     <plurals name="notes_count">
     <item quantity="other">%1$d 則備忘錄</item>
     </plurals>
