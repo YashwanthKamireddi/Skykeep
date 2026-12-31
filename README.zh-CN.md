@@ -18,6 +18,8 @@
 
 <p align="center"><a href="https://apps.microsoft.com/detail/9P6B042JNK54"><img src="docs/media/badges/windows.svg" alt="下载 Windows 版（Microsoft Store）" height="52"></a>&nbsp;<a href="#linux"><img src="docs/media/badges/linux.svg" alt="下载 Linux 版" height="52"></a>&nbsp;<a href="https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-android.apk"><img src="docs/media/badges/android.svg" alt="下载 Android 版" height="52"></a></p>
 
+<p align="center"><a href="https://github.com/YashwanthKamireddi/Skykeep/releases/latest">下载</a> · <a href="#安装">安装</a> · <a href="docs/faq.md">常见问题</a> · <a href="#构建原理">构建原理</a> · <a href="#从源码构建">从源码构建</a></p>
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/media/hero-anim-dark.webp">
@@ -77,18 +79,30 @@
 
 ## 更多功能
 
-- **真正的文件夹。** iCloud 云盘和照片会出现在文件资源管理器和 Linux 文件管理器中，用 Word、Excel、Obsidian 或 KeePass 保存，就直接存进同一个 iCloud 文件。
+- **真正的文件夹。** iCloud 云盘和照片会出现在文件资源管理器和 Linux 文件管理器中，用 Word、Excel、Obsidian 或 KeePass 保存，就直接存进同一个 iCloud 文件。文件按需在打开时下载，也可以一键将整个云盘保留在你的电脑上。
 - **始终同步。** 更改通过 Apple 自己的推送通道送达，你的编辑立即显示，离线时的更改会在重新联网后按顺序发送。
-- **窗口关闭也有提醒。** 提醒事项和日历事件的提醒从系统托盘响起，就像手机上一样。
+- **备份你的 iCloud。** 所有原始照片和视频，以及整个 iCloud 云盘，复制到你选择的文件夹或硬盘并保持最新。随后可释放 iCloud 空间：仅移除已安全备份的内容。
 - **统一搜索。** 一次搜索所有应用中的内容。
-- **备份 iCloud。** 所有原始照片和视频，以及整个 iCloud 云盘，复制到你选择的文件夹或硬盘，并保持最新。
-- **发送到 iPhone。** 右键点击任何文件，即可发送到你的手机。
-- **连接。** 支持 MCP 的 AI 应用（例如 Claude）可以读取和修改你的备忘录、提醒事项和日历，共享任何内容前都需要你批准。
-- **可脚本化。** 提供 [`skykeep` 命令](docs/cli.md)，可用于启动器、状态栏和脚本。
+- **窗口关闭也有提醒。** 提醒事项和日历事件的提醒从系统托盘响起，就像手机上一样（在 GNOME 上需配合托盘扩展）。
+- **发送到 iPhone。** 右键点击文件：照片会进入手机的“照片”应用，其他文件会进入“文件”应用。
+- **可脚本化。** 提供 [`skykeep` 命令](docs/cli.md)，可用于启动器、状态栏和脚本，还可在同一台电脑的 Thunderbird 及其他 CalDAV 应用中访问你的 iCloud 提醒事项。
+
+## 可与你的 AI 应用协同工作（按需开启）
+
+向 Claude、Codex、Cursor、Gemini CLI、VS Code 或 LM Studio 提问“这周有什么安排？”、“把木柴加到木屋周末清单”、“把牙医预约改到周五”或“找一下我关于湖边的备忘录”，它就能与你自己的备忘录、提醒事项、日历和通讯录协同工作。它还可以查找云盘中的文件、读取文本文件，以及按日期、名称或相簿查找照片；在这些地方它只看不改，也绝不会看到图片内容。
+
+<p align="center"><a href="docs/media/connections-light.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/connections-dark.webp"><source media="(prefers-color-scheme: light)" srcset="docs/media/connections-light.webp"><img src="docs/media/connections-light.webp" width="640" alt="Skykeep 在修改前征求确认：Claude 想向 Cabin Weekend 添加 3 条提醒事项，提供拒绝和允许按钮"></picture></a></p>
+
+- **添加应用前默认关闭。** Skykeep 本身不包含任何 AI。
+- **由你决定。** 为每个应用分别选择可见范围；除非你明确允许，Skykeep 会在每次修改前询问你。
+- **一切透明。** “活动”页面列出每个应用读取和修改过的内容，几乎所有修改都支持撤销。
+- **可完全本地私密运行。** 搭配 LM Studio 时，模型可以在你自己的电脑上运行。其他应用可能会将读取到的内容发送给其背后的公司，而加锁的备忘录和已隐藏的照片绝不会被共享。
+
+在 Windows 和 Linux 上的“设置 › 连接”中配置。它使用 MCP 协议，因此其他支持 MCP 的应用同样可以连接。
 
 ## Android 版
 
-备忘录、提醒事项、日历、照片和 iCloud 云盘都是独立应用，你的通讯录和日历也会出现在 Android 自带的通讯录和日历中。
+六个应用合而为一，支持全局搜索、主屏幕小组件，以及手机本地响铃提醒。你的通讯录和日历也会出现在 Android 自带的应用中。
 
 <p align="center">
   <a href="docs/media/android/notes-light.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/android/notes-dark.webp"><source media="(prefers-color-scheme: light)" srcset="docs/media/android/notes-light.webp"><img src="docs/media/android/notes-light.webp" width="260" alt="备忘录，置顶的排在最前"></picture></a>
@@ -98,7 +112,30 @@
 
 ## 隐私与安全
 
-Skykeep 只在你的设备上运行，只与 Apple 通信，另外仅连接你自己添加的日历或通讯录服务器，以及用于检查自身更新的 GitHub。没有 Skykeep 服务器、账户或数据分析。登录方式与 icloud.com 完全相同，会话保存在系统钥匙串中，每个版本都由 GitHub Actions 公开构建。详见[常见问题](docs/faq.md#is-skykeep-safe-to-use-with-my-apple-account)（英文）、[PRIVACY.md](PRIVACY.md) 和 [SECURITY.md](.github/SECURITY.md)。
+Skykeep 只在你的设备上运行，只与 Apple 通信，另外仅连接你自己添加的日历或通讯录服务器，以及用于检查自身更新的 GitHub。没有 Skykeep 服务器、账户或数据分析。登录方式与 icloud.com 完全相同，你的密码绝不会被发送（连 Apple 也不会收到），默认与会话一同保存在系统钥匙串中，你也可以选择完全不保存密码。每个版本都由 GitHub Actions 公开构建。详见[常见问题](docs/faq.md#is-skykeep-safe-to-use-with-my-apple-account)（英文）、[PRIVACY.md](PRIVACY.md) 和 [SECURITY.md](.github/SECURITY.md)。
+
+## 构建原理
+
+一个 Rust 核心引擎，上层套以轻量的 [Tauri](https://tauri.app) 窗口。同一套代码覆盖 x86 和 ARM 架构的 Windows 与 Linux，Android 应用通过 UniFFI 运行同一个引擎。
+
+- 每个界面都直接读取本地 SQLite 资料库而非网络，无论是否联网都能瞬间打开。
+- 来自 iPhone 的更改通过 Apple 自己的推送通道送达，无需轮询，引擎空闲时 CPU 占用低于单核 0.1%。
+- 你的编辑立即生效并通过发件箱同步：按顺序发送、离线时暂存、重复发送也安全。
+- 备忘录使用 Apple 自己的 CRDT 进行合并，在两台设备上同时输入也会保留双方的编辑。
+- 每次发布前都会运行 2,000+ 项 Rust 测试，并在 Ubuntu、Debian、Mint、Fedora、openSUSE、Arch 和 Windows 上实际安装并启动验证。
+
+| Crate | 职责 |
+|---|---|
+| [`quince-core`](crates/quince-core) | 本地资料库：SQLite、数据库迁移以及所有更改必经的发件箱 |
+| [`quince-icloud`](crates/quince-icloud) | Apple 的 Web 服务接口，每项服务对应一个模块 |
+| [`quince-sync`](crates/quince-sync) | 将 iCloud 数据读取到资料库并发送发件箱中的更改 |
+| [`quince-auth`](crates/quince-auth) | 登录（SRP）、双重认证验证码、安全密钥和会话管理 |
+| [`quince-vfs`](crates/quince-vfs) | 将 iCloud 云盘和照片挂载为文件夹：Linux 上使用 FUSE，Windows 上使用 Cloud Files |
+| [`quince-connect`](crates/quince-connect) | 连接功能：面向 AI 应用的 MCP 服务器，带权限级别与审批机制 |
+| [`quince-mobile`](crates/quince-mobile) | 面向 Android 的引擎接口，通过 UniFFI 暴露 |
+| [`src-tauri`](src-tauri)、[`src`](src) | 桌面端应用及其 React 界面 |
+
+完整架构说明请参阅 [ARCHITECTURE.md](ARCHITECTURE.md)。
 
 ## 安装
 
@@ -107,7 +144,7 @@ Skykeep 只在你的设备上运行，只与 Apple 通信，另外仅连接你�
 Windows 10（2004 或更高版本）和 Windows 11，支持 x64 和 ARM。
 
 - **[Microsoft Store](https://apps.microsoft.com/detail/9P6B042JNK54)**（推荐）：由 Microsoft 签名，并通过 Store 自动更新。
-- **安装程序：** [x64](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-windows-x64-setup.exe) · [ARM64](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-windows-arm64-setup.exe) · [MSI](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-windows-x64.msi)（用于集中部署）。安装程序会让 Skykeep 保持最新。
+- **安装程序：** [x64](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-windows-x64-setup.exe) · [ARM64](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-windows-arm64-setup.exe) · [MSI](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-windows-x64.msi)（用于集中部署）。安装程序会让 Skykeep 保持最新。该安装包尚未签名，首次运行时 Windows 会弹出警告：选择**更多信息**，再点击**仍要运行**。Microsoft Store 版本无此警告。
 
 ### Linux
 
@@ -123,9 +160,9 @@ Windows 10（2004 或更高版本）和 Windows 11，支持 x64 和 ARM。
 
 | 格式 | x86_64 | ARM64 | 安装 |
 |---|---|---|---|
-| `.deb`（Ubuntu、Debian、Mint） | [下载](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-linux-amd64.deb) | [下载](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-linux-arm64.deb) | `sudo apt install ./Skykeep-linux-amd64.deb` |
+| `.deb`（Ubuntu 24.04、Debian 13、Mint 22 或更高版本） | [下载](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-linux-amd64.deb) | [下载](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-linux-arm64.deb) | `sudo apt install ./Skykeep-linux-amd64.deb` |
 | `.rpm`（Fedora、openSUSE） | [下载](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-linux-x86_64.rpm) | [下载](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-linux-aarch64.rpm) | `sudo dnf install ./Skykeep-linux-x86_64.rpm` |
-| AppImage（任何发行版） | [下载](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-linux-x86_64.AppImage) | | `chmod +x Skykeep-linux-x86_64.AppImage && ./Skykeep-linux-x86_64.AppImage` |
+| AppImage（其他发行版，Ubuntu 22.04 或更高版本） | [下载](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-linux-x86_64.AppImage) | | `chmod +x Skykeep-linux-x86_64.AppImage && ./Skykeep-linux-x86_64.AppImage` |
 
 AppImage 会自动更新。`.deb` 或 `.rpm` 会在有新版本时提醒你，下载新版覆盖安装即可。
 
@@ -147,9 +184,20 @@ Android 10 或更高版本，64 位 ARM。使用 [Obtainium](https://apps.obtain
 
 使用你的 Apple 账户登录，并在 iPhone、iPad 或 Mac 上批准，与登录 icloud.com 相同。开启了“高级数据保护”？请先打开**在网页上访问 iCloud 数据**（iPhone：设置 › 你的名字 › iCloud）。
 
-## 开发者
+## 从源码构建
 
-Skykeep 由 Rust 引擎和轻量的 [Tauri](https://tauri.app) 窗口组成，同一套代码覆盖 x86 和 ARM 上的 Windows 与 Linux，Android 应用通过 UniFFI 运行同一个引擎。架构、构建方法和贡献指南请见[英文 README](README.md#how-its-built)、[ARCHITECTURE.md](ARCHITECTURE.md) 和 [CONTRIBUTING.md](.github/CONTRIBUTING.md)。欢迎提交问题报告、发行版打包、设计建议和代码；提问和想法请到 [Discussions](https://github.com/YashwanthKamireddi/Skykeep/discussions)，安全问题请通过[私密报告](https://github.com/YashwanthKamireddi/Skykeep/security/advisories/new)提交。
+```sh
+git clone https://github.com/YashwanthKamireddi/Skykeep.git && cd Skykeep
+npm ci
+scripts/run.sh     # 构建界面和应用并启动
+npm run live       # 界面开发模式，保存即自动重载
+```
+
+Rust 工具链版本固定在 `rust-toolchain.toml` 中。[CONTRIBUTING.md](.github/CONTRIBUTING.md) 列出了各平台（Linux、Windows、Android）的环境依赖以及运行测试的方法。
+
+## 参与贡献
+
+欢迎提交问题报告、为你的发行版打包、提出设计建议和贡献代码。[CONTRIBUTING.md](.github/CONTRIBUTING.md) 包含环境配置和代码导览，提问和讨论请前往 [Discussions](https://github.com/YashwanthKamireddi/Skykeep/discussions)。安全问题请通过[私密报告](https://github.com/YashwanthKamireddi/Skykeep/security/advisories/new)提交。
 
 ## 许可证
 
