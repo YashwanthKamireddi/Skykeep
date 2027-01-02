@@ -855,6 +855,16 @@ fn same_bytes(a: &Path, b: &Path) -> io::Result<bool> {
     }
 }
 
+/// A launch as the running Skykeep's window is told it on Windows: the folder and each argument,
+/// a NUL between them, which none of them can hold.
+#[cfg(any(windows, test))]
+fn launch_message(cwd: &str, args: impl Iterator<Item = String>) -> String {
+    std::iter::once(cwd.to_string())
+        .chain(args)
+        .collect::<Vec<_>>()
+        .join("\0")
+}
+
 /// Whether a Skykeep is running under `id`: a launch now is handed to it (`at_launch`), so it
 /// is no start of its own (rollback.rs).
 #[cfg(windows)]
@@ -962,15 +972,16 @@ mod instance {
     #[cfg(windows)]
     pub fn hand_off(id: &str) {
         const WM_COPYDATA: u32 = 0x004A;
-        /// tauri-plugin-single-instance's tag on the message.
-        const SINGLE_INSTANCE_DATA: usize = 1542;
+        /// tauri-plugin-single-instance's tag on a message with a NUL between its parts. Its
+        /// older one (1542) splits them at every `|`, and a note made from the command line was
+        /// cut at the first one in it.
+        const SINGLE_INSTANCE_DATA: usize = 1543;
         let hwnd = win::window(id);
         if hwnd.is_null() {
             return;
         }
         let cwd = std::env::current_dir().unwrap_or_default();
-        let args = crate::cli::args().collect::<Vec<String>>().join("|");
-        let data = format!("{}|{args}\0", cwd.to_str().unwrap_or_default());
+        let data = super::launch_message(&cwd.to_string_lossy(), crate::cli::args());
         let cds = win::CopyData {
             data: SINGLE_INSTANCE_DATA,
             len: u32::try_from(data.len()).unwrap_or(u32::MAX),
@@ -1014,6 +1025,17 @@ mod instance {
 mod tests {
     use super::*;
     use std::cell::Cell;
+
+    /// A note made from the command line while Skykeep runs arrives whole, a `|` in it too,
+    /// split where the plugin's window splits it.
+    #[test]
+    fn a_launch_handed_over_keeps_its_arguments_whole() {
+        let args = ["skykeep.exe", "--create-note", "Milk | eggs | bread", ""];
+        let message = launch_message("C:\\Users", args.iter().map(ToString::to_string));
+        let (cwd, line) = message.split_once('\0').unwrap();
+        assert_eq!(cwd, "C:\\Users");
+        assert_eq!(line.split('\0').collect::<Vec<_>>(), args);
+    }
 
     /// Any two identifiers: nothing here depends on which.
     const OLD_ID: &str = "dev.quince.client";
