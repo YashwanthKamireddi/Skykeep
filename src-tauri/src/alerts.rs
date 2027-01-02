@@ -2,8 +2,9 @@
 //!
 //! One task sleeps until the next alarm and wakes for it — no polling. It also wakes when the
 //! reminders change (a pass, or a write here), when the machine resumes from sleep (logind's
-//! `PrepareForSleep`), and at the latest every ten minutes, because a sleep measured on the
-//! monotonic clock does not count the time a machine spent suspended and a clock can be set.
+//! `PrepareForSleep`, Windows' own word for it), and at the latest every ten minutes, because a
+//! sleep measured on the monotonic clock does not count the time a machine spent suspended and
+//! a clock can be set.
 //! Every alert is recorded as rung before it is shown, so none is ever shown twice — not by
 //! two wakes racing, not after a restart.
 
@@ -947,10 +948,51 @@ pub fn spawn(app: AppHandle) {
     });
 }
 
-/// Wake when the machine comes back from sleep, where logind says so. Where it cannot be
-/// asked — no system bus, no logind, not Linux — the ten-minute ceiling still holds.
-#[cfg(not(target_os = "linux"))]
+/// Wake when the machine comes back from sleep, where logind or Windows says so. Where neither
+/// can be asked — no system bus, no logind, macOS — the ten-minute ceiling still holds.
+#[cfg(not(any(target_os = "linux", windows)))]
 fn watch_for_resume() {}
+
+/// Windows calls back on a thread of its own, once for every way it woke (`RESUMEAUTOMATIC`),
+/// and for as long as Skykeep runs.
+#[cfg(windows)]
+fn watch_for_resume() {
+    use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::System::Power::{
+        PowerRegisterSuspendResumeNotification, DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::{DEVICE_NOTIFY_CALLBACK, PBT_APMRESUMEAUTOMATIC};
+
+    unsafe extern "system" fn told(
+        _: *const core::ffi::c_void,
+        event: u32,
+        _: *const core::ffi::c_void,
+    ) -> u32 {
+        if event == PBT_APMRESUMEAUTOMATIC {
+            changed();
+        }
+        0
+    }
+
+    // Never given back, as the registration never is.
+    let asks = Box::leak(Box::new(DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS {
+        Callback: Some(told),
+        Context: std::ptr::null_mut(),
+    }));
+    let mut registration = std::ptr::null_mut();
+    // SAFETY: with this flag the recipient is these parameters, which live as long as the
+    // process, and the callback touches nothing but a channel any thread may send on.
+    let refused = unsafe {
+        PowerRegisterSuspendResumeNotification(
+            DEVICE_NOTIFY_CALLBACK,
+            HANDLE(std::ptr::from_mut(asks).cast()),
+            &mut registration,
+        )
+    };
+    if refused.is_err() {
+        quiet!("alerts: Windows won't say when it wakes: {refused:?}");
+    }
+}
 
 #[cfg(target_os = "linux")]
 fn watch_for_resume() {

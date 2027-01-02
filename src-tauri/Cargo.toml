@@ -122,6 +122,8 @@ windows = { version = "0.62", features = [
     # Whether the connection is a metered one (updates.rs, unmetered).
     "Networking_Connectivity",
     "Win32_System_IO",
+    # That it woke from sleep, for the alerts due meanwhile (alerts.rs, watch_for_resume).
+    "Win32_System_Power",
     # Reminders' toasts with buttons (alerts.rs, notify-rust sends none on Windows), tagged so
     # one is taken back once its reminder is done elsewhere.
     "Data_Xml_Dom",
