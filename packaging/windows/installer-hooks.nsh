@@ -78,9 +78,188 @@
   ${EndIf}
 !macroend
 
+; ---- Who holds skykeep.exe open, before Tauri's own check (CheckIfAppIsRunning, just after
+; NSIS_HOOK_PREINSTALL). Since CLI 2.12 that check asks Windows' Restart Manager who has the
+; program open and closes everyone it names: a virus scanner or Explorer reading the file for a
+; moment is closed too, and one that can't be closed (a service) ends the setup, with nothing
+; installed and Skykeep, which left for the update, not running (tauri#16809). So here first:
+; wait for them, close Skykeep alone, and move the program aside from whoever still reads it, so
+; the check finds nobody else. To go once tauri#16901 (it closes the app's own processes only) is
+; in the CLI we use; starting Skykeep again after a failed update stays ours.
+
+; The program, and its command line when a failed update is to start it again. Written by
+; SKYKEEP_LET_GO, read by .onInstFailed: a function here is compiled before Tauri's script
+; defines MAINBINARYNAME and its variables, so it can use none of them.
+Var SkykeepProgram
+Var SkykeepAgain
+
+; Who has the program open: $R1 Skykeep's own processes, $R2 anyone else's. With `close` 1,
+; Skykeep's own are closed (asked to, then ended), and nobody else is.
+; Changes $0 to $8, $R3, $R4 and $R5.
+!macro SKYKEEP_HOLDERS close
+  StrCpy $R1 0
+  StrCpy $R2 0
+  !insertmacro RestartManager_StartSession $R3
+  ${If} $R3 != ""
+    !insertmacro RestartManager_RegisterFile $R3 "$SkykeepProgram"
+    ${If} $0 = 0
+      System::Call 'RSTRTMGR::RmGetList(i $R3, *i .r1, *i 0, p 0, *i .r2) i .r0'
+      ${If} $0 = ${ERROR_MORE_DATA}
+        ; Their RM_PROCESS_INFOs, 668 bytes each: the process ID and start time (12), its name
+        ; (512), a service's name (128), four numbers (16). Room for a few that came since.
+        IntOp $8 $1 + 8
+        IntOp $0 $8 * 668
+        System::Alloc $0
+        Pop $R4
+        System::Call 'RSTRTMGR::RmGetList(i $R3, *i .r1, *i r8r8, p $R4, *i .r2) i .r0'
+        ${If} $0 <> 0
+          ; Somebody, and no telling who: never closed.
+          StrCpy $R2 1
+          StrCpy $8 0
+        ${EndIf}
+        !if ${close} = 1
+          !insertmacro RestartManager_StartSession $R5
+        !endif
+        StrCpy $4 $R4
+        ${DoWhile} $8 > 0
+          System::Call '*$4(i .r5)'
+          StrCpy $7 ""
+          System::Call 'kernel32::OpenProcess(i 0x1000, i 0, i r5) p .r6' ; its name only (QUERY_LIMITED_INFORMATION)
+          ${If} $6 P<> 0
+            System::Call 'kernel32::QueryFullProcessImageNameW(p r6, i 0, w .r7, *i ${NSIS_MAX_STRLEN}) i .r0'
+            System::Call 'kernel32::CloseHandle(p r6)'
+            ${IfThen} $0 = 0 ${|} StrCpy $7 "" ${|}
+          ${EndIf}
+          ${GetFileName} "$7" $7
+          ; By its file's name, not its path: that can be written in more than one way, and
+          ; whoever runs as skykeep.exe and has this program open is Skykeep.
+          ${If} $7 == "${MAINBINARYNAME}.exe"
+            IntOp $R1 $R1 + 1
+            !if ${close} = 1
+              System::Call 'RSTRTMGR::RmRegisterResources(i $R5, i 0, p 0, i 1, p r4, i 0, p 0)'
+            !endif
+          ${Else}
+            IntOp $R2 $R2 + 1
+          ${EndIf}
+          IntPtrOp $4 $4 + 668
+          IntOp $8 $8 - 1
+        ${Loop}
+        !if ${close} = 1
+          ${If} $R5 != ""
+            ${If} $R1 > 0
+              System::Call 'RSTRTMGR::RmShutdown(i $R5, i ${RmForceShutdown}, p 0)'
+            ${EndIf}
+            !insertmacro RestartManager_EndSession $R5
+          ${EndIf}
+        !endif
+        System::Free $R4
+      ${EndIf}
+    ${EndIf}
+    !insertmacro RestartManager_EndSession $R3
+  ${EndIf}
+!macroend
+
+; Wait until nobody has the program open, a quarter of a second at a time: up to 10 s for
+; others (a scanner lets go within a few), 2 s for Skykeep itself, which is leaving for the
+; update; what of it stays (`skykeep mcp`, kept open by another program) Tauri's check closes.
+; Opened by hand with Skykeep running, that check asks at once, as it always did.
+; Changes $R0 and what SKYKEEP_HOLDERS changes.
+!macro SKYKEEP_WAIT
+  StrCpy $R0 0
+  ${Do}
+    !insertmacro SKYKEEP_HOLDERS 0
+    ${If} $R2 = 0
+      ${If} $R1 = 0
+      ${OrIf} $UpdateMode <> 1
+      ${OrIf} $R0 >= 8
+        ${Break}
+      ${EndIf}
+    ${EndIf}
+    ${IfThen} $R0 >= 40 ${|} ${Break} ${|}
+    Sleep 250
+    IntOp $R0 $R0 + 1
+  ${Loop}
+!macroend
+
+; The setup given up, whoever has the program open left alone. An update's window would stay
+; open over it until closed by hand: it goes, and Skykeep is back at once.
+!macro SKYKEEP_GIVE_UP
+  ${If} $PassiveMode = 1
+  ${AndIf} $SkykeepAgain != ""
+    Exec $SkykeepAgain
+    SetErrorLevel 2
+    Quit
+  ${EndIf}
+  nsis_tauri_utils::StrReplace "$(failedToKillApp)" "{{product_name}}" "${PRODUCTNAME}"
+  Pop $0
+  Abort $0
+!macroend
+
+!macro SKYKEEP_LET_GO
+  StrCpy $SkykeepProgram "$INSTDIR\${MAINBINARYNAME}.exe"
+  Delete "$SkykeepProgram.old" ; one moved aside before, still open then
+  !insertmacro SKYKEEP_WAIT
+  ${If} $R2 > 0
+  ${AndIf} $R1 > 0
+    ; Skykeep runs as well: asked as Tauri asks, in its words, but only Skykeep is closed.
+    ${IfNot} ${Silent}
+    ${AndIf} $PassiveMode <> 1
+      nsis_tauri_utils::StrReplace "$(appRunningOkKill)" "{{product_name}}" "${PRODUCTNAME}"
+      Pop $0
+      ${If} ${Cmd} `MessageBox MB_OKCANCEL "$0" IDCANCEL`
+        Abort
+      ${EndIf}
+    ${EndIf}
+    !insertmacro SKYKEEP_HOLDERS 1
+    !insertmacro SKYKEEP_WAIT
+  ${EndIf}
+  ${If} $R2 > 0
+    ${If} $R1 > 0
+      !insertmacro SKYKEEP_GIVE_UP
+    ${EndIf}
+    ; Only others, and they stay (a scanner's service can keep it open for hours). Windows lets
+    ; a file that is being read be renamed when its reader allows that, as scanners do: they
+    ; keep the old one, and the new one is written beside it.
+    ClearErrors
+    Rename "$SkykeepProgram" "$SkykeepProgram.old"
+    ${If} ${Errors}
+      !insertmacro SKYKEEP_GIVE_UP
+    ${EndIf}
+    !ifdef __UNINSTALL__
+      ; Gone at once: Tauri removes the folder before NSIS_HOOK_POSTUNINSTALL.
+      Delete "$SkykeepProgram.old"
+    !endif
+  ${EndIf}
+!macroend
+
+!macro NSIS_HOOK_PREINSTALL
+  ; An update from Skykeep itself (/R: open it afterwards, with /ARGS, as Tauri's own
+  ; .onInstSuccess does) opens it again when it fails, too.
+  ${GetOptions} $CMDLINE "/R" $0
+  ${IfNot} ${Errors}
+    ${GetOptions} $CMDLINE "/ARGS" $0
+    StrCpy $SkykeepAgain '"$INSTDIR\${MAINBINARYNAME}.exe" $0'
+  ${EndIf}
+  !insertmacro SKYKEEP_LET_GO
+!macroend
+
+; The setup failed, in the hook above or later in Tauri's script (silent: at once; with its
+; window: as that is closed). The version from before is put back if it was moved aside, and
+; opened again if Skykeep left for this update.
+Function .onInstFailed
+  ${If} $SkykeepProgram != ""
+  ${AndIfNot} ${FileExists} "$SkykeepProgram"
+    Rename "$SkykeepProgram.old" "$SkykeepProgram"
+  ${EndIf}
+  ${If} $SkykeepAgain != ""
+    Exec $SkykeepAgain
+  ${EndIf}
+FunctionEnd
+
 ; After Tauri's own shortcuts, and on the same terms: not on an update or with /NS, but always
 ; when moving over from the MSI.
 !macro NSIS_HOOK_POSTINSTALL
+  Delete "$SkykeepProgram.old" ; moved aside above; if it is still open, the next setup's
   ${If} $WixMode = 1
   ${OrIf} $UpdateMode <> 1
     ${If} $NoShortcutMode <> 1
@@ -120,6 +299,8 @@
   ${If} $UpdateMode <> 1
     ExecWait '"$INSTDIR\${MAINBINARYNAME}.exe" --forget-cloud-folders'
   ${EndIf}
+  ; Tauri's uninstaller makes the same check.
+  !insertmacro SKYKEEP_LET_GO
 !macroend
 
 !macro NSIS_HOOK_POSTUNINSTALL

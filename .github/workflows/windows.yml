@@ -644,7 +644,7 @@ jobs:
     needs: [build, sign]
     if: ${{ !cancelled() && needs.build.result == 'success' && (needs.sign.result == 'success' || needs.sign.result == 'skipped') }}
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -693,6 +693,52 @@ jobs:
           # Crash reports only: the folder also keeps crash.rs's count of failed starts.
           $crashes = Get-ChildItem "$env:LOCALAPPDATA\io.github.yashwanthkamireddi.Skykeep\crashes" -Filter "crash-*.txt" -ErrorAction SilentlyContinue
           if ($crashes) { $crashes | ForEach-Object { Get-Content $_.FullName }; throw "Skykeep wrote crash reports during the update" }
+      # An update while another program has skykeep.exe open, as a virus scanner or Explorer does
+      # for a moment after every install (tauri#16809; packaging/windows/installer-hooks.nsh).
+      # Run as the in-app updater runs it (/P /UPDATE /R), this build over itself. Three holders:
+      # one that lets go after 3 s, one that stays but lets the file be renamed (as scanners do),
+      # one that lets nobody touch it. None may ever be closed, and Skykeep must run after each.
+      - name: An update while another program reads skykeep.exe
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $new = Get-ChildItem dist -Recurse -Filter *-setup.exe | Select-Object -First 1
+          $key = Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Skykeep"
+          $exe = Join-Path $key.InstallLocation.Trim('"') "skykeep.exe"
+          $holder = Join-Path $env:RUNNER_TEMP "holder.ps1"
+          Set-Content $holder @'
+          param([string]$File, [string]$Share, [int]$Seconds, [string]$Flag)
+          $open = [IO.File]::Open($File, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]$Share)
+          Set-Content $Flag "open"
+          Start-Sleep -Seconds $Seconds
+          $open.Dispose()
+          Start-Sleep -Seconds 300
+          '@
+          # What a holder is called, how it opens the file, for how long, and the setup's exit code.
+          foreach ($case in @(@("lets go", "ReadWrite,Delete", 3, 0), @("stays", "ReadWrite,Delete", 300, 0), @("locks", "Read", 300, 2))) {
+            $name, $share, $seconds, $want = $case
+            Get-Process skykeep -ErrorAction SilentlyContinue | Stop-Process -Force
+            Start-Sleep -Seconds 3
+            $flag = Join-Path $env:RUNNER_TEMP "holder-open.txt"
+            Remove-Item $flag -ErrorAction SilentlyContinue
+            $h = Start-Process pwsh -PassThru -WindowStyle Hidden -ArgumentList "-NoProfile", "-File", "`"$holder`"", "-File", "`"$exe`"", "-Share", "`"$share`"", "-Seconds", $seconds, "-Flag", "`"$flag`""
+            for ($i = 0; $i -lt 60 -and -not (Test-Path $flag); $i++) { Start-Sleep -Milliseconds 250 }
+            if (-not (Test-Path $flag)) { throw "[$name] the holder never opened the file" }
+            $clock = [Diagnostics.Stopwatch]::StartNew()
+            # Not -Wait: that waits for Skykeep too, which the setup starts.
+            $p = Start-Process $new.FullName -PassThru -ArgumentList "/P", "/UPDATE", "/R"
+            $null = $p.Handle
+            if (-not $p.WaitForExit(120000)) { throw "[$name] the setup is still open after 2 minutes" }
+            "[$name] the setup ended with $($p.ExitCode) after $([int]$clock.Elapsed.TotalSeconds) s"
+            if ($h.HasExited) { throw "[$name] the setup closed the program that was reading the file" }
+            if ($p.ExitCode -ne $want) { throw "[$name] it should have ended with $want" }
+            $up = $null
+            for ($i = 0; $i -lt 30 -and -not $up; $i++) { Start-Sleep -Seconds 1; $up = Get-Process skykeep -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe } }
+            if (-not $up) { throw "[$name] Skykeep isn't running after the update" }
+            "[$name] Skykeep runs, the other program too"
+            Stop-Process -Id $h.Id -Force
+          }
+          Get-Process skykeep -ErrorAction SilentlyContinue | Stop-Process -Force
 
   # An update that can't start, put back by itself (src-tauri/src/rollback.rs), proven here and
   # never on anyone's PC. This build is installed and started until it has come up (noted as this
