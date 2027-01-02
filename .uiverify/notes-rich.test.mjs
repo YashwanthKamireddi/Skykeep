@@ -120,3 +120,60 @@ test("a heading keeps its id, and one split in two leaves it with the first", ()
   const split = fromDoc(toDoc("Plan\nBud\nget\nrent", [runs[0], { ...runs[1], length: 8 }, runs[2]])).runs;
   assert.deepEqual(split.map((x) => x.section ?? null), [null, id, null, null]);
 });
+
+test("a heading added above another device's linked heading never takes its id", () => {
+  const id = "0B1C2D3E-0000-4000-8000-00000000BBBB";
+  const from = "Budget\nrent\n";
+  const runs = [r(7, { style: STYLE.heading, section: id }), r(5)];
+  const to = "Bills\nnew\nBudget\nrent\nmore\n";
+  const carried = toDoc(to, carryRuns(from, runs, to));
+  const byLine = [];
+  carried.forEach((p) => byLine.push([p.textContent, p.attrs.section]));
+  assert.deepEqual(byLine, [["Bills", null], ["new", null], ["Budget", id], ["rent", null], ["more", null], ["", null]]);
+
+  // Taken out there: its id goes to no other line.
+  const removed = toDoc("rent\n", carryRuns(from, runs, "rent\n"));
+  const removedByLine = [];
+  removed.forEach((p) => removedByLine.push([p.textContent, p.attrs.section]));
+  assert.deepEqual(removedByLine, [["rent", null], ["", null]]);
+
+  // A line inserted between two linked headings leaves each heading with its own id.
+  const titleId = "0B1C2D3E-0000-4000-8000-00000000CCCC";
+  const twoFrom = "Plan\nBudget\nrent";
+  const twoRuns = [r(5, { style: STYLE.title, section: titleId }), r(7, { style: STYLE.heading, section: id }), r(4)];
+  const twoTo = "Plan\nIntro\nBudget\nrent";
+  const twoDoc = toDoc(twoTo, carryRuns(twoFrom, twoRuns, twoTo));
+  const twoByLine = [];
+  twoDoc.forEach((p) => twoByLine.push([p.textContent, p.attrs.section]));
+  assert.deepEqual(twoByLine, [["Plan", titleId], ["Intro", null], ["Budget", id], ["rent", null]]);
+
+  // A blank line inserted before a linked heading never takes its id.
+  const blankTo = "\nBudget\nrent\n";
+  const blankDoc = toDoc(blankTo, carryRuns(from, runs, blankTo));
+  const blankByLine = [];
+  blankDoc.forEach((p) => blankByLine.push([p.textContent, p.attrs.section]));
+  assert.deepEqual(blankByLine, [["", null], ["Budget", id], ["rent", null], ["", null]]);
+
+  // Two linked headings with the same words each keep their own id without colliding.
+  const id2 = "0B1C2D3E-0000-4000-8000-00000000DDDD";
+  const dupFrom = "Notes\nNotes\nend";
+  const dupRuns = [
+    r(6, { style: STYLE.heading, section: id }),
+    r(6, { style: STYLE.heading, section: id2 }),
+    r(3),
+  ];
+  const dupTo = "Intro\nNotes\nNotes\nend";
+  const dupDoc = toDoc(dupTo, carryRuns(dupFrom, dupRuns, dupTo));
+  const dupByLine = [];
+  dupDoc.forEach((p) => dupByLine.push([p.textContent, p.attrs.section]));
+  assert.deepEqual(dupByLine, [["Intro", null], ["Notes", id], ["Notes", id2], ["end", null]]);
+
+  // A deleted linked heading's id never moves onto a plain body line with the same words.
+  const bodyFrom = "Top\nBudget\nMiddle\nBudget\n";
+  const bodyRuns = [r(4), r(7, { style: STYLE.heading, section: id }), r(14)];
+  const bodyTo = "Top\nMiddle\nBudget\n";
+  const bodyDoc = toDoc(bodyTo, carryRuns(bodyFrom, bodyRuns, bodyTo));
+  const bodyByLine = [];
+  bodyDoc.forEach((p) => bodyByLine.push([p.textContent, p.attrs.section]));
+  assert.deepEqual(bodyByLine, [["Top", null], ["Middle", null], ["Budget", null], ["", null]]);
+});
