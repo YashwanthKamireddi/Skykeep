@@ -214,7 +214,7 @@ pub const TOOLS: &[Spec] = &[
             Today (due today or overdue). view: scheduled (has a date), flagged, all (every open \
             one) or completed (latest first). list keeps to one list, query to reminders whose \
             title or notes hold every word; the two narrow any view, and without view look at \
-            open reminders. Example: view completed with query passport. Use the ids here to \
+            open reminders. Use the ids here to \
             update, complete or delete.",
         service: "reminders",
         verb: Verb::Read,
@@ -311,8 +311,7 @@ pub const TOOLS: &[Spec] = &[
         name: "reminders_update",
         title: "Change reminders",
         description: "Change 1 to 25 reminders, by id from reminders_list. Give only the fields to change; \
-            the rest stay. A new due keeps the reminder's repeat. Example: \
-            {\"reminders\":[{\"id\":\"…\",\"due\":\"2026-12-20\",\"clear\":[\"notes\"]}]}. To tick one off, \
+            the rest stay. A new due keeps the reminder's repeat. To tick one off, \
             use reminders_complete. The person sees each old and new value. The person may have \
             to allow it in Skykeep; the call waits up to 3 minutes.",
         service: "reminders",
@@ -452,7 +451,9 @@ pub const TOOLS: &[Spec] = &[
             start alone moves it and keeps its length. Times as in calendar_create_event: with \
             an offset, or dates for an all-day event. If the event repeats, scope is required; \
             ask the person which they mean if they didn't say. Refused for events with guests or \
-            organised by someone else (hasGuests) and in read-only calendars. The person may \
+            organised by someone else (hasGuests) and in read-only calendars. Moving a \
+            whole series, or changing this and all future ones, can't be undone once it reaches \
+            iCloud. The person may \
             have to allow it in Skykeep; the call waits up to 3 minutes.",
         service: "calendar",
         verb: Verb::Edit,
@@ -514,7 +515,7 @@ pub const TOOLS: &[Spec] = &[
         title: "Search contacts",
         description: "Find people by name, company, phone or email. Answers their phone numbers, email \
             addresses, birthday (--12-15 when the year isn't known) and postal addresses. \
-            Contacts can only be read. Example: query asha.",
+            Contacts can only be read.",
         service: "contacts",
         verb: Verb::Read,
         read_only: true,
@@ -524,7 +525,8 @@ pub const TOOLS: &[Spec] = &[
         input: || {
             object(
                 json!({
-                    "query": { "type": "string", "minLength": 1 },
+                    "query": { "type": "string", "minLength": 1,
+                               "description": "Words to find; a contact must hold every one." },
                     "limit": { "type": "integer", "minimum": 1, "maximum": 25, "default": 10 }
                 }),
                 &["query"],
@@ -671,7 +673,8 @@ pub const TOOLS: &[Spec] = &[
         description: "About this connection, not about the person's things: what it may do with each of \
             Notes, Reminders, Calendar, Contacts, Drive and Photos, the Notes folders with their \
             ids, when each last synced, and its last 10 changes with where each stands: queued \
-            (on its way to iCloud), sent, refused (with the reason) or undone. Call it to check \
+            (on its way to iCloud), sent, refused (with the reason), replaced (a later change to the \
+            same item took its place), undone, or unchanged (nothing needed changing). Call it to check \
             that a change reached iCloud, or for a folder id before notes_create.",
         service: "skykeep",
         verb: Verb::Read,
@@ -1020,7 +1023,7 @@ fn write_result() -> Value {
         json!({
             "status": status(),
             "activity": { "type": ["integer", "null"],
-                          "description": "This change in Skykeep's Activity, where it can be undone." },
+                          "description": "This change in Skykeep's Activity, for the person to look at or undo there. A deleted event, or a repeating one moved or split, can be undone only until it is sent." },
             "message": { "type": "string" },
             "items": { "type": "array", "items": object(json!({
                 "id": { "type": "string" },

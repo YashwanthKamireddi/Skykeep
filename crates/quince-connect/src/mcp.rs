@@ -415,7 +415,8 @@ impl ServerHandler for Server {
             )
             .with_instructions(
                 "Skykeep gives you the person's iCloud Notes, Reminders, Calendar, Contacts, \
-                 Drive files and Photos from their own computer. Reads are local and fast; \
+                 Drive files and Photos from their own computer. Reads are local and fast, \
+                 except a Drive file not kept on it, which drive_read fetches from iCloud first; \
                  search looks in all of them at once. Contacts, Drive and Photos can only be \
                  read. Changes appear in Skykeep at \
                  once and reach iCloud behind; some wait for the person to allow them in \
