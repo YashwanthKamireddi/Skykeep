@@ -213,6 +213,9 @@ words! {
     // for the pass, opening the app, where it can be tried again or discarded.
     NOT_SAVED_TO_ICLOUD = ["A change to {app} couldn’t be saved to iCloud", "Eine Änderung in {app} konnte nicht in iCloud gesichert werden", "“{app}”中的一项更改无法存储到 iCloud", "Perubahan di {app} tidak dapat disimpan ke iCloud", "Une modification dans {app} n’a pas pu être enregistrée sur iCloud", "「{app}」中的一項更改無法儲存到 iCloud", "Un cambio en {app} no se pudo guardar en iCloud"];
     OPEN_TO_TRY_AGAIN = ["Open {app} to try again or discard it.", "Öffne {app}, um es erneut zu versuchen oder die Änderung zu verwerfen.", "打开“{app}”以重试或放弃此更改。", "Buka {app} untuk mencoba lagi atau membuangnya.", "Ouvrez {app} pour réessayer ou l’abandonner.", "打開「{app}」以重試或捨棄此更改。", "Abre {app} para volver a intentarlo o descartarlo."];
+    // An installer Windows would not start (updates.rs). The window's own words: updates.failed.
+    UPDATE_NOT_INSTALLED = ["The update couldn’t be installed", "Das Update konnte nicht installiert werden", "无法安装更新", "Pembaruan tidak dapat dipasang", "La mise à jour n’a pas pu être installée", "無法安裝更新", "No se ha podido instalar la actualización"];
+    VERSION_UNCHANGED = ["Your current version is unchanged.", "Deine aktuelle Version bleibt unverändert.", "你当前的版本保持不变。", "Versi Anda saat ini tidak berubah.", "Votre version actuelle est conservée.", "你目前的版本維持不變。", "Tu versión actual no ha cambiado."];
     // A newer Skykeep for a .deb or .rpm copy, which doesn't install it itself (updates.rs).
     // The window's own words: settings.updateAvailable.
     UPDATE_AVAILABLE = ["Skykeep {version} is available", "Skykeep {version} ist verfügbar", "Skykeep {version} 现已可用", "Skykeep {version} tersedia", "Skykeep {version} est disponible", "已推出 Skykeep {version}", "Skykeep {version} está disponible"];

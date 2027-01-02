@@ -47,10 +47,17 @@ pub(crate) fn end(app: &tauri::AppHandle, code: i32) -> ! {
     unsafe { libc::_exit(code) }
 }
 
+static ENDING: AtomicBool = AtomicBool::new(false);
+
+/// Whether the windows, the tray and the folders have been let go of: nothing takes them up again.
+#[cfg(windows)]
+pub(crate) fn ending() -> bool {
+    ENDING.load(Ordering::SeqCst)
+}
+
 /// What ending Skykeep does first, however it ends — Quit, a signal, or an update restarting
 /// it: once, however many of them arrive.
 pub(crate) fn wind_down(app: &tauri::AppHandle) {
-    static ENDING: AtomicBool = AtomicBool::new(false);
     if !ENDING.swap(true, Ordering::SeqCst) {
         // Ended as Quit ends it: a start of an update on trial is not a failed one (rollback.rs).
         rollback::ended();

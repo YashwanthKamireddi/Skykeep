@@ -1029,7 +1029,13 @@ async fn apply(app: AppHandle) {
             unstage(&app);
             relaunch(&app);
         }
-        Ok(Err(e)) => fail(&app, Stage::Install, &e, &update.version),
+        Ok(Err(e)) => {
+            fail(&app, Stage::Install, &e, &update.version);
+            #[cfg(windows)]
+            if crate::quit::ending() {
+                begin_anew(&app);
+            }
+        }
         Err(_) => fail(
             &app,
             Stage::Install,
@@ -1155,6 +1161,30 @@ fn relaunch(app: &AppHandle) {
     app.restart();
 }
 
+/// The installer could not be started (held back by an antivirus, a policy), and everything was
+/// let go of for it: the same version again. Left running, Skykeep had no window, no tray icon
+/// and no folders, and said nothing.
+#[cfg(windows)]
+fn begin_anew(app: &AppHandle) -> ! {
+    use crate::words;
+    crate::alerts::tell(
+        app,
+        crate::alerts::Sender::Skykeep,
+        words::UPDATE_NOT_INSTALLED.get(),
+        words::VERSION_UNCHANGED.get(),
+    );
+    // For Windows to take it: it is shown on a thread of its own.
+    std::thread::sleep(Duration::from_secs(1));
+    if let Ok(program) = std::env::current_exe() {
+        let _ = std::process::Command::new(program)
+            .arg(format!("--updated={}", std::process::id()))
+            .spawn();
+    }
+    crate::crash::ended();
+    // SAFETY: ends the process at once; nothing after it runs.
+    unsafe { libc::_exit(1) }
+}
+
 /// Started by an update (`--updated=<pid>`): wait, briefly, for the version that started this
 /// one to finish exiting. Called first thing in `main`.
 pub fn after_update() {
@@ -1172,7 +1202,21 @@ pub fn after_update() {
             std::thread::sleep(Duration::from_millis(50));
         }
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(windows)]
+    {
+        use windows::Win32::Foundation::CloseHandle;
+        use windows::Win32::System::Threading::{
+            OpenProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE,
+        };
+        // SAFETY: a handle opened here to be waited on, for ten seconds at most, and closed.
+        unsafe {
+            if let Ok(old) = OpenProcess(PROCESS_SYNCHRONIZE, false, pid) {
+                WaitForSingleObject(old, 10_000);
+                let _ = CloseHandle(old);
+            }
+        }
+    }
+    #[cfg(not(any(target_os = "linux", windows)))]
     let _ = pid;
 }
 
